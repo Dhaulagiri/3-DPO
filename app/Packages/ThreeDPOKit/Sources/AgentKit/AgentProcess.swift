@@ -34,6 +34,9 @@ final class AgentProcess: Sendable {
         var errorTail = Data()
         /// The write end of its standard input, until closed.
         var input: Int32?
+        /// A write is under way outside the lock. The input is then closed by whoever is writing,
+        /// so that its number cannot come to mean another file in the meantime.
+        var isWriting = false
         /// The write end of the pipe the watcher waits on, until closed.
         var lifeline: Int32?
         /// Told to stop, or seen to have ended. No signal is sent after `reaping`.
@@ -41,11 +44,19 @@ final class AgentProcess: Sendable {
         var reaping = false
         /// Ended, and everything it printed has been read.
         var exit: Exit?
+
+        mutating func closeInput() {
+            if let input, !isWriting { close(input) }
+            input = nil
+        }
     }
 
     /// What the reading threads hold, so that they do not keep the process object alive.
     private final class Shared: Sendable {
         let state: Mutex<State>
+        /// Held for the length of a write, which can last as long as the agent does not read.
+        /// Only writers wait for it. Never taken while holding `state`.
+        let writing = Mutex(())
         init(input: Int32, lifeline: Int32?) { state = Mutex(State(input: input, lifeline: lifeline)) }
     }
 
@@ -133,11 +144,23 @@ final class AgentProcess: Sendable {
         }
     }
 
-    /// Writes to its standard input. False if the process is no longer there to read it.
+    /// Writes to its standard input, waiting for as long as the process does not read. False if it
+    /// is no longer there to read it. Stopping the process ends the wait.
     @discardableResult
     func write(_ data: Data) -> Bool {
-        shared.state.withLock { state in
-            guard let input = state.input else { return false }
+        shared.writing.withLock { _ in
+            let input = shared.state.withLock { state in
+                state.isWriting = state.input != nil
+                return state.input
+            }
+            guard let input else { return false }
+            defer {
+                shared.state.withLock { state in
+                    state.isWriting = false
+                    // closed in the meantime
+                    if state.input == nil { close(input) }
+                }
+            }
             return data.withUnsafeBytes { bytes in
                 var sent = 0
                 while sent < bytes.count {
@@ -155,10 +178,7 @@ final class AgentProcess: Sendable {
 
     /// Ends its input, which is how an agent is asked to finish.
     func closeInput() {
-        shared.state.withLock { state in
-            if let input = state.input { close(input) }
-            state.input = nil
-        }
+        shared.state.withLock { $0.closeInput() }
     }
 
     /// Kills the process and everything it started.
@@ -290,9 +310,9 @@ final class AgentProcess: Sendable {
         let signalled = status & 0x7f
         let exit = signalled == 0 ? Exit(status: (status >> 8) & 0xff, signal: nil) : Exit(status: nil, signal: signalled)
         let waiter = shared.state.withLock { state in
-            if let input = state.input { close(input) }
+            state.closeInput()
             if let lifeline = state.lifeline { close(lifeline) }
-            (state.input, state.lifeline) = (nil, nil)
+            state.lifeline = nil
             state.exit = exit
             defer { state.lineWaiter = nil }
             return state.lineWaiter
