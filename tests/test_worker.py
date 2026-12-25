@@ -153,6 +153,7 @@ def test_a_value_that_does_not_build_is_an_error_and_the_next_request_works(sess
     assert after["ok"]
 
 
+@pytest.mark.timed
 def test_warm_live_rebuilds_of_the_clip_take_under_100_ms(session, clip):
     _, script = clip
     live(session, script)
