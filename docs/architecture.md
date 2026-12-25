@@ -59,7 +59,7 @@ Tests never start a real agent or print. Agent sessions are played back from rec
 
 Most tests slice with a stand-in for Bambu Studio (`tests/stand_in_slicer.py`). A few slice with the real program, because only it can show what Bambu Studio does with a project, such as whether it flushes between two colours of one filament. They skip themselves where Bambu Studio is not installed. When a question about the slicer comes up, answer it with one more of these tests, not by slicing by hand.
 
-GitHub runs the same check at every push and pull request (`.github/workflows/check.yml`), with the Bambu Studio version the toolkit is written against installed, so the real-slice tests run there too. It checks the site as well. Upgrading Bambu Studio means changing its version in that workflow and on the Mac together.
+GitHub runs the same check at every push and pull request (`.github/workflows/check.yml`), with the Bambu Studio version the toolkit is written against installed (`.github/actions/bambu-studio`), so the real-slice tests run there too. The toolkit's tests run first on a macOS 26 machine, which GitHub has plenty of; the whole of `scripts/check.sh` runs on a macOS 27 one, which the app needs and which can take a while to come free. It checks the site as well. Upgrading Bambu Studio means changing its version in that action and on the Mac together.
 
 ### The UI tests
 

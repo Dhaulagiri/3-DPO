@@ -1,0 +1,34 @@
+name: Install Bambu Studio
+description: >
+  Installs the Bambu Studio version src/threedpo/headless.py is written against. Changing it here is
+  how Bambu Studio is upgraded: the real-slice tests then show what the new version does
+  differently. Without it the real-slice tests would skip themselves and the check would pass having
+  proved less, so a failed install fails the job.
+runs:
+  using: composite
+  steps:
+    - name: Keep the Bambu Studio download between runs
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/bambu-studio/Bambu_Studio_mac-v02.09.02.62-20261124164959.dmg
+        key: bambu-studio-bcd8bbec4b95e673badb156de56fe6a9d86987425a7cf7d89807771373a20213
+
+    - name: Install Bambu Studio
+      shell: bash
+      env:
+        DMG: Bambu_Studio_mac-v02.09.02.62-20261124164959.dmg
+        URL: https://github.com/bambulab/BambuStudio/releases/download/v02.09.02.62/Bambu_Studio_mac-v02.09.02.62-20261124164959.dmg
+        SHA256: bcd8bbec4b95e673badb156de56fe6a9d86987425a7cf7d89807771373a20213
+      run: |
+        set -euo pipefail
+        dmg=~/bambu-studio/$DMG
+        if [ ! -f "$dmg" ]; then
+          mkdir -p ~/bambu-studio
+          curl --fail --location --silent --show-error --output "$dmg" "$URL"
+        fi
+        echo "$SHA256  $dmg" | shasum -a 256 --check
+        volume=$(hdiutil attach -nobrowse -readonly "$dmg" | awk -F '\t' '/\/Volumes\// {print $NF}')
+        cp -R "$volume/BambuStudio.app" /Applications/
+        hdiutil detach "$volume"
+        test -x /Applications/BambuStudio.app/Contents/MacOS/BambuStudio
+        defaults read /Applications/BambuStudio.app/Contents/Info.plist CFBundleShortVersionString
