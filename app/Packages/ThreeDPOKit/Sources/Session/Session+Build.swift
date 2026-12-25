@@ -189,12 +189,12 @@ extension Session {
     /// Records the code in the working folder as one iteration and one undo step. Runs inside a
     /// job, after the build.
     ///
-    /// - Parameter asked: `restorations` when the change was asked for. If an old version of the
+    /// - Parameter ticket: Of the job in which the change was asked for. If an old version of the
     ///   file has been restored since, nothing is recorded: that is where the user wants to be, and
     ///   the job that follows brings the working folder there.
     /// - Returns: Whether it was recorded.
     func recordIteration(
-        kind: IterationKind, agent: AgentKind? = nil, summary: String, actionName: String? = nil, asked: Int
+        kind: IterationKind, agent: AgentKind? = nil, summary: String, actionName: String? = nil, ticket: SerialWork.Ticket
     ) async -> Bool {
         let code = folder.code() ?? package.code
         let hash = WorkingFolder.hash(code)
@@ -210,9 +210,7 @@ extension Session {
             kind: kind, agent: agent, summary: summary, code: code, parameters: parameters, metrics: metrics,
             preview: preview, cachedFiles: report.map(cachedFiles) ?? [:])
         // The picture was waited for, so this is asked last.
-        guard asked == restorations else { return false }
-        editor.record(new, actionName: actionName)
-        return true
+        return addIteration(new, actionName: actionName, ticket: ticket)
     }
 
     /// The generated files an iteration keeps while it is recent: what the 3D view draws, and
@@ -242,7 +240,7 @@ extension Session {
                     return ToolResult(isError: true, text: "supports can be \(Supports.allCases.map(\.rawValue).joined(separator: ", ")). Nothing was changed.")
                 }
             }
-            let job = work.add { [self, supports] in await buildForAgent(slicing: tool == AgentTools.slice.name, supports: supports) }
+            let job = work.add { [self, supports] _ in await buildForAgent(slicing: tool == AgentTools.slice.name, supports: supports) }
             // The agent stops waiting when its turn is stopped, and the slice it asked for stops too.
             return await withTaskCancellationHandler {
                 await job.value ?? SessionTools.closed
@@ -250,7 +248,7 @@ extension Session {
                 Task { @MainActor [weak self] in self?.slicing?.cancel() }
             }
         case AgentTools.measure.name, AgentTools.scale.name, AgentTools.addBase.name, AgentTools.fitTo.name:
-            return await work.add { [self] in await changeModelForAgent(tool, arguments) }.value ?? SessionTools.closed
+            return await work.add { [self] _ in await changeModelForAgent(tool, arguments) }.value ?? SessionTools.closed
         case AgentTools.help.name:
             guard let engine else { return ToolResult(isError: true, text: "The design is not ready yet.") }
             do {

@@ -26,7 +26,7 @@ extension Session {
             self.commitTimer = nil
             self.queueCommit()
         }
-        work.add { [self] in await liveRebuild(generation) }
+        work.add { [self] _ in await liveRebuild(generation) }
     }
 
     // MARK: following the control
@@ -82,13 +82,13 @@ extension Session {
     }
 
     private func queueCommit() {
-        work.add { [self, asked = restorations] in await commitTweak(asked) }
+        work.add { [self] ticket in await commitTweak(ticket) }
     }
 
     /// Writes the pending values into the code and records the result. A value that does not
     /// build is not written: it stays in its control with the reason beside it.
-    private func commitTweak(_ asked: Int) async {
-        guard let engine, asked == restorations else { return }
+    private func commitTweak(_ ticket: SerialWork.Ticket) async {
+        guard let engine, ticket.isCurrent else { return }
         let failed = state.failedValue
         var values = state.pendingValues
         if let failed { values[failed.parameter] = nil }
@@ -120,7 +120,7 @@ extension Session {
         if let failed { state.failedValue = failed }
 
         let summary = changed.map { Words.change($0, to: values[$0.name] ?? $0.value, in: state.units) }.joined(separator: ", ")
-        guard await recordIteration(kind: .tweak, summary: summary, actionName: Words.changeAction(changed.map(\.name)), asked: asked) else { return }
+        guard await recordIteration(kind: .tweak, summary: summary, actionName: Words.changeAction(changed.map(\.name)), ticket: ticket) else { return }
         let told = changed.map { "\($0.name) from \(AgentText.value($0.value)) to \(AgentText.value(values[$0.name] ?? $0.value))" }
         tellAgent("The user changed \(told.joined(separator: ", ")) with the app’s controls, and the code has the new value\(told.count == 1 ? "" : "s").")
         startSlice()

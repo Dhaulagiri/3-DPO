@@ -147,7 +147,7 @@ import Testing
         _ version: DesignPackage, in bench: Bench, past change: () async throws -> Void, _ location: SourceLocation = #_sourceLocation
     ) async throws {
         let (count, other) = (bench.iterations.count, Gate())
-        bench.session.work.add { await other.wait() }
+        bench.session.work.add { _ in await other.wait() }
         try await change()
         bench.session.restoreVersion(version)
         let restored = try #require(bench.head)

@@ -25,10 +25,10 @@ extension Session {
         guard !state.isTurnRunning else { return }
         commitTweakNow()
         withdrawPrintFile()
-        work.add { [self, asked = restorations] in
+        work.add { [self] ticket in
             await prepare()
             endPreview()
-            guard asked == restorations, let iteration = target(package), editor.restore(iteration) != nil else { return }
+            guard let iteration = target(package), restoreIteration(iteration, ticket: ticket) else { return }
             await adoptHead()
         }
     }
@@ -119,7 +119,7 @@ extension Session {
         withdrawPrintFile()
         commitTimer?.cancel()
         commitTimer = nil
-        work.add { [self] in
+        work.add { [self] _ in
             await prepare()
             endPreview()
             await adoptHead()
@@ -136,9 +136,8 @@ extension Session {
         commitTimer = nil
         if state.isTurnRunning { stop() }
         withdrawPrintFile()
-        restorations += 1
-        editor.restoreVersion(version)
-        work.add { [self] in
+        addRestoredVersion(version)
+        work.add { [self] _ in
             await prepare()
             endPreview()
             await adoptHead()

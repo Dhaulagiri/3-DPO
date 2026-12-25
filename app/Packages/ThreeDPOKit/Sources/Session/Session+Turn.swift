@@ -16,8 +16,8 @@ struct Turn {
     var prompt: String
     var agent: AgentKind
     var planFirst: Bool
-    /// `Session.restorations` when the prompt was sent.
-    var restorations: Int
+    /// Of the job that readies the design for the turn, which was added when the prompt was sent.
+    var ticket: SerialWork.Ticket
     /// The assistant's message that text is being added to.
     var streaming: TranscriptItem?
     /// Stop was asked for before the agent had the prompt.
@@ -39,12 +39,20 @@ extension Session {
         // A face that no longer exists is not described to the agent as if it did.
         let selection = state.selection.flatMap { $0.face != nil || $0.reference.signature.isPoint ? $0.reference : nil }
         log(.user(text: text, selection: selection?.label, attachments: prompt.attachments.map(\.lastPathComponent)))
-        turn = Turn(prompt: text, agent: state.agent, planFirst: prompt.planFirst, restorations: restorations)
+        // Behind whatever the design was doing, a parameter change included.
+        let ready = work.add { [self] _ in
+            await prepare()
+            endPreview()
+            // A value that did not build was never written, and the agent is about to write the code.
+            state.pendingValues = [:]
+            state.failedValue = nil
+        }
+        turn = Turn(prompt: text, agent: state.agent, planFirst: prompt.planFirst, ticket: ready.ticket)
         state.isTurnRunning = true
         state.planIsWaiting = false
         record.planIsWaiting = false
         state.activity = Activity(.agentWorking, "Starting \(state.agent.displayName)…")
-        Task { await begin(text, selection: selection, attachments: prompt.attachments) }
+        Task { await begin(text, selection: selection, attachments: prompt.attachments, after: ready) }
     }
 
     public func stop() {
@@ -76,16 +84,8 @@ extension Session {
 
     // MARK: starting a turn
 
-    private func begin(_ text: String, selection: FaceReference?, attachments: [URL]) async {
-        // Behind whatever the design was doing, a parameter change included.
-        let ready: Void? = await work.add { [self] in
-            await prepare()
-            endPreview()
-            // A value that did not build was never written, and the agent is about to write the code.
-            state.pendingValues = [:]
-            state.failedValue = nil
-        }.value
-        guard ready != nil, let turn, isPrepared else { return abandonTurn() }
+    private func begin(_ text: String, selection: FaceReference?, attachments: [URL], after ready: SerialWork.Job<Void>) async {
+        guard await ready.value != nil, let turn, isPrepared else { return abandonTurn() }
         guard !turn.stopAsked else { return turnEnded(.cancelled) }
         do {
             let agent = try await agentSession(for: turn.agent)
@@ -295,7 +295,7 @@ extension Session {
         if status == .cancelled { log(.note("Stopped.")) }
         // A build or slice the agent asked for may still be running. The agent is not waiting for it.
         slicing?.cancel()
-        work.add { [self] in await finishTurn(turn, status) }
+        work.add { [self] _ in await finishTurn(turn, status) }
     }
 
     /// Brings what the agent left in the working folder into the document. A turn that changed
@@ -303,10 +303,10 @@ extension Session {
     private func finishTurn(_ turn: Turn, _ status: TurnStatus) async {
         let code = folder.code() ?? package.code
         var changed = code != package.code
-        if changed, turn.restorations == restorations {
+        if changed, turn.ticket.isCurrent {
             record.tweaked = false
             if !isBuilt(code) { await build(renderPreview: false) }
-            changed = await recordIteration(kind: .agent, agent: turn.agent, summary: turn.prompt, asked: turn.restorations)
+            changed = await recordIteration(kind: .agent, agent: turn.agent, summary: turn.prompt, ticket: turn.ticket)
         } else if changed || (built != nil && !isBuilt(code)) {
             // It tried something, or wrote among the generated files, and put the code back. Or the
             // user went back to an old version of the file meanwhile, and what it left is dropped.
