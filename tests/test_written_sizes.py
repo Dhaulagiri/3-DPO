@@ -70,6 +70,8 @@ def test_the_checks_of_a_build(tmp_path, code):
     result, _ = build(script, tmp_path / "out", BED)
 
     assert {check.name: unexplained(check.detail) for check in result.checks if unexplained(check.detail)} == {}
+    # nor do they name anything from the command line or the code
+    assert [check.detail for check in result.checks if re.search(r"--|EXPECT|\w_\w|\w=|\.py", check.detail)] == []
 
 
 def test_every_face_of_a_real_part():
@@ -119,16 +121,6 @@ def test_what_a_trace_says(tmp_path):
 
     assert summary.startswith("Traced the dark parts of dots.png: 2 pieces with 0 holes")
     assert unexplained(summary) == []
-
-
-@pytest.mark.parametrize("code", PARTS.values(), ids=PARTS)
-def test_the_checks_name_nothing_from_the_command_line_or_the_code(tmp_path, code):
-    script = tmp_path / "part.py"
-    script.write_text("from build123d import *\n" + code)
-
-    result, _ = build(script, tmp_path / "out", BED)
-
-    assert [check.detail for check in result.checks if re.search(r"--|EXPECT|\w_\w|\w=|\.py", check.detail)] == []
 
 
 def test_an_overhang_says_what_a_person_can_do(tmp_path):

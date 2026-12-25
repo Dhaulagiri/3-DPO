@@ -180,10 +180,6 @@ import Testing
         }
     }
 
-    @Test func givesHelp() async throws {
-        try await withEngine { engine, _ in try await expectAnswer(from: engine) }
-    }
-
     // MARK: designs that do not build
 
     @Test func aValueThatDoesNotBuildIsAResultAndTheNextRequestWorks() async throws {

@@ -1,6 +1,5 @@
 """Every mesh operation, asked for the way the app asks: JSON lines to a separate process."""
 
-import importlib.util
 import json
 import shutil
 import subprocess
@@ -15,14 +14,12 @@ from threedpo.presets import PresetLibrary
 
 ROOT = Path(__file__).parent.parent
 CONFIG = load_config(ROOT)
-HAS_WORKER = importlib.util.find_spec("threedpo.worker") is not None
 
 
 class Worker:
     def __init__(self, folder: Path):
-        program = ["-m", "threedpo.worker"] if HAS_WORKER else [str(Path(__file__).with_name("mesh_worker_loop.py"))]
         self.process = subprocess.Popen(
-            [sys.executable, "-I", *program], cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+            [sys.executable, "-I", "-m", "threedpo.worker"], cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
         )
         self.count = 0
         assert json.loads(self.process.stdout.readline())["ready"]

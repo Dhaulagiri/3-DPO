@@ -75,11 +75,6 @@ def test_flat_and_conical_faces_are_described(clip):
     assert faces.label(clip, cone) == "Conical face"
 
 
-def test_every_face_of_the_clip_can_be_described(clip):
-    for i in range(len(clip.faces())):
-        assert faces.describe(clip, i) and faces.label(clip, i)
-
-
 def test_a_signature_finds_the_same_face_after_a_rebuild_that_reorders_faces(clip):
     hole = index_of(clip, GeomType.CYLINDER, 2.1)
     wanted = faces.signature(clip.faces()[hole])

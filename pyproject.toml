@@ -25,7 +25,12 @@ build-backend = "hatchling.build"
 packages = ["src/threedpo"]
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = [
+    "pytest>=8",
+    "pytest-xdist>=3.9.0",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# A timed test fails on a busy Mac, so scripts/check.sh runs it after everything else has finished.
+markers = ["timed: measures how long something takes"]

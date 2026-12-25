@@ -43,7 +43,8 @@ class DockWatch:
         script = 'ObjC.import("AppKit"); $.NSApplication.sharedApplication; $.NSProcessInfo.processInfo.processIdentifier'
         for _ in range(20):
             number = subprocess.run(["/usr/bin/osascript", "-l", "JavaScript", "-e", script], capture_output=True, text=True, check=True).stdout
-            time.sleep(0.2)
-            if int(number) in self._processes():
-                return
+            for _ in range(4):
+                if int(number) in self._processes():
+                    return
+                time.sleep(0.05)
         raise RuntimeError("lsappinfo does not report the apps that start")
