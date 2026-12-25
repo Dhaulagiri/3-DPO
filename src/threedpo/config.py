@@ -122,3 +122,13 @@ def matplotlib_cache(start: Path | None = None) -> Path | None:
         return find_root((start or Path.cwd()).resolve()) / STATE_NAME / "matplotlib"
     except ConfigError:
         return None
+
+
+def too_many_filaments(count: int, ams_slots: int) -> str:
+    """What is wrong if a printer with `ams_slots` AMS slots (0 for none) cannot change between
+    `count` filaments, or "". Every slice is checked with this, whatever it slices."""
+    if count > 1 >= ams_slots:
+        return f"{count} filaments, and the printer has no AMS to change between them; use one colour"
+    if count > ams_slots > 0:
+        return f"{count} filaments, and the printer can change between {ams_slots}; use fewer colours"
+    return ""

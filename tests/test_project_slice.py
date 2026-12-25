@@ -10,6 +10,7 @@ import pytest
 from conftest import set_mode
 from dock import DockWatch
 
+from threedpo import headless
 from threedpo.config import load_config
 from threedpo.modelfile import MODEL_SETTINGS, Archive, copy_3mf
 from threedpo.presets import PresetLibrary
@@ -242,3 +243,20 @@ def test_a_3mf_without_print_settings_is_refused(config, tmp_path, monkeypatch):
 
     with pytest.raises(ProjectRequestError, match="only a model"):
         slice_project(config, model_files.knob_3mf(tmp_path), tmp_path / "out", "knob")
+
+
+@needs_slicer
+def test_a_project_with_more_filaments_than_the_printer_has_is_refused(config, library, tmp_path):
+    project = model_files.project_3mf(tmp_path, library)
+
+    with pytest.raises(ProjectRequestError, match="needs 2 filaments, and the printer has no AMS to change between them"):
+        slice_project(replace(config, ams_slots=0), project, tmp_path / "out", "project")
+    assert not (tmp_path / "out" / "project.gcode.3mf").exists()
+
+
+def test_bambu_studio_is_never_started_with_more_filaments_than_the_printer_has(config, tmp_path):
+    """Each slice checks first and says why in its own words; this holds for one that forgets to."""
+    (tmp_path / "slicer.log").write_text("")
+    with pytest.raises(headless.TooManyFilaments, match="5 filaments, and the printer can change between 4"):
+        headless.run(replace(config, ams_slots=4), tmp_path, "--load-filaments", "a.json;b.json;c.json;d.json;e.json", "--slice", "0")
+    assert "Bambu Studio runs" not in (tmp_path / "slicer.log").read_text()
