@@ -73,6 +73,60 @@ import Testing
         #expect(window.model.attachments.isEmpty)
     }
 
+    @Test func aPictureDroppedOnThePartIsAttachedAndTheCursorGoesToThePrompt() async throws {
+        let window = await TestWindow(DesignFixtures.tray(), layout: WindowLayout(inspectorShown: false, segment: .design))
+        let logo = URL(filePath: "/logo.PNG")
+        #expect(window.model.drop([logo]))
+        #expect(window.model.attachments == [logo])
+        #expect(window.model.layout.inspectorShown && window.model.layout.segment == .conversation)
+        await window.settle()
+        #expect(window.window.firstResponder is PromptNSTextView)
+        #expect(window.actions.calls.isEmpty, "nothing is sent or imported")
+    }
+
+    @Test func aPictureDroppedOnTheEmptyWindowIsAttached() async throws {
+        let window = await TestWindow(DesignFixtures.empty())
+        let photo = URL(filePath: "/broken bracket.heic")
+        #expect(window.model.drop([photo]))
+        #expect(window.model.attachments == [photo])
+        await window.settle()
+        #expect(window.window.firstResponder is PromptNSTextView)
+        // A picture goes with words: Send waits for them.
+        #expect(!window.model.canSend)
+        window.model.draft = "A keychain of this"
+        window.model.send()
+        #expect(window.actions.calls == [.send(Prompt("A keychain of this", attachments: [photo]))])
+    }
+
+    @Test func aModelDroppedOnThePartIsImportedAndNothingIsAttached() async throws {
+        let window = await TestWindow(DesignFixtures.empty())
+        let stl = URL(filePath: "/part.stl")
+        #expect(window.model.drop([stl]))
+        #expect(window.actions.calls == [.importModel(stl)])
+        #expect(window.model.attachments.isEmpty && !window.model.promptWantsFocus)
+        #expect(!window.model.drop([URL(filePath: "/notes.txt")]), "a file that is neither is left alone")
+        #expect(window.model.attachments.isEmpty)
+    }
+
+    /// Each file does what it would have done alone, and the rest are left out.
+    @Test func aMixedDropImportsTheModelAndAttachesThePictures() async throws {
+        let window = await TestWindow(DesignFixtures.empty())
+        let (stl, sketch, notes) = (URL(filePath: "/part.3mf"), URL(filePath: "/sketch.jpg"), URL(filePath: "/notes.txt"))
+        #expect(window.model.drop([notes, sketch, stl]))
+        #expect(window.actions.calls == [.importModel(stl)])
+        #expect(window.model.attachments == [sketch])
+        await window.settle()
+        #expect(window.window.firstResponder is PromptNSTextView)
+    }
+
+    @Test func aPictureDroppedDuringATurnWaitsForTheNextMessage() async throws {
+        let window = await TestWindow(DesignFixtures.trayTurnRunning())
+        let (stl, logo) = (URL(filePath: "/part.stl"), URL(filePath: "/logo.png"))
+        #expect(window.model.drop([stl, logo]))
+        #expect(window.actions.calls.isEmpty, "no model is imported while the agent works")
+        #expect(window.model.attachments == [logo])
+    }
+
     @Test func askAboutThisPutsTheCursorInThePrompt() async throws {
         let window = await TestWindow(DesignFixtures.trayWithSelection(), layout: WindowLayout(inspectorShown: false, segment: .design))
         window.model.perform(.askAboutThis)

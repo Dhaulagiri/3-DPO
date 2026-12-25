@@ -40,7 +40,7 @@ struct PartArea: View {
                 .padding(look.space.floating)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .dropDestination(for: URL.self) { files, _ in model.importModel(among: files) }
+        .dropDestination(for: URL.self) { files, _ in model.drop(files) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Part")
     }

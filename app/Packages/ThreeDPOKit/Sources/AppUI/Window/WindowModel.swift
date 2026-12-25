@@ -232,6 +232,24 @@ final class WindowModel {
         return true
     }
 
+    /// Whether the system counts the file as a picture: a PNG, JPEG, HEIC, SVG and so on.
+    static func isPicture(_ file: URL) -> Bool {
+        file.isFileURL && UTType(filenameExtension: file.pathExtension)?.conforms(to: .image) == true
+    }
+
+    /// Files dropped on the part. The first model is imported; the pictures are attached to the
+    /// message, as if they had been dropped on it, and the cursor goes there so the user can say
+    /// what they are for. Anything else is left alone. Says whether anything was taken.
+    @discardableResult
+    func drop(_ files: [URL]) -> Bool {
+        let imported = importModel(among: files)
+        let pictures = files.filter(Self.isPicture)
+        guard !pictures.isEmpty else { return imported }
+        attach(pictures)
+        showConversation(focusingPrompt: true)
+        return true
+    }
+
     // MARK: history
 
     /// The iteration on screen: the one being looked at, or the current one.
