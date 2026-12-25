@@ -195,6 +195,25 @@ import Testing
         #expect(again.edges == box.edges)
     }
 
+    @Test func aMeshReadFromAFileIsACopyOfIt() throws {
+        /// The file that the memory holding `data` is mapped from. For other memory the system may name the next file along.
+        func mappedFile(_ data: Data) -> String {
+            var path = [UInt8](repeating: 0, count: Int(MAXPATHLEN))
+            let length = data.withUnsafeBytes {
+                proc_regionfilename(getpid(), UInt64(UInt(bitPattern: $0.baseAddress)), &path, UInt32(path.count))
+            }
+            return String(decoding: path.prefix(Int(max(length, 0))), as: UTF8.self)
+        }
+        let box = MeshFixtures.box(size: [40, 20, 10])
+        let url = FileManager.default.temporaryDirectory.appending(component: "\(UUID()).pkvm")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try box.data.write(to: url)
+        #expect(try mappedFile(Data(contentsOf: url, options: .alwaysMapped)).hasSuffix(url.lastPathComponent))
+        let mesh = try ViewportMesh(contentsOf: url)
+        #expect(mesh == box)
+        #expect(!mappedFile(mesh.data).hasSuffix(url.lastPathComponent))
+    }
+
     @Test func theFacesOfADesignInSeveralColoursSayWhichBodyTheyAreOn() throws {
         let box = MeshFixtures.box(size: [40, 20, 10])
         #expect(box.bodies.isEmpty && box.faces.allSatisfy { $0.body == nil })

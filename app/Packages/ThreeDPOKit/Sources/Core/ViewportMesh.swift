@@ -183,8 +183,10 @@ public struct ViewportMesh: Sendable, Equatable {
         start >= 0 && count >= 0 && start <= limit && count <= limit - start
     }
 
+    /// Reads a copy. The file is not mapped, because the worker can still write to it, and what a
+    /// mapping shows after that is up to the system.
     public init(contentsOf url: URL) throws {
-        try self.init(data: try Data(contentsOf: url, options: .mappedIfSafe))
+        try self.init(data: try Data(contentsOf: url))
     }
 
     // MARK: the arrays
