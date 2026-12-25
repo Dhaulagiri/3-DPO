@@ -1,6 +1,14 @@
-# 3-DPO
+<p align="center"><img src="docs/images/icon.svg" width="128" alt="3-DPO icon: an orange printed part with dimension marks in a speech bubble"></p>
+
+<h1 align="center">3-DPO</h1>
+
+<p align="center">Describe a part, then print it.</p>
 
 A Mac app for Bambu Lab printers. You describe the part you need, see it in 3D, adjust it, and send it to the printer without opening Bambu Studio.
+
+![A small-parts tray, 4 × 2.5 × 1 in, with three compartments, shown in 3D beside its print time, weight and measurements](docs/images/app-demo.png)
+
+*The demo on the [project's page](https://3dpo.brianrunnells.com). The time and weight come from a real slice for a Bambu Lab P2S.*
 
 The app has Claude or Codex write the part as [build123d](https://build123d.readthedocs.io) code. It checks the geometry, slices the part with Bambu Studio's engine running in the background, and opens the result in Bambu Connect, where you click Send.
 
