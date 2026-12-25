@@ -13,7 +13,8 @@ from pathlib import Path
 
 from .checks import Check
 
-# Fitted to six slices for the P2S, with 4 to 174 changes. Each change takes its own time and filament,
+# Fitted to six slices for the P2S, with 4 to 174 changes. Purging into the infill, which came later, took
+# at most 2.5% off the filament they purge and 0.5% off the time, so these stand. Each change takes its own time and filament,
 # and the prime tower beside the part has to be built up to the last of them, however few there are.
 MINUTES, GRAMS = 1.5, 0.43  # for each change
 TOWER_MINUTES, TOWER_GRAMS = 1.7, 1  # for the tower's first layers

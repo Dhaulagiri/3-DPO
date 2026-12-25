@@ -140,7 +140,7 @@ def test_a_change_costs_what_it_did_in_the_last_slice(tmp_path):
 
 @pytest.mark.parametrize(
     ("source", "seconds", "grams"),
-    [(coloured_designs.DOT, 514, 3.1), (coloured_designs.NAME_TAG, 705, 3.9), (coloured_designs.POST, 15_874, 76.5)],
+    [(coloured_designs.DOT, 514, 3.07), (coloured_designs.NAME_TAG, 705, 3.87), (coloured_designs.POST, 15_808, 74.75)],
 )
 def test_the_estimate_is_near_what_bambu_studio_made_of_it(tmp_path, source, seconds, grams):
     script = tmp_path / "part.py"

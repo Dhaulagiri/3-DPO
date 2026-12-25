@@ -20,7 +20,7 @@ from .config import Config, too_many_filaments
 from .design import bed_size
 from .headless import TIMEOUT_SECONDS
 from .modelfile import ModelFileError
-from .presets import PresetLibrary, apply_overrides, supports_in, use_supports
+from .presets import PresetLibrary, apply_overrides, purge_into_infill, supports_in, use_supports
 
 # Failures that can come from the project a model is put in, or from where the model is in it: those
 # from before slicing starts, and an object that is off the bed. The rest would fail in any case.
@@ -93,6 +93,8 @@ def slice_model(
         raise SliceError(f"The design needs {problem}.")
     if auto_orient and listed:
         raise SliceError("A design in several colours is printed the way up it was modelled. Turn it in the design instead.")
+    if len(wanted) > 1:
+        purge_into_infill(presets["process"])
     filaments = [library.flatten("filament", library.resolve("filament", slot["name"], machine)) for slot in wanted]
     for preset in filaments:
         apply_overrides({"process": presets["process"], "filament": preset, "machine": presets["machine"]}, overrides or {})
