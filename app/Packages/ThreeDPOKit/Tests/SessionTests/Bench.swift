@@ -316,5 +316,25 @@ enum Script {
     }
 }
 
+/// Holds whoever waits at it until the test opens it.
+actor Gate {
+    /// For a stand-in that is to fail once it is let through.
+    let fails: Bool
+    private var isOpen = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    init(fails: Bool = false) { self.fails = fails }
+
+    func wait() async {
+        if !isOpen { await withCheckedContinuation { waiting.append($0) } }
+    }
+
+    func open() {
+        isOpen = true
+        waiting.forEach { $0.resume() }
+        waiting = []
+    }
+}
+
 /// The first prompt of the recorded block sessions.
 let firstPrompt = "Make a block 40 x 20 x 10 mm with a 6 mm hole straight down through the middle."

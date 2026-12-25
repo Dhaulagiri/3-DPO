@@ -83,9 +83,11 @@ extension Session {
             state.pendingValues = [:]
             state.failedValue = nil
         }.value
-        guard let turn, isPrepared else { return abandonTurn() }
+        guard let turn, isPrepared, !isClosed else { return abandonTurn() }
+        guard !turn.stopAsked else { return turnEnded(.cancelled) }
         do {
             let agent = try await agentSession(for: turn.agent)
+            guard !isCalledOff else { throw CancellationError() }
             let notes = record.notesForAgent
             let message = compose(text, selection: selection, attachments: folder.attach(attachments), notes: notes, to: agent, planFirst: turn.planFirst)
             try await agent.session.send(message)
@@ -93,11 +95,18 @@ extension Session {
             record.notesForAgent.removeAll { notes.contains($0) }
             if self.turn?.stopAsked == true { await agent.session.cancel() }
         } catch {
+            // An agent that did not start because it was no longer wanted is not a failure.
+            if isClosed { return abandonTurn() }
+            if self.turn?.stopAsked == true { return turnEnded(.cancelled) }
             let reason = (error as? AgentFailure)?.message ?? error.localizedDescription
             fail(reason, status: "\(turn.agent.displayName) could not start")
             abandonTurn()
         }
     }
+
+    /// The prompt is not to be sent any more: the design was closed or the turn stopped while
+    /// the agent was being made ready.
+    private var isCalledOff: Bool { isClosed || turn?.stopAsked == true }
 
     /// Ends a turn the agent never took. The failure has been said already.
     private func abandonTurn() {
@@ -118,7 +127,7 @@ extension Session {
         guard let resume = record.agentSessions[kind] else { return try await startAgent(kind, resuming: nil) }
         do {
             return try await startAgent(kind, resuming: resume)
-        } catch {
+        } catch where !isCalledOff {
             // The agent no longer has that conversation, or cannot start at all. Starting afresh
             // settles which: the second failure is the one to report.
             record.agentSessions[kind] = nil
@@ -129,6 +138,7 @@ extension Session {
     }
 
     private func startAgent(_ kind: AgentKind, resuming resume: String?) async throws -> RunningAgent {
+        guard !isCalledOff else { throw CancellationError() }
         let launch = AgentLaunch(
             kind: kind, workingFolder: folder.url, resumeSessionID: resume, toolRelay: toolServer?.command,
             agentStarted: { [weak toolServer] in toolServer?.answer(onlyAgent: $0) }, tools: tools)
@@ -142,6 +152,8 @@ extension Session {
         }
         do {
             try await session.start()
+            // `close` ended the agent it found, and nothing else will end one that has started since.
+            if isClosed { throw CancellationError() }
         } catch {
             if agent?.session === session { agent = nil }
             await session.close()
