@@ -95,7 +95,7 @@ extension Session {
             let location = DesignLocation(workingFolder: self.earlierFolder, name: self.folder.design.name)
             let earlier = WorkingFolder(design: location)
             do {
-                try earlier.prepare(code: code, printerSettings: self.printerSettings(), instructions: "", colorGuide: "", sources: self.sourceFiles())
+                try earlier.prepare(code: code, printerSettings: self.printerSettings(), instructions: "", guides: [:], sources: self.sourceFiles())
             } catch {
                 return self.fail("Iteration \(number) could not be rebuilt: \(error.localizedDescription)", status: "Iteration \(number) could not be shown")
             }

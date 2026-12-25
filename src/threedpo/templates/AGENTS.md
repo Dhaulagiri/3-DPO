@@ -139,5 +139,7 @@ The user reads sizes in {units}, and the app shows them that way.
   copies made by the same code, split the selected copy out and give it its own parameter: an
   absolute value (`CENTER_BOSS_HEIGHT = 12`) or an offset (`CENTER_BOSS_EXTRA = 4`) with a
   `lower_case` derived value, not `BOSS_HEIGHT + 4` in the model.
+- A message may attach pictures. Read `PICTURE-GUIDE.md` here before you answer it: a logo or a
+  drawing is traced with `3dpo_trace`, never redrawn by eye.
 - A message may say that the user changed parameters or went back to an earlier iteration.
   part.py already reflects that; read it again before editing.

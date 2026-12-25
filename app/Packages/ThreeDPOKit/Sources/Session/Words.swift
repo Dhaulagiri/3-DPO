@@ -31,6 +31,9 @@ enum Words {
         case AgentTools.qualifiedName(AgentTools.scale): return ("Scaling the model", "Scaled the model")
         case AgentTools.qualifiedName(AgentTools.addBase): return ("Adding a base", "Added a base")
         case AgentTools.qualifiedName(AgentTools.fitTo): return ("Making a peg for an opening", "Made a peg for an opening")
+        case AgentTools.qualifiedName(AgentTools.trace):
+            let picture = text("picture").map { ($0 as NSString).lastPathComponent } ?? "the picture"
+            return ("Tracing \(picture)", "Traced \(picture)")
         case AgentTools.qualifiedName(AgentTools.help):
             let topic = text("name").map { "’s \($0)" } ?? ""
             return ("Looking up build123d\(topic)", "Looked up build123d\(topic)")

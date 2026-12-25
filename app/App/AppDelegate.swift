@@ -45,6 +45,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SettingsPresenting {
     /// An acceptance run makes its designs itself, with the menu.
     func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool { !AcceptanceRun.Request.isAsked }
 
+    /// Pictures and models dropped on the Dock icon, or opened with the app from the Finder, start
+    /// new designs. The system opens designs itself and does not ask here.
+    func application(_ application: NSApplication, open files: [URL]) {
+        do {
+            for group in DesignWindowController.newDesigns(from: files) {
+                let new = try NSDocumentController.shared.openUntitledDocumentAndDisplay(true) as? Document
+                new?.designWindow?.take(group)
+            }
+        } catch {
+            application.presentError(error)
+        }
+    }
+
     func showSettings(_ sender: Any?) { settings.show() }
 
     /// Windows come back as they were, documents included. The app keeps no state that is not

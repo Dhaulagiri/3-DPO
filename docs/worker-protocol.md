@@ -345,6 +345,27 @@ The reply has `text`, cut to 12,000 characters. An unknown name is an `ok` reply
 
 The worker exits without replying. Closing its standard input does the same.
 
+## Pictures
+
+### `trace`
+
+Traces a picture, such as a logo, into outlines, and writes them beside the design's code as `<picture>.outline.json`, which the design reads with `threedpo.outlines.load`. `picture` is relative to the working folder and must be inside it. Give `width` or `height` in mm, not both. `threshold` (0 to 1), `invert` and `transparency` (`auto`, `shape` or `ignore`) may be left out; `threedpo.outlines.trace` says what they do.
+
+```json
+{"id": 16, "op": "trace", "workdir": "/work", "name": "badge", "picture": "./attachments/logo.png", "width": 50}
+```
+
+A file of that name that says something else is not replaced: the outline gets a name of its own, such as `logo-2.outline.json`, because an earlier version of the design may read the first.
+
+| Reply field | |
+|---|---|
+| `file` | The outline file's name, in the design's folder. |
+| `summary` | One line on what was traced, its size and the area it covers. |
+| `width`, `height`, `area` | In mm and mm². |
+| `pieces`, `holes` | How many separate pieces, and how many holes in them. |
+
+A picture that cannot be read, has more than 50,000,000 pixels, or has nothing to trace is a `request` error whose message says which.
+
 ## Slicing
 
 ### `slice`

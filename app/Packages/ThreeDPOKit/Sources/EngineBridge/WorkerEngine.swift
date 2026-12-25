@@ -158,6 +158,19 @@ public actor WorkerEngine: Engine {
         return MeshOperationResult(summary: reply.summary, changedDesign: reply.changed)
     }
 
+    // MARK: pictures
+
+    public func trace(_ request: TraceRequest) async throws -> TraceResult {
+        var fields = designFields(["picture": .string(request.picture), "invert": .bool(request.invert), "transparency": .string(request.transparency.rawValue)])
+        switch request.size {
+        case .width(let width): fields["width"] = .number(width)
+        case .height(let height): fields["height"] = .number(height)
+        }
+        fields["threshold"] = request.threshold.map(JSONValue.number)
+        let reply = try await self.request(.trace, fields, limit: configuration.timeLimits.build, as: TraceReply.self)
+        return TraceResult(file: reply.file, summary: reply.summary)
+    }
+
     // MARK: slicing, help, the end
 
     /// Slices `out/part.stl` as it is on disk, or a project. Finish the full build first: a build

@@ -22,7 +22,7 @@ struct PromptField: View {
             PromptTextView(model: model)
                 .overlay(alignment: .topLeading) {
                     if model.draft.isEmpty {
-                        Text(placeholder)
+                        Text(model.placeholder)
                             .foregroundStyle(.placeholder).allowsHitTesting(false).accessibilityHidden(true)
                     }
                 }
@@ -78,10 +78,5 @@ struct PromptField: View {
             model.attach(files)
             return !files.isEmpty
         }
-    }
-
-    private var placeholder: String {
-        if model.pins.list.contains(where: { !$0.line.isEmpty }) { return "Anything else? Notes can go alone." }
-        return state.hasPart ? "Ask for a change…" : "Describe a part…"
     }
 }
