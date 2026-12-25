@@ -262,6 +262,9 @@ import Testing
     @Test func theAgentIsToldWhatTheColoursCost() {
         let sliced = AgentText.sliced(DesignFixtures.nameTagSlice)
         #expect(sliced.contains("\n    slot 3: Bambu PLA Basic, #FFA500, 1.5 g, 1.3 g of it wasted\n  changes:  6 changes of filament, 3.9 g wasted on them\n"))
+        var once = DesignFixtures.nameTagSlice
+        once.filamentChanges = 1
+        #expect(AgentText.sliced(once).contains("\n  changes:  1 change of filament, 3.9 g wasted on it\n"))
         #expect(!AgentText.sliced(DesignFixtures.slice(minutes: 10, grams: 5)).contains("slot"))
     }
 
