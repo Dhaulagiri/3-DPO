@@ -1,0 +1,160 @@
+# The Xcode project is generated from this file: run `xcodegen generate` in this folder, or
+# scripts/check.sh. Do not commit the generated project. Almost all code lives in the package;
+# the targets here stay thin.
+name: 3-DPO
+options:
+  bundleIdPrefix: local.3dpo
+  deploymentTarget: { macOS: "27.0" }
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+packages:
+  ThreeDPOKit: { path: Packages/ThreeDPOKit }
+targets:
+  3-DPO:
+    type: application
+    platform: macOS
+    sources: [App]
+    dependencies:
+      - { package: ThreeDPOKit, product: Core }
+      - { package: ThreeDPOKit, product: DesignDocument }
+      - { package: ThreeDPOKit, product: AgentKit }
+      - { package: ThreeDPOKit, product: EngineBridge }
+      - { package: ThreeDPOKit, product: Viewport }
+      - { package: ThreeDPOKit, product: MeshImport }
+      - { package: ThreeDPOKit, product: Session }
+      - { package: ThreeDPOKit, product: AppUI }
+      # The scripted agent, the fake engine and the recorded sessions, so that the app can be
+      # launched without a real agent or the Python engine (THREEDPO_SCRIPTED, read in App/).
+      - { package: ThreeDPOKit, product: TestSupport }
+      - target: Thumbnail
+      - target: Preview
+      # The helper an agent launches to reach the app's tools, next to the app's own executable.
+      - target: ToolRelayHelper
+        embed: true
+        codeSign: true
+        copy: { destination: executables }
+    settings:
+      base:
+        PRODUCT_NAME: 3-DPO
+        PRODUCT_MODULE_NAME: ThreeDPO
+        PRODUCT_BUNDLE_IDENTIFIER: local.3dpo.app
+        GENERATE_INFOPLIST_FILE: YES
+        ENABLE_HARDENED_RUNTIME: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: 3-DPO
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSMinimumSystemVersion: "27.0"
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: 3-DPO Design
+            CFBundleTypeRole: Editor
+            CFBundleTypeIconFile: Design
+            LSHandlerRank: Owner
+            LSItemContentTypes: [local.3dpo.design]
+            LSTypeIsPackage: true
+            NSDocumentClass: $(PRODUCT_MODULE_NAME).Document
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: local.3dpo.design
+            UTTypeDescription: 3-DPO Design
+            UTTypeIconFile: Design
+            UTTypeConformsTo: [com.apple.package]
+            UTTypeTagSpecification: { public.filename-extension: [3dpo] }
+  ToolRelayHelper:
+    type: tool
+    platform: macOS
+    sources: [ToolRelayHelper]
+    dependencies:
+      - { package: ThreeDPOKit, product: ToolRelay }
+    settings:
+      base:
+        PRODUCT_NAME: 3dpo-tool-relay
+        PRODUCT_MODULE_NAME: ToolRelayHelper
+        PRODUCT_BUNDLE_IDENTIFIER: local.3dpo.app.tool-relay
+        ENABLE_HARDENED_RUNTIME: YES
+        SKIP_INSTALL: YES
+  Thumbnail:
+    type: app-extension
+    platform: macOS
+    sources: [Extensions/Thumbnail]
+    dependencies:
+      - { package: ThreeDPOKit, product: Core }
+    # The system runs only extensions that are sandboxed.
+    entitlements:
+      path: Extensions/Thumbnail/Thumbnail.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.files.user-selected.read-only: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.3dpo.app.thumbnail
+        PRODUCT_MODULE_NAME: ThreeDPOThumbnail
+        ENABLE_HARDENED_RUNTIME: YES
+    info:
+      path: Extensions/Thumbnail/Info.plist
+      properties:
+        CFBundleDisplayName: 3-DPO Thumbnail
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.quicklook.thumbnail
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ThumbnailProvider
+          NSExtensionAttributes:
+            QLSupportedContentTypes: [local.3dpo.design]
+            QLThumbnailMinimumDimension: 32
+  Preview:
+    type: app-extension
+    platform: macOS
+    sources: [Extensions/Preview]
+    dependencies:
+      - { package: ThreeDPOKit, product: Core }
+      - { package: ThreeDPOKit, product: DesignDocument }
+      - { package: ThreeDPOKit, product: AppUI }
+    entitlements:
+      path: Extensions/Preview/Preview.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.files.user-selected.read-only: true
+        # To show sizes in the units chosen in the app's Settings.
+        com.apple.security.temporary-exception.shared-preference.read-only: [local.3dpo.app]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.3dpo.app.preview
+        PRODUCT_MODULE_NAME: ThreeDPOPreview
+        ENABLE_HARDENED_RUNTIME: YES
+    info:
+      path: Extensions/Preview/Info.plist
+      properties:
+        CFBundleDisplayName: 3-DPO Preview
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.quicklook.preview
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).PreviewController
+          NSExtensionAttributes:
+            QLSupportedContentTypes: [local.3dpo.design]
+            QLSupportsSearchableItems: false
+            QLIsDataBasedPreview: false
+  UITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources: [UITests]
+    dependencies: [{ target: 3-DPO }]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.3dpo.app.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: 3-DPO
+schemes:
+  3-DPO:
+    build: { targets: { 3-DPO: all, UITests: [test] } }
+    test: { targets: [UITests] }

@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "agent": "claude",
+  "recordedWith": "claude 2.1.352",
+  "description": "Claude after the app has restarted: the session starts again under the id it had in block-claude, and answers a question from memory.",
+  "design": "block",
+  "turns": [
+    {
+      "prompt": "What did I first ask you to make, and what did I change afterwards? Answer from memory in one or two sentences, without using any tools.",
+      "steps": "turn-01.jsonl"
+    }
+  ]
+}

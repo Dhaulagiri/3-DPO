@@ -1,0 +1,350 @@
+// The life of one design: turns, builds, iterations. Provides `Core.DesignState` and
+// `Core.DesignActions`.
+
+import Core
+import DesignDocument
+import EngineBridge
+import Foundation
+
+/// One open design. It owns the `DesignState` its window shows and is the only thing that
+/// changes it; the window asks for changes through `DesignActions`, which this implements.
+///
+/// The design is worked on in a folder outside the document. An agent's turn, a parameter
+/// change and going back each end the same way: the code in that folder is built and checked, and
+/// the result is recorded in the document as one iteration, which is one undo step. Slicing
+/// follows and its figures are added to the iteration when they arrive.
+///
+/// The parts are in extensions: `Session+Turn` talks to the agent, `Session+Build` builds,
+/// slices and records, `Session+Parameters` handles the controls, `Session+Selection` the
+/// clicked face, `Session+History` going back, previews and undo, `Session+Files` the print
+/// file and imported models, and `Session+Mesh` measuring and changing an imported model.
+@MainActor
+public final class Session: DesignActions {
+    public let state: DesignState
+    public let package: DesignPackage
+    /// What the document saves beside the package so that this design can be picked up again.
+    public internal(set) var record: SessionRecord {
+        didSet { if record != oldValue { onChange?() } }
+    }
+
+    /// Called after every change that the document should save: to the package, undo and redo
+    /// included, and to `record`. The document marks itself edited on each call.
+    public var onChange: (() -> Void)?
+    /// Called with a name for a design that has none yet, taken from its first prompt.
+    public var onTitleSuggested: ((String) -> Void)?
+
+    let environment: SessionEnvironment
+    let editor: DesignEditor
+    let folder: WorkingFolder
+    let work = SerialWork()
+    var engine: (any Engine)?
+    var toolServer: ToolServer?
+    private var isStarted = false
+    var isPrepared = false
+    var isClosed = false
+
+    // The agent. See Session+Turn.
+    var agent: RunningAgent?
+    var turn: Turn?
+
+    // The part. See Session+Build.
+    /// The last full build of the code in the working folder.
+    var built: Built?
+    /// The last slice, and the code it was made from.
+    var sliced: Sliced?
+    var slicing: Task<Void, Never>?
+    var sliceError: String?
+    /// Counts `withdrawPrintFile`, so that a file prepared for an earlier part is not offered.
+    var printFileWithdrawals = 0
+    /// The head's part, which is what the window shows unless an earlier iteration is being looked at.
+    var current: (mesh: ViewportMesh, size: [Double])?
+    var parameterEffects: [ParameterEffect] = []
+
+    // Parameter changes that are not yet an iteration. See Session+Parameters.
+    var liveGeneration = 0
+    var lastChangedParameter: String?
+    var commitTimer: Task<Void, Never>?
+
+    // The clicked face. See Session+Selection.
+    /// Counts clicks, so that an answer about an earlier click is dropped.
+    var selectionAsked = 0
+
+    // Looking at an earlier iteration. See Session+History.
+    var selectionBeforePreview: Selection?
+    var earlierEngine: (any Engine)?
+    var earlierBuild: Task<Void, Never>?
+    var earlierBuildsRunning = 0
+
+    private var unitsObserver: (any NSObjectProtocol)?
+
+    /// Working folders of the designs that are open. A duplicate carries its original's folder
+    /// name, and two open documents must not be worked on in one folder.
+    private static var foldersInUse: Set<UUID> = []
+
+    /// The package a new, untitled design starts as.
+    public static func newDesign(in environment: SessionEnvironment) -> DesignPackage {
+        DesignPackage(code: environment.template.code, printerSettings: environment.template.printerSettings)
+    }
+
+    /// - Parameters:
+    ///   - record: What the document saved with the package, or `nil` for a new design.
+    ///   - undoManager: The document's own. Each iteration becomes one undo step on it.
+    public init(package: DesignPackage, record saved: SessionRecord? = nil, undoManager: UndoManager, environment: SessionEnvironment) {
+        self.package = package
+        self.environment = environment
+        var record = saved ?? SessionRecord(designName: environment.designName)
+        if !Self.foldersInUse.insert(record.workingFolder).inserted {
+            // An agent's conversation belongs to the folder it began in, so the copy starts its own.
+            record.workingFolder = UUID()
+            record.agentSessions = [:]
+            Self.foldersInUse.insert(record.workingFolder)
+        }
+        self.record = record
+        let location = environment.workingFolders.appending(component: record.workingFolder.uuidString)
+        folder = WorkingFolder(design: DesignLocation(workingFolder: location, name: record.designName))
+        editor = DesignEditor(package: package, undoManager: undoManager)
+        state = DesignState(agent: record.agent, planIsWaiting: record.planIsWaiting, source: package.sourceAttribution, units: environment.units())
+
+        if package.printerSettings == nil { package.setPrinterSettings(environment.template.printerSettings) }
+        state.printer = PrinterSettings(toml: printerSettings())
+        showSource()
+        settleUnfinishedItems()
+        sync(.details)
+        package.onChange = { [weak self] change in self?.packageChanged(change) }
+        unitsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.followUnits() }
+        }
+    }
+
+    isolated deinit {
+        if let unitsObserver { NotificationCenter.default.removeObserver(unitsObserver) }
+        Self.foldersInUse.remove(record.workingFolder)
+    }
+
+    // MARK: opening and closing
+
+    /// Makes the working folder and the engine, and builds the current iteration, which a face
+    /// cannot be asked about until it has been. Call once, when the document opens.
+    public func start() {
+        guard !isStarted else { return }
+        isStarted = true
+        work.add { [self] in
+            await prepare()
+            if package.head != nil { await adoptHead(tellingAgent: false) }
+        }
+    }
+
+    /// Ends the agent, the engine and the tool channel. The working folder stays, so that the
+    /// agent's conversation can be picked up when the document is opened again.
+    ///
+    /// - Parameter removingWorkingFolder: For a document that will not be opened again under
+    ///   this record, such as an old version that was only looked at.
+    public func close(removingWorkingFolder: Bool = false) async {
+        defer {
+            if removingWorkingFolder {
+                try? FileManager.default.removeItem(at: folder.url)
+                try? FileManager.default.removeItem(at: folder.printFolder)
+                try? FileManager.default.removeItem(at: earlierFolder)
+            }
+        }
+        guard !isClosed else { return }
+        isClosed = true
+        commitTimer?.cancel()
+        commitTimer = nil
+        slicing?.cancel()
+        earlierBuild?.cancel()
+        if let unitsObserver { NotificationCenter.default.removeObserver(unitsObserver) }
+        unitsObserver = nil
+        Self.foldersInUse.remove(record.workingFolder)
+        if let agent {
+            self.agent = nil
+            await agent.session.close()
+        }
+        toolServer?.stop()
+        await engine?.shutdown()
+        await earlierEngine?.shutdown()
+    }
+
+    /// True while anything is in progress: a turn, a build, a slice, or a parameter change that
+    /// is not yet an iteration.
+    public var isBusy: Bool {
+        state.isTurnRunning || !work.isIdle || commitTimer != nil || slicing != nil || earlierBuildsRunning > 0
+    }
+
+    /// Returns once nothing is in progress.
+    public func idle() async {
+        while isBusy { try? await Task.sleep(for: .milliseconds(2)) }
+    }
+
+    /// Whether Undo and Redo may move the design now. They wait for a turn to end and for a
+    /// parameter change to become an iteration, so that an undo never lands in the middle of one.
+    /// A value that does not build never becomes an iteration, so it does not hold them up.
+    public var allowsUndo: Bool {
+        !state.isTurnRunning && commitTimer == nil && work.isIdle && (state.pendingValues.isEmpty || state.failedValue != nil)
+    }
+
+    /// The design's name, as the document knows it.
+    public func setTitle(_ title: String) {
+        if state.title != title { state.title = title }
+    }
+
+    /// How the window is arranged, as the app target encoded it, for the document to save.
+    public func setWindow(_ window: JSONValue?) {
+        record.window = window
+    }
+
+    func prepare() async {
+        guard !isPrepared, !isClosed else { return }
+        do {
+            try folder.prepare(code: package.code, printerSettings: printerSettings(), instructions: instructions(), sources: sourceFiles())
+        } catch {
+            fail("The design’s working folder could not be made: \(error.localizedDescription)", status: "The design could not be opened")
+            return
+        }
+        engine = environment.makeEngine(folder.design)
+        if let makeToolServer = environment.makeToolServer {
+            do {
+                toolServer = try makeToolServer(tools)
+            } catch {
+                fail(error.localizedDescription, status: "The agent’s tools could not be offered")
+            }
+        }
+        isPrepared = true
+    }
+
+    /// Where an old iteration is rebuilt to be looked at. See `Session+History`.
+    var earlierFolder: URL {
+        folder.url.deletingLastPathComponent().appending(component: folder.url.lastPathComponent + "-earlier")
+    }
+
+    /// The document's `printer.toml`, as it is. Which Bambu Studio slices is not read from it:
+    /// an agent can write that file, so the engine is told by the app.
+    func printerSettings() -> String {
+        package.printerSettings ?? environment.template.printerSettings
+    }
+
+    private func instructions() -> String {
+        environment.template.instructions[state.units] ?? environment.template.instructions.values.first ?? ""
+    }
+
+    /// The imported model, where the design's code looks for it.
+    func sourceFiles() -> [String: Data] {
+        Dictionary(uniqueKeysWithValues: package.sourceFileNames.compactMap { name in
+            package.sourceFile(name).map { (ImportedFiles.path(of: name), $0) }
+        })
+    }
+
+    // MARK: units
+
+    private func followUnits() {
+        setUnits(environment.units())
+    }
+
+    /// Shows sizes in other units from now on, and tells the agent, whose instructions say which
+    /// units the user reads.
+    public func setUnits(_ units: DisplayUnits) {
+        guard units != state.units, !isClosed else { return }
+        state.units = units
+        if isPrepared { try? folder.write(instructions: instructions()) }
+        // Only an agent that has already read the old instructions needs telling.
+        if !record.agentSessions.isEmpty || agent != nil {
+            let note = AgentText.units(units)
+            record.notesForAgent.removeAll { $0 == AgentText.units(units == .imperial ? .metric : .imperial) }
+            if !record.notesForAgent.contains(note) { record.notesForAgent.append(note) }
+        }
+    }
+
+    // MARK: the document
+
+    private func packageChanged(_ change: DesignPackage.Change) {
+        sync(change)
+        if change == .headMoved { headMoved() }
+        onChange?()
+    }
+
+    /// Brings the state in line with the package, which is where history and conversation live.
+    private func sync(_ change: DesignPackage.Change) {
+        state.transcript = package.transcript
+        if change == .transcript { return }
+        state.iterations = package.history
+        state.head = package.head
+        var previews: [Iteration.ID: Data] = [:], darkPreviews: [Iteration.ID: Data] = [:]
+        for iteration in package.history {
+            previews[iteration.id] = package.preview(of: iteration.id)
+            darkPreviews[iteration.id] = package.darkPreview(of: iteration.id)
+        }
+        state.previews = previews
+        state.darkPreviews = darkPreviews
+    }
+
+    /// A tool still running or a request still waiting when the document was last saved will
+    /// never finish now. Done before the document listens for changes, so that opening a
+    /// document does not make it look edited.
+    private func settleUnfinishedItems() {
+        for var item in package.transcript {
+            switch item.kind {
+            case .activity(var activity) where activity.state == .running:
+                activity.state = .failed
+                item.kind = .activity(activity)
+            case .permission(var card) where card.state == .pending:
+                card.state = .withdrawn
+                item.kind = .permission(card)
+            default: continue
+            }
+            package.update(item)
+        }
+    }
+
+    // MARK: the conversation log
+
+    @discardableResult
+    func log(_ kind: TranscriptItem.Kind) -> TranscriptItem {
+        let item = TranscriptItem(kind)
+        package.append(item)
+        return item
+    }
+
+    /// Says that something went wrong, in the conversation and in the status line.
+    func fail(_ message: String, status: String) {
+        log(.error(Words.shortened(message)))
+        state.activity = Activity(.failed, status)
+    }
+
+    /// Adds something for the agent to be told with the next prompt.
+    func tellAgent(_ note: String) {
+        if record.notesForAgent.last != note { record.notesForAgent.append(note) }
+    }
+
+    /// The status line when nothing is happening.
+    func rest() {
+        showProjectPrint()
+        guard !state.isTurnRunning else { return }
+        if state.failedValue != nil {
+            state.activity = Activity(.failed, "This value does not build")
+        } else if state.buildError != nil {
+            state.activity = Activity(.failed, "The part did not build")
+        } else if state.checksFailed {
+            state.activity = Activity(.failed, "Checks failed")
+        } else if slicing != nil {
+            state.activity = Activity(.slicing, "Slicing for the printer…")
+        } else if isProjectChoiceDue {
+            state.activity = Activity(.waitingForUser, "Choose how to print this project")
+        } else if let sliceError {
+            state.activity = Activity(.failed, "Slicing failed: \(sliceError.prefix(80))")
+        } else if let summary = state.sliceSummary, state.sliceIsCurrent {
+            state.activity = Activity(.idle, "Sliced", figures: summary)
+        } else {
+            state.activity = state.hasPart ? Activity(.idle, "Built") : .idle
+        }
+    }
+}
+
+/// Where an imported model's files sit in the document and in the working folder. The worker
+/// writes the combined mesh beside the code and keeps a project under `source/`.
+enum ImportedFiles {
+    static let mesh = "source.stl"
+    static let project = "model.3mf"
+
+    /// A stored file's path under the design's folder.
+    static func path(of name: String) -> String { name == project ? "source/\(name)" : name }
+}

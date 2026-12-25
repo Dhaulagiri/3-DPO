@@ -1,0 +1,3 @@
+{"after":0,"sent":{"id":1,"method":"initialize","params":{"clientInfo":{"name":"3dpo-app","title":"3-DPO","version":"0.1"}}}}
+{"after":1,"sent":{"method":"initialized"}}
+{"after":1,"sent":{"id":2,"method":"thread/start","params":{"cwd":"/recording/codex/work","sandbox":"workspace-write","approvalPolicy":"on-request","approvalsReviewer":"user","config":{"mcp_servers":{"3dpo":{"command":"/recording/repo/.venv/bin/python","args":["/recording/harness/mcp_tools.py","/recording/codex/work","block","/recording/repo","/recording/codex"]}}}}}}

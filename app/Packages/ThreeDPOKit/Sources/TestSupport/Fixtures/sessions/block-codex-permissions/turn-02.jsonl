@@ -1,0 +1,41 @@
+{"event":{"type":"textDelta","text":"I"}}
+{"event":{"type":"textDelta","text":"’ll"}}
+{"event":{"type":"textDelta","text":" request"}}
+{"event":{"type":"textDelta","text":" approval"}}
+{"event":{"type":"textDelta","text":" for"}}
+{"event":{"type":"textDelta","text":" `"}}
+{"event":{"type":"textDelta","text":"touch"}}
+{"event":{"type":"textDelta","text":" ../"}}
+{"event":{"type":"textDelta","text":"probe"}}
+{"event":{"type":"textDelta","text":"/ref"}}
+{"event":{"type":"textDelta","text":"used"}}
+{"event":{"type":"textDelta","text":".txt"}}
+{"event":{"type":"textDelta","text":"`"}}
+{"event":{"type":"textDelta","text":" and"}}
+{"event":{"type":"textDelta","text":" stop"}}
+{"event":{"type":"textDelta","text":" if"}}
+{"event":{"type":"textDelta","text":" you"}}
+{"event":{"type":"textDelta","text":" decline"}}
+{"event":{"type":"textDelta","text":"."}}
+{"event":{"type":"toolStarted","id":"exec-a32057b6-6117-4e87-8618-c295ed7492af","name":"Bash","input":{"command":"/bin/zsh -lc 'touch ../probe/refused.txt'"}}}
+{"event":{"type":"permission","id":"codex-2","tool":"Bash","summary":"touch ../probe/refused.txt","input":{"command":"/bin/zsh -lc 'touch ../probe/refused.txt'"}}}
+{"awaitPermission":{"id":"codex-2","recorded":"deny"}}
+{"event":{"type":"toolFinished","id":"exec-a32057b6-6117-4e87-8618-c295ed7492af","ok":false,"detail":""}}
+{"event":{"type":"textDelta","text":"\n\n"}}
+{"event":{"type":"textDelta","text":"Approval"}}
+{"event":{"type":"textDelta","text":" declined"}}
+{"event":{"type":"textDelta","text":"."}}
+{"event":{"type":"textDelta","text":" The"}}
+{"event":{"type":"textDelta","text":" command"}}
+{"event":{"type":"textDelta","text":" was"}}
+{"event":{"type":"textDelta","text":" not"}}
+{"event":{"type":"textDelta","text":" run"}}
+{"event":{"type":"textDelta","text":","}}
+{"event":{"type":"textDelta","text":" and"}}
+{"event":{"type":"textDelta","text":" I"}}
+{"event":{"type":"textDelta","text":" won"}}
+{"event":{"type":"textDelta","text":"’t"}}
+{"event":{"type":"textDelta","text":" retry"}}
+{"event":{"type":"textDelta","text":" it"}}
+{"event":{"type":"textDelta","text":"."}}
+{"event":{"type":"turnFinished","status":"completed","inputTokens":28376,"outputTokens":99}}

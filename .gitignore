@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.3dpo/
+designs/*/out/
+
+# The Mac app: the Xcode project and the Info.plist and entitlements files are generated from app/project.yml.
+app/*.xcodeproj/
+app/build/
+app/App/Info.plist
+app/Extensions/*/Info.plist
+app/Extensions/*/*.entitlements
+.build/
+.swiftpm/

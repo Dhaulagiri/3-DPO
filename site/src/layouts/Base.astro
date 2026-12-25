@@ -1,0 +1,88 @@
+---
+import '../styles/site.css';
+import ProjectBar from '../components/ProjectBar.astro';
+import { github, home, moreProjects, page } from '../data/site';
+
+interface Props {
+  title?: string;
+  description?: string;
+  noindex?: boolean;
+}
+const {
+  title = page.title,
+  description = page.description,
+  noindex = false,
+} = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const image = new URL('/social-card.png', Astro.site);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {noindex ? (
+      <meta name="robots" content="noindex, follow" />
+    ) : (
+      <link rel="canonical" href={canonical} />
+    )}
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={page.name} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={image} />
+    <meta
+      property="og:image:alt"
+      content="3-DPO: an orange parts tray drawn on a build plate"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#e9ecee" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">
+      Skip to content
+    </a>
+    <header class="wrap">
+      <ProjectBar />
+      <a href={github.href}>{github.text}</a>
+    </header>
+    <slot />
+    <footer class="wrap">
+      <p><a href={`${home}#projects`}>{moreProjects}</a></p>
+      <p><a href={github.href}>{github.text}</a></p>
+      <p>Made by <a href={home}>Brian Runnells</a></p>
+    </footer>
+  </body>
+</html>
+
+<style>
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    column-gap: 32px;
+  }
+  header > a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: 0.8125rem;
+  }
+  footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px 32px;
+    padding-block: 28px 40px;
+    font-size: 0.9375rem;
+  }
+  footer a {
+    display: inline-block;
+    padding-block: 4px;
+  }
+</style>

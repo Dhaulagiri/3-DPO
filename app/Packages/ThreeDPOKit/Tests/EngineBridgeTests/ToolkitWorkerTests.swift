@@ -1,0 +1,202 @@
+import Core
+@testable import EngineBridge
+import Foundation
+import TestSupport
+import Testing
+
+/// The toolkit in this repository, for tests against its worker. They are skipped when the
+/// repository has no Python environment.
+enum Toolkit {
+    static let repository: URL = {
+        var folder = URL(filePath: #filePath)
+        for _ in 0..<6 { folder.deleteLastPathComponent() }
+        return folder
+    }()
+
+    static let hasWorker: Bool = {
+        guard FileManager.default.isExecutableFile(atPath: configuration.python!.path) else { return false }
+        let probe = Process()
+        probe.executableURL = configuration.python
+        probe.arguments = ["-I", "-c", "import importlib.util as u, sys; sys.exit(u.find_spec('threedpo.worker') is None)"]
+        guard (try? probe.run()) != nil else { return false }
+        probe.waitUntilExit()
+        return probe.terminationStatus == 0
+    }()
+
+    static let canSlice: Bool = {
+        guard hasWorker, case .found = configuration.status(of: .bambuStudio) else { return false }
+        return true
+    }()
+
+    static let configuration = EngineConfiguration.standard(environment: ["THREEDPO_ROOT": repository.path])
+
+    /// Runs a test on a copy of the cable clip in a temporary folder. Unless it asks for another
+    /// builder, the engine is made as the app makes it.
+    static func withEngine(
+        builderRole: WorkerClient.Role? = nil, configure: (inout EngineConfiguration) -> Void = { _ in },
+        _ test: (WorkerEngine) async throws -> Void
+    ) async throws {
+        let folder = try Fixtures.temporaryFolder("toolkit-worker")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let design = DesignLocation(workingFolder: folder, name: "cable-clip")
+        try FileManager.default.createDirectory(at: design.folder, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: repository.appending(path: "printer.toml"), to: folder.appending(component: "printer.toml"))
+        try FileManager.default.copyItem(at: repository.appending(path: "designs/cable-clip/part.py"), to: design.script)
+
+        var configuration = configuration
+        configure(&configuration)
+        let engine = builderRole.map { WorkerEngine(design: design, configuration: configuration, builderRole: $0) }
+            ?? WorkerEngine(design: design, configuration: configuration)
+        let result: Result<Void, any Error>
+        do { result = .success(try await test(engine)) } catch { result = .failure(error) }
+        await engine.shutdown()
+        try result.get()
+    }
+}
+
+@Suite(.serialized) struct ToolkitWorkerTests {
+    @Test(.enabled(if: Toolkit.hasWorker, "the repository has no Python environment: run `uv sync`"))
+    func buildsTheCableClip() async throws {
+        try await Toolkit.withEngine { engine in
+            let list = try await engine.parameters()
+            #expect(list.parameters.first { $0.name == "WIDTH" }?.value == .number(16))
+
+            guard case .built(let live) = try await engine.liveRebuild(overrides: ["WIDTH": .number(20)]) else {
+                Issue.record("the live rebuild failed")
+                return
+            }
+            #expect(abs(live.size[1] - 20) < 0.01)
+            #expect(live.mesh.isCAD)
+
+            // a value that does not build, then one that does
+            guard case .doesNotBuild(let failure) = try await engine.liveRebuild(overrides: ["CORNER_RADIUS": .number(400)]) else {
+                Issue.record("an impossible corner built")
+                return
+            }
+            #expect(!failure.message.isEmpty)
+
+            guard case .built(let report) = try await engine.fullBuild(BuildOptions(renderPreview: true)) else {
+                Issue.record("the full build failed")
+                return
+            }
+            #expect(!report.checksFailed, "\(report.checks)")
+            #expect(abs(report.size[1] - 16) < 0.01)
+            #expect(FileManager.default.fileExists(atPath: report.stl.path))
+            #expect(FileManager.default.fileExists(atPath: try #require(report.preview).path))
+            #expect(report.parameterEffects.isEmpty == false)
+
+            let cylinder = try #require(report.mesh.faces.first { $0.type == "cylinder" })
+            let reference = try await engine.describeFace(FacePick(face: cylinder.index))
+            #expect(reference.signature.type == "cylinder")
+            #expect(report.faces.count == report.mesh.faces.count)
+            #expect(report.faces[cylinder.index].label == reference.label)
+            #expect(try await engine.resolve(reference.signature) == cylinder.index)
+            #expect(try await engine.help(for: "CounterSinkHole").contains("CounterSinkHole"))
+
+            try await engine.apply(overrides: ["WIDTH": .number(18)])
+            let written = try await engine.parameters()
+            #expect(written.parameters.first { $0.name == "WIDTH" }?.value == .number(18))
+        }
+    }
+
+    @Test(.enabled(if: Toolkit.canSlice, "needs threedpo.worker and Bambu Studio"))
+    func slicesTheCableClip() async throws {
+        let slicer = try StandInSlicer(toolkit: Toolkit.repository, configuration: Toolkit.configuration)
+        defer { slicer.remove() }
+        try await Toolkit.withEngine(configure: { $0.bambuStudio = slicer.app }) { engine in
+            guard case .built = try await engine.fullBuild(BuildOptions()) else {
+                Issue.record("the full build failed")
+                return
+            }
+            let sliced = try await engine.slice(SliceRequest())
+            #expect(FileManager.default.fileExists(atPath: sliced.file.path))
+            #expect(sliced.summary.seconds == 780.5 && sliced.summary.layers == 64)
+            #expect(sliced.summary.grams == 2.06 && abs(sliced.summary.metres - 0.67848) < 1e-9)
+            #expect(sliced.summary.filaments.count == 1)
+        }
+    }
+
+    @Test(.enabled(if: Toolkit.canSlice, "needs threedpo.worker and Bambu Studio"))
+    func buildsAndSlicesTwoColoursAsThePrinterSettingsHaveThem() async throws {
+        let slicer = try StandInSlicer(toolkit: Toolkit.repository, configuration: Toolkit.configuration)
+        defer { slicer.remove() }
+        try await Toolkit.withEngine(configure: { $0.bambuStudio = slicer.app }) { engine in
+            try """
+                from build123d import *
+                HEIGHT = 5
+                EXPECT = {"size": (40, 20, HEIGHT), "volume": (790 * HEIGHT, 810 * HEIGHT)}
+                eye = Pos(0, 0, HEIGHT - 0.4) * Cylinder(5, 0.8)
+                block = Pos(0, 0, HEIGHT / 2) * Box(40, 20, HEIGHT) - eye
+                block.label, block.color = "block", Color("white")
+                eye.label, eye.color = "left eye", Color("red")
+                part = Compound(children=[block, eye])
+                """.write(to: engine.design.script, atomically: true, encoding: .utf8)
+            let file = engine.design.workingFolder.appending(component: "printer.toml")
+            let toml = try String(contentsOf: file, encoding: .utf8)
+            var settings = try #require(PrinterSettings(toml: toml))
+            settings.bodies = ["left eye": BodyChoice(colour: "#0000FF", filament: "Bambu PLA Matte")]
+            try settings.written(into: toml).write(to: file, atomically: true, encoding: .utf8)
+
+            guard case .built(let live) = try await engine.liveRebuild(overrides: [:]),
+                  case .built(let report) = try await engine.fullBuild(BuildOptions()) else {
+                Issue.record("the design did not build")
+                return
+            }
+            let bodies = [
+                DesignBody(label: "block", colour: "#FFFFFF", designColour: "#FFFFFF", slot: 1),
+                DesignBody(label: "left eye", colour: "#0000FF", designColour: "#FF0000", slot: 2),
+            ]
+            #expect(!report.checksFailed, "\(report.checks)")
+            #expect(live.bodies == bodies && report.bodies == bodies)
+            #expect(report.filaments.map(\.name) == ["Bambu PLA Basic", "Bambu PLA Matte"])
+            #expect(report.mesh.bodies == bodies.map { .init(label: $0.label, colour: $0.colour) })
+            let top = try #require(report.mesh.faces.first { $0.body == 1 })
+            #expect(try await engine.describeFace(FacePick(face: top.index)).body == "left eye")
+
+            let slice = try await engine.slice(SliceRequest()).summary
+            #expect(slice.bodies == bodies && slice.filamentChanges == 2 && slice.wastedGrams == 1)
+            #expect(slice.filaments.map(\.colour) == ["#FFFFFF", "#0000FF"])
+            #expect(settings.made(slice) && PrinterSettings(toml: toml)?.made(slice) == false)
+        }
+    }
+
+    @Test(.enabled(if: Toolkit.hasWorker, "the repository has no Python environment: run `uv sync`"))
+    func importsAndChangesAMesh() async throws {
+        try await Toolkit.withEngine { engine in
+            let elsewhere = try Fixtures.temporaryFolder("downloads")
+            defer { try? FileManager.default.removeItem(at: elsewhere) }
+            let file = elsewhere.appending(component: "box.stl")
+            try Self.stl(of: MeshFixtures.plainBox(size: [30, 20, 10])).write(to: file)
+            let imported = try await engine.importMesh(from: file)
+            #expect(abs(imported.volume - 6000) < 1)
+            let measured = try await engine.meshOperation(.measure)
+            #expect(abs(try #require(measured.measurement).flatBottomArea - 600) < 1)
+            for operation in [MeshOperation.scale(.longestSide(60)), .addBase(thickness: 2, margin: 0)] {
+                #expect(try await engine.meshOperation(operation).changedDesign)
+            }
+            guard case .built(let report) = try await engine.fullBuild(BuildOptions()) else {
+                Issue.record("the changed mesh did not build")
+                return
+            }
+            #expect(abs(report.size[0] - 60) < 0.01)
+            #expect(!report.mesh.isCAD)
+        }
+    }
+
+    /// Binary STL: an 80-byte header, a count, then 50 bytes a triangle.
+    private static func stl(of mesh: ViewportMesh) -> Data {
+        var data = Data(count: 80)
+        func append<T>(_ value: T) { withUnsafeBytes(of: value) { data.append(contentsOf: $0) } }
+        append(UInt32(mesh.triangleCount))
+        let (positions, indices) = (mesh.positions, mesh.indices)
+        for corner in indices.indices {
+            if corner % 3 == 0 { for _ in 0..<3 { append(Float(0)) } }
+            let point = positions[Int(indices[corner])]
+            append(point.x)
+            append(point.y)
+            append(point.z)
+            if corner % 3 == 2 { append(UInt16(0)) }
+        }
+        return data
+    }
+}

@@ -1,0 +1,88 @@
+import Core
+import Foundation
+
+/// The link opener every test uses. It opens nothing and remembers what it was asked to open,
+/// so a test can check the Bambu Connect link without Bambu Connect ever hearing of it.
+@MainActor
+public final class FakeLinkOpener: LinkOpener {
+    public private(set) var opened: [URL] = []
+    /// What `open` returns: set it to false to play "nothing could open the link".
+    public var succeeds = true
+
+    public init() {}
+
+    @discardableResult
+    public func open(_ link: URL) -> Bool {
+        opened.append(link)
+        return succeeds
+    }
+}
+
+/// A `DesignActions` that does nothing but remember what was asked, for testing views.
+@MainActor
+public final class RecordingDesignActions: DesignActions {
+    public enum Call: Equatable {
+        case send(Prompt)
+        case stop
+        case answer(permission: String, PermissionAnswer)
+        case selectAgent(AgentKind)
+        case setParameter(String, ParameterValue)
+        case selectFace(FacePick?)
+        case goBack
+        case restore(Iteration.ID)
+        case preview(Iteration.ID?)
+        case setPinned(Bool, Iteration.ID)
+        case importModel(URL)
+        case setSourcePageLink(String?)
+        case changeModel(MeshOperation)
+        case chooseProjectSettings(ProjectSettings)
+        case setSupports(Supports)
+        case preparePrintFile
+    }
+
+    public private(set) var calls: [Call] = []
+
+    public init() {}
+
+    public func send(_ prompt: Prompt) { calls.append(.send(prompt)) }
+    public func stop() { calls.append(.stop) }
+    public func answer(permission id: String, with answer: PermissionAnswer) { calls.append(.answer(permission: id, answer)) }
+    public func selectAgent(_ agent: AgentKind) { calls.append(.selectAgent(agent)) }
+    public func setParameter(_ name: String, to value: ParameterValue) { calls.append(.setParameter(name, value)) }
+    public func selectFace(_ pick: FacePick?) { calls.append(.selectFace(pick)) }
+    public func goBack() { calls.append(.goBack) }
+    public func restore(_ iteration: Iteration.ID) { calls.append(.restore(iteration)) }
+    public func preview(_ iteration: Iteration.ID?) { calls.append(.preview(iteration)) }
+    public func setPinned(_ pinned: Bool, for iteration: Iteration.ID) { calls.append(.setPinned(pinned, iteration)) }
+    public func importModel(from file: URL) { calls.append(.importModel(file)) }
+    public func setSourcePageLink(_ link: String?) { calls.append(.setSourcePageLink(link)) }
+    public func changeModel(_ operation: MeshOperation) { calls.append(.changeModel(operation)) }
+    public func chooseProjectSettings(_ settings: ProjectSettings) { calls.append(.chooseProjectSettings(settings)) }
+    public func setSupports(_ supports: Supports) { calls.append(.setSupports(supports)) }
+    public func preparePrintFile() { calls.append(.preparePrintFile) }
+}
+
+/// Finds the recordings and other files under `Sources/TestSupport/Fixtures`.
+public enum Fixtures {
+    /// The fixtures folder as it sits in the built test bundle.
+    public static var folder: URL { Bundle.module.resourceURL!.appending(component: "Fixtures") }
+
+    /// A scripted session by its folder name under `Fixtures/sessions`.
+    public static func scriptedSession(_ name: String) throws -> ScriptedSession {
+        try ScriptedSession(folder: folder.appending(components: "sessions", name))
+    }
+
+    /// A raw agent stream, one line of the agent's own output per element, from
+    /// `Fixtures/raw/<agent>/<name>.jsonl`. Only the adapter tests in AgentKit read these.
+    public static func rawStream(_ agent: AgentKind, _ name: String) throws -> [String] {
+        let file = folder.appending(components: "raw", agent.rawValue, "\(name).jsonl")
+        return try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map(String.init)
+    }
+
+    /// A new, empty folder for one test, outside the repository. The caller removes it.
+    public static func temporaryFolder(_ label: String = "test") throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appending(component: "3dpo-\(label)-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+}

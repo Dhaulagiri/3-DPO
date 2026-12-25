@@ -1,0 +1,251 @@
+import Foundation
+import Observation
+
+/// Everything one design's window shows. `Session` owns an instance and is the only thing that
+/// changes it; views read it, and tests fill one in by hand as a fixture. Views ask for changes
+/// through `DesignActions` and never set these properties themselves.
+@MainActor @Observable
+public final class DesignState {
+    /// The design's name, as the window title shows it.
+    public var title: String
+
+    // MARK: history
+
+    /// Every iteration, oldest first. An iteration's number on screen is its position here plus one.
+    public var iterations: [Iteration]
+    /// The iteration the design is at. Undo and redo move it without adding an iteration.
+    public var head: Iteration.ID?
+    /// An older iteration being looked at in the 3D view without making it current.
+    public var previewing: Iteration.ID?
+    /// A small picture of each iteration (HEIC or PNG data), for the sidebar and the badges.
+    public var previews: [Iteration.ID: Data]
+    /// The same in dark, for the iterations that have one.
+    public var darkPreviews: [Iteration.ID: Data] = [:]
+
+    // MARK: conversation
+
+    public var transcript: [TranscriptItem]
+    /// The agent the next prompt goes to.
+    public var agent: AgentKind
+    /// The model the running session reported, for display.
+    public var agentModel: String?
+    public var isTurnRunning: Bool
+    /// True once the agent has answered a prompt sent in plan mode and has changed nothing: the
+    /// plan is waiting for the user to say go ahead. Saved with the document.
+    public var planIsWaiting: Bool
+
+    // MARK: the part
+
+    /// The mesh on screen: the head's, a live rebuild's, or the previewed iteration's.
+    public var mesh: ViewportMesh?
+    /// The faces of the current part in words, as the last build that worked named them. Empty for
+    /// an imported model, and an earlier iteration being looked at does not change them.
+    public var faces: [NamedFace]
+    /// The bodies of a design in several colours, as the last build that worked had them. Empty for a
+    /// part in one filament. `mesh.bodies` are those on screen, which may be an earlier iteration's.
+    public var bodies: [DesignBody]
+    /// Bounding box of the part in millimetres: x, y, z.
+    public var size: [Double]?
+    public var parameters: [Parameter]
+    /// Values the user has set that are not yet an iteration. A control shows this value in
+    /// place of the parameter's own.
+    public var pendingValues: [String: ParameterValue]
+    /// The value that did not build, if the last change was one. The part on screen is the last
+    /// good one.
+    public var failedValue: FailedValue?
+    public var checks: [Check]
+    /// The error from a build that failed outright, as opposed to a check that failed.
+    public var buildError: String?
+    public var sliceSummary: SliceSummary?
+    /// False while the figures belong to an earlier state of the part and a new slice is due.
+    public var sliceIsCurrent: Bool
+    public var selection: Selection?
+    /// The names of the parameters that move or resize the selected face, as the last full build
+    /// worked them out. Empty when nothing is selected or no parameter moves it.
+    public var selectionParameters: [String]
+    /// Where an imported model came from. `nil` for a design that started from a prompt.
+    public var source: SourceAttribution?
+    /// What the source's licence allows. `nil` when there is no source.
+    public var sourceTerms: LicenceTerms?
+    /// Set while the part is an imported project as it came, which can be printed with its
+    /// designer's settings or with the app's.
+    public var projectPrint: ProjectPrint?
+    /// The last measurement of an imported model. `nil` once the part has changed since.
+    public var measurement: MeshMeasurement?
+
+    /// What the design is sliced for. `nil` if its `printer.toml` lacks something, which a design
+    /// from an older app's may.
+    public var printer: PrinterSettings?
+
+    // MARK: what is happening
+
+    public var activity: Activity
+    /// The sliced file once Prepare Print File has run for the current part.
+    public var printFile: PrintFile?
+
+    // MARK: how it is shown
+
+    /// The units sizes are shown and typed in. The numbers in this state are always millimetres.
+    public var units: DisplayUnits
+
+    public init(
+        title: String = "Untitled",
+        iterations: [Iteration] = [],
+        head: Iteration.ID? = nil,
+        previewing: Iteration.ID? = nil,
+        previews: [Iteration.ID: Data] = [:],
+        transcript: [TranscriptItem] = [],
+        agent: AgentKind = .claude,
+        agentModel: String? = nil,
+        isTurnRunning: Bool = false,
+        planIsWaiting: Bool = false,
+        mesh: ViewportMesh? = nil,
+        faces: [NamedFace] = [],
+        bodies: [DesignBody] = [],
+        size: [Double]? = nil,
+        parameters: [Parameter] = [],
+        pendingValues: [String: ParameterValue] = [:],
+        failedValue: FailedValue? = nil,
+        checks: [Check] = [],
+        buildError: String? = nil,
+        sliceSummary: SliceSummary? = nil,
+        sliceIsCurrent: Bool = false,
+        selection: Selection? = nil,
+        selectionParameters: [String] = [],
+        source: SourceAttribution? = nil,
+        sourceTerms: LicenceTerms? = nil,
+        projectPrint: ProjectPrint? = nil,
+        measurement: MeshMeasurement? = nil,
+        printer: PrinterSettings? = nil,
+        activity: Activity = .idle,
+        printFile: PrintFile? = nil,
+        units: DisplayUnits = .imperial
+    ) {
+        self.title = title
+        self.iterations = iterations
+        self.head = head
+        self.previewing = previewing
+        self.previews = previews
+        self.transcript = transcript
+        self.agent = agent
+        self.agentModel = agentModel
+        self.isTurnRunning = isTurnRunning
+        self.planIsWaiting = planIsWaiting
+        self.mesh = mesh
+        self.faces = faces
+        self.bodies = bodies
+        self.size = size
+        self.parameters = parameters
+        self.pendingValues = pendingValues
+        self.failedValue = failedValue
+        self.checks = checks
+        self.buildError = buildError
+        self.sliceSummary = sliceSummary
+        self.sliceIsCurrent = sliceIsCurrent
+        self.selection = selection
+        self.selectionParameters = selectionParameters
+        self.source = source
+        self.sourceTerms = sourceTerms
+        self.projectPrint = projectPrint
+        self.measurement = measurement
+        self.printer = printer
+        self.activity = activity
+        self.printFile = printFile
+        self.units = units
+    }
+
+    // MARK: derived
+
+    public var hasPart: Bool { mesh != nil }
+    public var headIteration: Iteration? { iterations.first { $0.id == head } }
+    public var checksFailed: Bool { checks.contains { $0.status == .fail } }
+    /// True for an imported mesh, which has no CAD faces: a click selects a point on its surface.
+    public var isPlainMesh: Bool { mesh.map { !$0.isCAD } ?? false }
+
+    /// The words for each face on screen, by its index. Empty while they are not known: for an
+    /// imported model, and for an earlier iteration.
+    public var shownFaces: [NamedFace] {
+        previewing == nil && mesh?.isCAD == true && mesh?.faces.count == faces.count ? faces : []
+    }
+
+    /// An imported project is printed as its designer set it up, supports included, so the design's
+    /// own choice of them does nothing.
+    public var supportsAreTheDesigners: Bool { projectPrint?.choice == .designers }
+
+    /// Parameter controls are locked while the agent works and while an older iteration is
+    /// being looked at.
+    public var parametersLocked: Bool { isTurnRunning || previewing != nil }
+
+    /// The value a parameter's control shows.
+    public func value(of parameter: Parameter) -> ParameterValue {
+        pendingValues[parameter.name] ?? parameter.value
+    }
+
+    /// An iteration's number as shown to the user, counting from 1.
+    public func number(of iteration: Iteration.ID) -> Int? {
+        iterations.firstIndex { $0.id == iteration }.map { $0 + 1 }
+    }
+}
+
+/// A parameter value that did not build.
+public struct FailedValue: Hashable, Sendable {
+    public var parameter: String
+    public var value: ParameterValue
+    /// Why, in the engine's words.
+    public var message: String
+
+    public init(parameter: String, value: ParameterValue, message: String) {
+        self.parameter = parameter
+        self.value = value
+        self.message = message
+    }
+}
+
+/// What the app or the agent is doing right now, for the status line and for accessibility.
+public struct Activity: Hashable, Sendable {
+    public enum Phase: String, Sendable {
+        case idle
+        case agentWorking
+        /// A permission request is waiting for an answer.
+        case waitingForUser
+        /// A live rebuild after a parameter change.
+        case rebuilding
+        case building
+        case slicing
+        case failed
+    }
+
+    public var phase: Phase
+    /// The status in words, with no sizes in it: "Claude is writing…", "Sliced".
+    public var text: String
+    /// The print's figures, when the status is about a slice. They are kept as numbers so that
+    /// the line can be written in the user's units.
+    public var figures: SliceSummary?
+
+    public init(_ phase: Phase, _ text: String, figures: SliceSummary? = nil) {
+        self.phase = phase
+        self.text = text
+        self.figures = figures
+    }
+
+    /// The status line as shown: "Claude is writing…", "Sliced · 49 min · 36.2 g · 39.1 ft".
+    public func line(in units: DisplayUnits) -> String {
+        figures.map { "\(text) · \($0.figures(in: units))" } ?? text
+    }
+
+    public static let idle = Activity(.idle, "Ready")
+}
+
+/// A sliced file ready to hand to Bambu Connect.
+public struct PrintFile: Hashable, Sendable {
+    public var file: URL
+    /// The name Bambu Connect shows for the job.
+    public var name: String
+    public var summary: SliceSummary
+
+    public init(file: URL, name: String, summary: SliceSummary) {
+        self.file = file
+        self.name = name
+        self.summary = summary
+    }
+}

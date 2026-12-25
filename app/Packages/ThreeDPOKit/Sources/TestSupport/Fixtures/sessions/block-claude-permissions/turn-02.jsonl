@@ -1,0 +1,15 @@
+{"event":{"type":"toolStarted","id":"toolu_01KLxTCqLrE3seQsTWM7TAFv","name":"Bash","input":{"command":"python3 -c \"print(7 * 8)\"","description":"Run Python one-liner multiplying 7 by 8"}}}
+{"event":{"type":"permission","id":"0b995290-6612-4768-8770-ce8f46864db5","tool":"Bash","summary":"python3 -c \"print(7 * 8)\"","input":{"command":"python3 -c \"print(7 * 8)\"","description":"Run Python one-liner multiplying 7 by 8"}}}
+{"awaitPermission":{"id":"0b995290-6612-4768-8770-ce8f46864db5","recorded":"deny"}}
+{"event":{"type":"toolFinished","id":"toolu_01KLxTCqLrE3seQsTWM7TAFv","ok":false,"detail":"The user declined this."}}
+{"event":{"type":"textDelta","text":"I did"}}
+{"event":{"type":"textDelta","text":"n't run it"}}
+{"event":{"type":"textDelta","text":". You declined the command, so"}}
+{"event":{"type":"textDelta","text":" I"}}
+{"event":{"type":"textDelta","text":" have no output to"}}
+{"event":{"type":"textDelta","text":" report. I can"}}
+{"event":{"type":"textDelta","text":" try"}}
+{"event":{"type":"textDelta","text":" again"}}
+{"event":{"type":"textDelta","text":" or do"}}
+{"event":{"type":"textDelta","text":" something else if you want."}}
+{"event":{"type":"turnFinished","status":"completed","inputTokens":66178,"outputTokens":134,"costUSD":0.008593}}

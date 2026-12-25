@@ -1,0 +1,51 @@
+import AppKit
+import Core
+
+/// Works out what VoiceOver should say on its own when the design changes: what someone looking
+/// at the window would notice without having moved to it. Progress along the way is not said; it
+/// is in the status for whoever asks.
+@MainActor
+struct Announcer {
+    struct Announcement: Equatable {
+        var text: String
+        /// Said at once, over anything else.
+        var isUrgent = false
+    }
+
+    private struct Seen: Equatable {
+        var isTurnRunning: Bool
+        var permission: String?
+        var activity: Activity
+        var selection: String?
+    }
+
+    private var seen: Seen?
+
+    /// What has happened since the last call. The first has nothing to compare with.
+    mutating func news(in model: WindowModel) -> [Announcement] {
+        let state = model.state
+        let now = Seen(isTurnRunning: state.isTurnRunning, permission: model.pendingPermission?.id, activity: state.activity,
+                       selection: state.selection.map(model.spokenName))
+        defer { seen = now }
+        guard let before = seen, now != before else { return [] }
+        var news: [Announcement] = []
+        if let card = model.pendingPermission, card.id != before.permission {
+            news.append(Announcement(text: "\(state.agent.displayName) is asking for permission: \(card.summary)", isUrgent: true))
+        }
+        if before.isTurnRunning, !now.isTurnRunning {
+            news.append(Announcement(text: "\(state.agent.displayName) has finished."))
+        }
+        if now.activity != before.activity {
+            switch now.activity.phase {
+            case .failed: news.append(Announcement(text: now.activity.text))
+            case .idle where now.activity.figures != nil:
+                news.append(Announcement(text: now.activity.line(in: state.units).replacing(" · ", with: ", ")))
+            default: break
+            }
+        }
+        if let selection = now.selection, selection != before.selection {
+            news.append(Announcement(text: "Selected: \(selection)"))
+        }
+        return news
+    }
+}

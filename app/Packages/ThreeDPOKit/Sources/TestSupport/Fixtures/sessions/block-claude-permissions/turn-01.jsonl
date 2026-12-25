@@ -1,0 +1,6 @@
+{"event":{"type":"toolStarted","id":"toolu_01XUVK1V6RzumNKJ717r4jmY","name":"Bash","input":{"command":"python3 -c \"print(6 * 7)\"","description":"Run Python one-liner multiplying 6 by 7"}}}
+{"event":{"type":"permission","id":"04281a29-1599-4403-bd9b-671cc3374f47","tool":"Bash","summary":"python3 -c \"print(6 * 7)\"","input":{"command":"python3 -c \"print(6 * 7)\"","description":"Run Python one-liner multiplying 6 by 7"}}}
+{"awaitPermission":{"id":"04281a29-1599-4403-bd9b-671cc3374f47","recorded":"allow"}}
+{"event":{"type":"toolFinished","id":"toolu_01XUVK1V6RzumNKJ717r4jmY","ok":true,"detail":"42"}}
+{"event":{"type":"textDelta","text":"It printed `42`."}}
+{"event":{"type":"turnFinished","status":"completed","inputTokens":65738,"outputTokens":108,"costUSD":0.009048}}

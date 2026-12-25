@@ -1,0 +1,93 @@
+# Architecture
+
+3-DPO has two parts: a Python toolkit, `3dpo`, that builds, checks and slices a design, and a Mac app built on top of it. The app runs one Python worker per open document and talks to it in JSON lines, as described in [worker-protocol.md](worker-protocol.md).
+
+## Layout
+
+```
+src/threedpo/              the Python toolkit and its worker
+tests/                     toolkit tests
+designs/                   example designs; designs/<name>/out/ is generated
+app/
+  project.yml              XcodeGen spec; the Xcode project is generated from it
+  App/                     app target: document class, app delegate
+  ToolRelayHelper/         the helper the agent launches to reach the app's tools
+  Packages/ThreeDPOKit/    one Swift package, one target per module
+    Sources/Core/            shared types, protocols, and the model the views read and act on
+    Sources/DesignDocument/  file package, history, undoable edits
+    Sources/AgentKit/        agent sessions for Claude and Codex
+    Sources/EngineBridge/    worker client, build and slice, tool server
+    Sources/ToolRelay/       what the helper does, as a library
+    Sources/ToolRelayCLI/    the helper's command line
+    Sources/Viewport/        Metal view, camera, picking
+    Sources/MeshImport/      reading model files: metadata and licences
+    Sources/Session/         one design's life: turns, builds, iterations
+    Sources/AppUI/           SwiftUI views and menu commands
+    Sources/TestSupport/     scripted agent, fake engine, fake link opener, recorded sessions
+    Tests/<Module>Tests/
+  Extensions/Thumbnail/    Finder thumbnail
+  Extensions/Preview/      Quick Look preview
+  UITests/                 XCUITest
+scripts/                   the check, the milestone run, release builds and their helpers
+site/                      the project's web page
+```
+
+One package with a target per module keeps almost all code testable with `swift test` and out of the Xcode project file. The app target stays thin, and the project file is generated from `project.yml`.
+
+## What a module may import
+
+| Module | May import |
+|---|---|
+| Core | nothing |
+| DesignDocument, AgentKit, EngineBridge, Viewport, MeshImport | Core |
+| ToolRelay | Core |
+| ToolRelayCLI | ToolRelay |
+| Session | Core, DesignDocument, AgentKit, EngineBridge, MeshImport |
+| AppUI | Core, Viewport |
+| TestSupport | Core, AgentKit, EngineBridge |
+| App target | everything |
+
+`Package.swift` declares the same dependencies, and `Tests/ArchitectureTests` reads every source file and fails if a module imports one it may not. Change the table, the manifest and that test together.
+
+`AppUI` never imports `Session`. The views read a `DesignState` and call a `DesignActions` protocol, both defined in `Core`; `Session` provides them and tests provide fixtures. `MeshImport` only reads files. Running a mesh operation goes through the worker, and storing attribution goes through the document, and both of those are done by `Session`.
+
+## Checks
+
+`scripts/check.sh` is the one command that says a commit is good. It runs the toolkit's tests, the Swift package's tests and the app's build, and builds the UI tests without running them.
+
+Tests never start a real agent, slicer or print. Agent sessions are played back from recordings in `Sources/TestSupport/Fixtures`; `scripts/redact_recording.py` scrubs a new recording before it is committed, and `--check` says whether one is clean.
+
+### The UI tests
+
+They do the nine steps of the milestone run with the mouse and keyboard, then run the system's own accessibility audit. `scripts/check.sh` builds them but does not run them, because macOS asks for authentication and the tests take over the screen.
+
+Save your designs and quit 3-DPO first: the tests stop at once if it is open. Then, in the repository's folder:
+
+    (cd app && xcodegen generate) && xcodebuild -project app/3-DPO.xcodeproj -scheme 3-DPO -derivedDataPath app/build -destination 'platform=macOS' test
+
+macOS asks for your password or Touch ID, perhaps twice. 3-DPO then opens and closes several times and works by itself; leave the mouse and keyboard alone until Terminal has its prompt back. No agent is started, nothing is sliced, Bambu Connect does not open and nothing prints. Designs called "Block" stay in Open Recent; their files are in `/private/tmp` and can be thrown away.
+
+### Launching with stand-ins
+
+`app/App/AppEnvironment.swift` and the `Scripted…` files beside it say what each variable does: `THREEDPO_SCRIPTED` for the stand-ins, `THREEDPO_SCRIPTED_PROMPT` and `THREEDPO_SCRIPTED_REPORT` for a report on the window and the menus, `THREEDPO_SCRIPTED_INTENTS` to run the Shortcuts actions, and `THREEDPO_SCRIPTED_FILES` for the UI tests' folder.
+
+### The milestone run
+
+`scripts/acceptance.sh claude|codex <report-folder>` runs these steps inside the app with a live agent; `--rehearse` plays the agent's part with a stand-in. A live run uses your own Claude or Codex plan.
+
+1. New design from the prompt "A small-parts tray, 100 x 60 x 25 mm, with three compartments." The part appears, every check passes, and time, grams and metres show.
+2. Raise one parameter with its stepper. A new iteration appears and the figures update within 3 seconds.
+3. Click a face, choose Ask About This, and ask for a change to that feature. `scripts/acceptance/features.py` checks that the feature changed as asked and that the part's outer size did only what was expected.
+4. Go back two iterations. A new iteration appears on top; none is removed.
+5. Undo, then redo.
+6. Save, quit, reopen. History, conversation and the current part are as they were.
+7. Prepare the print file with the fake link opener in place. The sliced file exists, and the opener received the right Bambu Connect link.
+8. Open a generated STL and ask for a 2 mm base. Checks pass.
+9. Open a generated part that overhangs and press Turn On Tree Supports. The part is sliced again, the figures say "with supports", the filament goes up, and the overhang check stops warning. No agent turn.
+
+### Other scripts
+
+- `scripts/viewport-benchmark.sh` measures the 3D view on a dense part from `scripts/viewport-parts`. It needs a screen that is awake.
+- `scripts/quicklook.sh` checks that the Finder can draw, preview and open a saved design.
+- `scripts/unregister.sh` takes a built copy of the app off the Mac's lists again.
+- `scripts/release-build.sh` builds the app as it is released; see [release.md](release.md).

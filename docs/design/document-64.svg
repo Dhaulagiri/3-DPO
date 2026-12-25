@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="A saved 3-DPO design: an orange part on a sheet of paper">
+  <!-- The icon of a .3dpo file for 64 and 32 pixels: fewer slices and no dimension marks. -->
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbf8f2"/><stop offset="1" stop-color="#e4ddcf"/></linearGradient>
+    <linearGradient id="bubble" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#323845"/><stop offset="1" stop-color="#1a1e26"/></linearGradient>
+    <linearGradient id="top" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd696"/><stop offset="1" stop-color="#ffb650"/></linearGradient>
+    <linearGradient id="left" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9a38"/><stop offset="1" stop-color="#fb7c12"/></linearGradient>
+    <linearGradient id="right" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ea6c0e"/><stop offset="1" stop-color="#cc5404"/></linearGradient>
+    <linearGradient id="fold" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfc6b4"/></linearGradient>
+  </defs>
+  <path d="M240 64 H624 L832 272 V912 a48 48 0 0 1 -48 48 H240 a48 48 0 0 1 -48 -48 V112 a48 48 0 0 1 48 -48 Z" fill="url(#paper)"/>
+  <path d="M624 64 L832 272 H664 a40 40 0 0 1 -40 -40 Z" fill="url(#fold)"/>
+  <path d="M240 64 H624 L832 272 V912 a48 48 0 0 1 -48 48 H240 a48 48 0 0 1 -48 -48 V112 a48 48 0 0 1 48 -48 Z" fill="none" stroke="#000" stroke-opacity=".22" stroke-width="16"/>
+  <polygon points="288,599 512,728 512,812 288,683" fill="url(#left)"/><polygon points="736,599 736,683 512,812 512,728" fill="url(#right)"/><polygon points="512,470 736,599 512,728 288,599" fill="url(#top)"/>
+      <polygon points="288,469 512,598 512,682 288,553" fill="url(#left)"/><polygon points="736,469 736,553 512,682 512,598" fill="url(#right)"/><polygon points="512,340 736,469 512,598 288,469" fill="url(#top)"/>
+</svg>

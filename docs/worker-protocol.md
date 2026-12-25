@@ -1,0 +1,464 @@
+# The geometry worker's protocol
+
+The app keeps one warm Python process per open document to build, measure and slice its design. This document is the contract between the two sides: the Python side is in `src/threedpo`, and the Swift side is `EngineBridge`. Change both sides in the same commit, because each builds against it.
+
+## Starting the worker
+
+The app starts the worker as the environment's own interpreter with `-I`, never through `uv run`, so that neither a design folder nor a downloaded file can shadow the worker's modules:
+
+```
+<environment>/bin/python -I -m threedpo.worker
+```
+
+A released app carries the interpreter, the toolkit and its packages inside itself, in `Contents/Resources/python`, and starts that one with `-B` as well. Python would otherwise add the modules it compiles to the app, which breaks the app's signature. They are compiled when the app is built.
+
+Its working folder is the design's working folder. That folder is the agent's, and is outside the document package.
+
+When it has finished importing, the worker writes one line and then waits for requests:
+
+```json
+{"ready": true, "import_seconds": 2.41, "protocol": 1}
+```
+
+`protocol` is this document's version. A client that sees a number it does not know stops and says so.
+
+## What the worker may and may not do
+
+A design is ordinary Python and a model file comes from elsewhere, so the worker that handles them runs in a macOS sandbox. `WorkerSandbox` in `EngineBridge` holds the rules and is the only place that knows how they are applied. If the sandbox cannot be set up, the worker is not started and nothing is built.
+
+| | Inside the sandbox |
+|---|---|
+| Network | None, including this Mac's own ports and sockets. |
+| Other programs | None can be started, signalled or inspected. |
+| Writing | `designs/<name>/` in the working folder, and a temporary folder that the app makes for this engine. Plain files and folders only, no links. |
+| Reading | The rest of the working folder, the Python environment with its interpreter, the toolkit's source, Bambu Studio's presets, and the fonts that come with macOS. |
+| Environment | Only what the app sets. `HOME` and `TMPDIR` are the temporary folder. |
+
+A design that tries anything else gets an error from the system, which is a `build` error whose message says that designs run in a sandbox. `mesh_out` and `source` have to be in a folder from the table: the app copies a model file from elsewhere before it asks for `import_mesh`.
+
+Slices go to a second worker outside the sandbox. Bambu Studio cannot draw the pictures for a sliced file inside one, and although the toolkit draws them itself, it falls back on Bambu Studio's own when that fails. The app sends that worker no request but `slice`, which runs no design code.
+
+`THREEDPO_BAMBU_STUDIO` in the environment says which Bambu Studio to use, and wins over `printer.toml`. The app always sets it, because an agent can write `printer.toml` and the program is started outside the sandbox.
+
+## Messages
+
+- One JSON object per line in each direction, UTF-8, no line breaks inside an object.
+- Every request has an integer `id` and an `op`. Every reply repeats the `id` and has `ok`.
+- The worker answers requests one at a time, in the order they arrive.
+- Standard output carries only protocol lines. Anything a design or a library prints is discarded, so it cannot corrupt the stream. Standard error is free text, and the client keeps its tail for error messages.
+
+A reply to a request that worked:
+
+```json
+{"id": 7, "ok": true, "...": "the fields listed for that operation"}
+```
+
+A reply to one that did not:
+
+```json
+{"id": 7, "ok": false, "error": "ValueError: WALL = 40 leaves no solid", "trace": "…", "kind": "build"}
+```
+
+`kind` says what went wrong:
+
+| `kind` | Meaning | What the client does |
+|---|---|---|
+| `build` | The design's own code raised, or made no solid. | Reports "does not build" and keeps the last good part. |
+| `slice` | The slicer failed. | Reports the message. |
+| `request` | The request was malformed or named something that does not exist. | Treats it as a bug. |
+| `internal` | Anything else. | Reports the message. |
+
+After any error the worker carries on, and the next request works. That includes a parameter value that does not build.
+
+An older worker sends neither `protocol` nor `kind`. A client reads a missing `kind` on `live` or `full` as `build`.
+
+Paths in requests and replies are absolute. They are for the two processes only: nothing in a reply is stored in a document or shown to the user without the home folder being shortened to `~`.
+
+A parameter value is the bare JSON value: a number, `true` or `false`, a string, or an array of numbers.
+
+## Sizes in text
+
+Some reply fields are sentences that a person may read as well as the agent: a check's `detail`, a face's `label` and `text`, a mesh operation's `summary`, a `param_faces` `note`, and `error`. They are always in millimetres. The app rewrites their sizes when it shows them to someone who has chosen inches (`DisplayUnits.text(fromToolkit:)` in `Core`) and sends the agent the text as it came. So that it can find them, every size is written in one of these forms:
+
+| | Form | Example |
+|---|---|---|
+| Length | number, space, `mm` | `z = 25 mm`, `⌀4.20 mm hole`, `radius +0.05 mm` |
+| Size | sides joined by ` x `, one unit at the end | `100.00 x 60.00 x 25.00 mm` |
+| Point or movement | numbers in brackets, one unit after them | `(12.00, -8.00, 30.00) mm` |
+| Range | two numbers joined by `..`, or by `-` if neither is negative, one unit at the end | `-50.0..50.0 mm`, `900-1100 mm3` |
+| Area | number, space, `mm2` | `6000.0 mm2` |
+| Volume | number, space, `mm3` | `31400 mm3` |
+
+- A size never goes without its unit, even beside another that has one: `x -50.0..50.0 mm, y -30.0..30.0 mm`.
+- The space is what tells a size from a name. `0.20mm Standard @BBL P2S` is a preset and is left alone.
+- Numbers have a decimal point and no thousands separators. An exponent, as in `1e-05`, is allowed.
+- A number without a unit is a count, a ratio, a direction or a face's number. Angles say `degrees`.
+
+`tests/test_written_sizes.py` holds the toolkit's own text to this. An error raised by a design's code says whatever the code says.
+
+## Bodies and filaments
+
+A design is one solid in one filament, or several bodies in several colours. A body is a shape with a `label` and a `color`, gathered with the others in one compound: `part = Compound(children=[block, dot])`. A compound inside that one is a single body too, unless something in it has a label or a colour of its own, and a shape without a label or a colour takes them from the compound it is in. A design of fewer than two bodies is a design in one filament, whatever its colour.
+
+Several replies list the bodies and the filaments they are to be printed in:
+
+```json
+{"bodies": [{"label": "block", "colour": "#FFFFFF", "design_colour": "#FFFFFF", "slot": 1},
+            {"label": "dot", "colour": "#1A1A1A", "design_colour": "#FF0000", "slot": 2}],
+ "filaments": [{"slot": 1, "name": "Bambu PLA Basic", "colour": "#FFFFFF"},
+               {"slot": 2, "name": "Bambu PLA Matte", "colour": "#1A1A1A"}]}
+```
+
+| Body field | |
+|---|---|
+| `label` | Its name in the code, or `Body 2` for the second body if it has none. Two bodies can share one. |
+| `colour` | The colour it is printed in, `#RRGGBB`. `null` if neither the design nor `printer.toml` gives one. |
+| `design_colour` | The colour the code gives it, or `null`. |
+| `slot` | Its filament, 1-based. Bodies in the same filament and colour share a slot. |
+
+A design in one filament has no bodies, `[]`, and one filament with `colour` `null`.
+
+A body is printed in the default filament and in the colour from the code, unless `printer.toml` has a choice for its label:
+
+```toml
+[bodies]
+dot = { colour = "#1A1A1A", filament = "Bambu PLA Matte" }
+"left eye" = { colour = "#FFFFFF" }
+```
+
+Either may be left out. `colour` is `#RRGGBB`. A label the design does not have is passed over. The file is read again for each request, so after a change to it a `slice` is enough and the design need not be built again. Only the colours in the viewport mesh wait for the next build.
+
+`ams_slots` under `[printer]` is how many filaments the printer can change between, and 4, one AMS, if it is left out. 0 is a printer without an AMS, which prints in one. A design that needs more filaments than there are fails a check.
+
+## Building
+
+### `live`
+
+The slider path. Rebuild with some parameter values replaced, and write the viewport mesh. No checks, no STL, and the code on disk is not changed. The budget is 100 ms for a warm rebuild of the cable clip (the prototype measured 34 ms).
+
+```json
+{"id": 1, "op": "live", "design": "/work/designs/tray/part.py", "overrides": {"WALL": 2.0}, "mesh_out": "/work/.app/view-3.pkvm"}
+```
+
+| Reply field | |
+|---|---|
+| `faces` | Number of faces in the mesh. |
+| `triangles` | Number of triangles in the mesh. |
+| `size` | `[x, y, z]` of the bounding box in mm. |
+| `volume` | mm³ for a mesh design, `null` for a CAD design, where it is left to the full build. |
+| `bodies`, `filaments` | As under "Bodies and filaments". |
+| `seconds` | `{"exec": …, "total": …}`. |
+
+### `full`
+
+The toolkit's own build: STEP, STL, every check, the viewport mesh, and on request the four-view `out/preview.png` that the agent looks at. The checks are exactly the command line's.
+
+```json
+{"id": 2, "op": "full", "workdir": "/work", "name": "tray", "mesh_out": "/work/.app/view-4.pkvm", "render": true, "tweaked": false}
+```
+
+`tweaked` says the user has changed parameters since the agent last wrote the code. If the code's `EXPECT` is written as fixed numbers, a size or volume check that then fails is reported with status `stale`, not `fail`.
+
+| Reply field | |
+|---|---|
+| `name` | The design's name. |
+| `size` | `[x, y, z]` in mm. |
+| `volume_mm3` | |
+| `solids` | Number of separate solids. Bodies that touch are separate. |
+| `bodies`, `filaments` | As under "Bodies and filaments". |
+| `triangles` | Triangles in the STL. |
+| `checks` | `[{"name", "status", "detail"}]`, with `status` one of `ok`, `warn`, `fail`, `stale`. |
+| `failed` | True if any check has status `fail`. |
+| `stl` | Path of `out/part.stl`. For a design in bodies it is all of them joined into one, without colours. |
+| `step` | Path of `out/part.step`, or `null` for a mesh design. |
+| `preview` | Path of `out/preview.png`, or `null` if `render` was false. |
+| `faces`, `viewport_triangles` | Counts for the viewport mesh. |
+| `param_faces` | The map from each parameter to the faces it moves, described below. |
+| `face_list` | Every face in words, described below. |
+| `seconds` | Timings by step, with `total`. |
+
+A design in bodies also leaves `out/bodies/`, which `slice` reads: each body as an STL, and `bodies.json` with their labels and colours.
+
+A build whose code raises is an error reply with `kind` `build`. A build that runs and fails a check is an `ok` reply with `failed` true.
+
+`param_faces` is worked out by nudging each parameter and matching faces between the two builds:
+
+```json
+[{"parameter": "HOLE_DIAMETER", "faces": [7, 8], "note": "radius +0.05 mm per +0.1 mm"}]
+```
+
+Face numbers are positions in this build's `part.faces()` and mean nothing after the next build. `note` may be `null`. A parameter that moves no face is not listed, and neither is a count, a flag, a text or a tuple. For a mesh design the list is empty.
+
+`face_list` has one entry for each of `part.faces()`, in that order, so an entry's position is its face id. It is what a person who cannot point at the part chooses a face from. `label` is what `describe` answers with for the same face, and `place` is the line of `describe`'s text that tells it from others with the same label:
+
+```json
+[{"label": "Flat face facing +Z", "place": "centre of area (0.0, 0.0, 25.0) mm; area 6000.0 mm2"}]
+```
+
+For a mesh design the list is empty.
+
+### `params`
+
+The editable parameters, read from the code without running it.
+
+```json
+{"id": 3, "op": "params", "design": "/work/designs/tray/part.py"}
+```
+
+| Reply field | |
+|---|---|
+| `params` | A list of the objects below, in the order they appear in the code. |
+| `parametric_expect` | True if `EXPECT` is written as expressions over the parameters. |
+
+| Parameter field | |
+|---|---|
+| `name` | As in the code. |
+| `value` | The literal's value. |
+| `type` | `int`, `float`, `bool`, `str` or `vec`. |
+| `kind` | `length`, `angle`, `count`, `number`, `flag`, `text` or `vec`. |
+| `unit` | `mm`, `deg`, `%`, `count`, or `null`. |
+| `range` | `[low, high]` from a trailing comment such as `# 1.2..4`, or `null`. |
+| `hint` | The trailing comment, or `null`. |
+| `group` | The comment heading this run of parameters, or `null`. |
+| `line` | 1-based line of the assignment. |
+| `derived` | True for a value computed from other names. Shown read-only or not at all. |
+| `internal` | True for a lower-case literal, a modelling detail hidden by default. |
+
+The client offers controls for parameters that are neither `derived` nor `internal`.
+
+A derived value is listed when it is plain arithmetic on other parameters, with the value that arithmetic gives. One that needs the code to run to be known is left out.
+
+### `apply`
+
+Write values into the code, each in place of its literal.
+
+```json
+{"id": 4, "op": "apply", "design": "/work/designs/tray/part.py", "overrides": {"WALL": 2.0}}
+```
+
+The reply has no fields beyond `ok`.
+
+## Pointing at geometry
+
+Both operations refer to the last thing this worker built, by `live` or `full`.
+
+### `describe`
+
+Describe a clicked face.
+
+```json
+{"id": 5, "op": "describe", "face": 12, "point": [10.0, 4.2, 25.0], "normal": [0, 0, 1]}
+```
+
+`face` is the face id from the viewport mesh. `point` and `normal` are optional.
+
+| Reply field | |
+|---|---|
+| `label` | A few words for a chip: "Cylindrical face, ⌀4.20 mm hole". |
+| `text` | The geometric description sent to the agent (format A). |
+| `signature` | `{"type": "cylinder", "vec": […]}`: what identifies the face across rebuilds. |
+| `body` | The body the face belongs to, as under "Bodies and filaments", or `null` for a design in one filament. |
+
+For a mesh design there are no CAD faces. The reply describes the clicked point, and the signature is `{"type": "point", "vec": [x, y, z]}`.
+
+### `resolve`
+
+Find a face again after a rebuild.
+
+```json
+{"id": 6, "op": "resolve", "signature": {"type": "cylinder", "vec": [10.0, 4.2, 12.5, 0, 0, 1, 2.1, 330.0]}}
+```
+
+| Reply field | |
+|---|---|
+| `face` | The id of the best match among faces of the same type, or `null` if there is none. |
+| `distance` | How far the match is from the signature, or `null` when `face` is `null`. The client may treat a large distance as no match. |
+
+A `point` signature resolves to face 0 on a mesh design.
+
+## Help
+
+### `help`
+
+Python `help()` text for a build123d name, for the agent's help tool.
+
+```json
+{"id": 7, "op": "help", "name": "CounterSinkHole"}
+```
+
+The reply has `text`, cut to 12,000 characters. An unknown name is an `ok` reply whose text says so.
+
+### `quit`
+
+```json
+{"op": "quit"}
+```
+
+The worker exits without replying. Closing its standard input does the same.
+
+## Slicing
+
+### `slice`
+
+Slice with Bambu Studio's engine, headless and without its icon in the Dock. `slicer.log` in the `out` folder says so when the icon could not be avoided. A slice can take minutes, and the worker answers nothing else meanwhile, so a client that wants live rebuilds to stay quick sends slices to a second worker.
+
+To slice the design's last full build with the process, the filament and the supports in `printer.toml`:
+
+```json
+{"id": 8, "op": "slice", "workdir": "/work", "name": "tray"}
+```
+
+`supports` under `[defaults]` in that file is `none`, `tree` or `normal`, and `none` if it is left out. `full` reads it too: with supports on, its `overhangs` check is `ok`.
+
+To slice a 3MF project as its designer set it up, changing only the machine:
+
+```json
+{"id": 9, "op": "slice", "workdir": "/work", "name": "tray", "project": "/work/designs/tray/source/model.3mf", "plate": 1, "filaments": {"1": "Bambu PLA Basic", "2": "Bambu PLA Matte"}}
+```
+
+`plate` is 1-based and defaults to 1. `filaments` maps a slot in the project to one of the user's filaments; slots left out keep the project's own.
+
+| Reply field | |
+|---|---|
+| `file` | Path of the `.gcode.3mf`. |
+| `seconds` | Print time. |
+| `grams`, `metres` | Filament, summed over every filament. |
+| `layers` | |
+| `machine`, `process`, `plate` | The preset names used. |
+| `warning` | The slicer's warning, or `""`. |
+| `supports` | What it was sliced with: `none`, `tree` or `normal`. For a project that is its designer's choice. |
+| `filaments` | `[{"slot", "name", "grams", "metres", "colour", "wasted_grams"}]`, one per filament used. `colour` is `#RRGGBB` or `null`. |
+| `filament_changes` | How many times the printer changes filament during the print, 0 for one filament. |
+| `wasted_grams` | How much of `grams` does not end up in the part or its supports: what is flushed out of the nozzle at each change, and the prime tower. Each filament's own share is in `filaments`. |
+| `bodies` | As under "Bodies and filaments". Empty for a project. |
+| `wall_seconds` | How long the slice took. |
+
+A slicer failure is an error reply with `kind` `slice`. When Bambu Studio reports `T65535`, the message says that the slicer was probably run inside a sandbox.
+
+Nothing here sends a job to a printer. The file is the end of it.
+
+## Model files
+
+Model files come from elsewhere and are untrusted. The worker only reads them: it never executes anything from one, and it unpacks a 3MF in its own empty folder.
+
+### `import_mesh`
+
+Read an STL or 3MF and make it the design's source mesh.
+
+```json
+{"id": 10, "op": "import_mesh", "source": "/somewhere/model.3mf", "workdir": "/work", "name": "knob"}
+```
+
+The worker combines the file's normal parts, subtracts its `negative_part` volumes, centres the result in X and Y with its lowest point at z = 0, and writes it as `designs/<name>/source.stl`. It writes a `part.py` that loads that mesh and an `EXPECT` for its size and volume. For a 3MF project it also keeps a copy as `designs/<name>/source/model.3mf`, which `slice` can take as `project`.
+
+| Reply field | |
+|---|---|
+| `triangles`, `size`, `volume_mm3`, `bodies` | Of the combined solid. |
+| `repair` | `null` if the mesh was already a closed solid, otherwise `{"volume_change_pct", "accepted"}`. |
+| `negative_parts_removed_mm3` | Volume subtracted, or 0. |
+| `attribution` | For a 3MF that carries them: `{"title", "designer", "profile_author", "licence", "design_model_id", "design_profile_id"}`, each a string or `null`. Otherwise `null`. |
+| `description` | The model's description as plain text, with markup and remote images removed, or `null`. |
+| `project` | For a sliceable project: `{"plates": [{"index", "name", "objects"}], "filaments": [{"slot", "name", "colour"}], "layer_commands"}`. Otherwise `null`. `layer_commands` counts the places where the designer added G-code, a pause or a change of filament at a layer. Slicing the project keeps them, so the app asks the user first. |
+
+A repair is judged by its effect on the volume, never by the repair tool reporting success. If the volume changes by more than the worker's limit, `accepted` is false, nothing is written, and the reply is an error with `kind` `request`.
+
+The worker keeps no user ids from the file, and no download links.
+
+### `measure`
+
+Measure a mesh design as it stands. Changes nothing.
+
+```json
+{"id": 11, "op": "measure", "design": "/work/designs/knob/part.py"}
+```
+
+| Reply field | |
+|---|---|
+| `size`, `volume_mm3`, `triangles`, `bodies` | |
+| `flat_bottom_area_mm2` | Area of the flat face the part rests on. |
+| `openings` | `[{"axis", "centre", "diameter"}]`: circular openings found in sections along `x`, `y` and `z`. |
+
+### `scale`
+
+```json
+{"id": 12, "op": "scale", "design": "/work/designs/knob/part.py", "factor": 1.5}
+{"id": 13, "op": "scale", "design": "/work/designs/knob/part.py", "longest_mm": 50}
+```
+
+Give `factor` or `longest_mm`, not both.
+
+### `add_base`
+
+A slab under the hull of the part's footprint, joined to it.
+
+```json
+{"id": 14, "op": "add_base", "design": "/work/designs/knob/part.py", "thickness": 2.0, "margin": 0.0}
+```
+
+### `fit_to`
+
+A peg sized to one of the measured openings, less a clearance. `opening` is a position in the list that `measure` returned.
+
+```json
+{"id": 15, "op": "fit_to", "design": "/work/designs/knob/part.py", "opening": 0, "clearance": 0.3}
+```
+
+`scale`, `add_base` and `fit_to` all work the same way: they rewrite `part.py`, adding the change as code with its values in the parameters block, so that the change is part of the design's history like any other and can be tweaked afterwards. They do not build. Each replies with:
+
+| Reply field | |
+|---|---|
+| `summary` | One line for the transcript: "Added a 2 mm base." |
+| `changed` | True if `part.py` was rewritten. The client then asks for a `full` build. |
+
+## The viewport mesh
+
+`live` and `full` write the mesh to `mesh_out` as a `.pkvm` file, version 1. `Core.ViewportMesh` is the Swift reader and writer, and `threedpo.pkvm` the Python one.
+
+### The `.pkvm` format (version 1)
+
+Little-endian binary:
+
+| offset | size | content |
+|---|---|---|
+| 0 | 4 | magic `PKVM` |
+| 4 | 4 | `u32` version, 1 |
+| 8 | 4 | `u32` H, byte length of the JSON header (padded with spaces to a multiple of 4) |
+| 12 | H | JSON header, UTF-8 |
+| 12 + H | … | binary blobs; each one's `offset` in `buffers` counts from here |
+
+Blobs:
+
+- `positions`: `f32 × 3` per vertex, millimetres, Z up (printer coordinates).
+- `normals`: `f32 × 3` per vertex, unit length, pointing out of the solid.
+- `indices`: `u32 × 3` per triangle, wound counter-clockwise seen from outside.
+- `edgePoints`: `f32 × 3` per point of the edge polylines.
+
+Header fields:
+
+- `cad`: `true` for a build123d part, `false` for a plain mesh.
+- `faces`: one entry per CAD face, in face-index order:
+  `{index, triStart, triCount, type, area}`. The triangles of face *i* are the contiguous
+  range `indices[triStart … triStart+triCount)`; vertices are never shared between faces, so
+  normals stay sharp at face boundaries. `type` is the build123d `GeomType` in lower case
+  (`plane`, `cylinder`, `cone`, `torus`, `bspline`, …).
+- `edges`: `{index, pointStart, pointCount, faces, seam, smooth}`; the polyline is
+  `edgePoints[pointStart … pointStart+pointCount)`. `faces` lists the adjacent face indices.
+  `seam` marks the closing seam of a periodic face (a cylinder's), which viewers do not draw;
+  `smooth` marks a tangent (G1) edge such as a fillet boundary. Edge points coincide with
+  mesh vertices, so lines sit exactly on the surface.
+- `vertexCount`, `triangleCount`, `edgePointCount`, `buffers`, `bounds`, `units`, `source`,
+  and for CAD parts `tolerance` and `angularTolerance` (the tessellation settings).
+
+**Face indices**: face *i* is the *i*-th element of `part.faces()` and edge *j* the *j*-th
+element of `part.edges()`, in build123d's own order, so other tools can refer to the same
+faces by number as long as they evaluate the same `part.py`.
+
+**Plain meshes** (`cad: false`) have a single face 0 covering every triangle, and their
+edges are derived, not true: mesh edges whose dihedral angle exceeds `creaseDegrees`, plus
+open boundary edges, each a two-point polyline with `derived: true`.
+
+One rule is fixed here because picking depends on it: **face id = position in `part.faces()`**, in build123d's own order, and each face's triangles are a contiguous run. A mesh design has no CAD faces, so it is written with `cad: false` as a single face 0 covering every triangle and no edges, and is one pick target.
+
+The mesh of a design in bodies has two more things in its header, and that of any other design has neither: `bodies`, a list of `{"label", "colour"}` as in the replies, and in each entry of `faces` a `body`, the position in that list of the body the face belongs to. A face that two bodies share is inside the part, and belongs to the first of them.
+
+The tessellation settings for the viewport mesh live in one place in the toolkit. The STL keeps the toolkit's own, finer settings.

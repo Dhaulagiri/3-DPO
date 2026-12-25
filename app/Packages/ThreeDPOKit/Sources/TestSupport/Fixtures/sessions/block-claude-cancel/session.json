@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "agent": "claude",
+  "recordedWith": "claude 2.1.352",
+  "description": "Claude is stopped twice: once while the slice tool is running, and once while a permission request is waiting for an answer. Between the two it answers an ordinary prompt, which shows the session survived.",
+  "design": "block",
+  "turns": [
+    {
+      "prompt": "Slice the part with the slice tool, then describe the result in detail.",
+      "steps": "turn-01.jsonl"
+    },
+    {
+      "prompt": "Run `ls -la designs` in the shell and tell me what you see.",
+      "steps": "turn-02.jsonl"
+    },
+    {
+      "prompt": "Run `python3 -c \"print(8 * 9)\"` in the shell and tell me what it prints.",
+      "steps": "turn-03.jsonl"
+    }
+  ]
+}

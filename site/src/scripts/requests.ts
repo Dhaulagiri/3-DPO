@@ -1,0 +1,106 @@
+/**
+ * Plays back a ready-made request: what was asked, the steps the app shows for
+ * it, the change to the part, and the answer. It is a recording. Nothing is
+ * sent, and what the answer says is worked out from the part on the page.
+ */
+import { requests } from '../data/site.ts';
+import { hornLengths, startingHorns, toySize } from '../lib/toy.ts';
+import { withMeasurement } from '../lib/tray.ts';
+import { fromMm, lengthText } from '../lib/units.ts';
+import { changeTray, currentHorns, currentTray, currentUnits, showToy } from './demo.ts';
+
+const { steps, answers } = requests;
+const section = document.querySelector<HTMLElement>('[data-requests]')!;
+const exchange = section.querySelector<HTMLElement>('[data-exchange]')!;
+
+/** What a request does, or only an answer if there is nothing left to do. */
+type Play = { steps?: string[]; change?: () => void | Promise<boolean>; answer: () => string };
+
+const size = (mm: number) => lengthText(mm, currentUnits());
+
+function horns(by: 1 | -1): Play {
+  const at = hornLengths.indexOf(currentHorns() ?? startingHorns);
+  const next = hornLengths[at + by];
+  if (!next) return { answer: () => (by > 0 ? answers.longest : answers.shortest) };
+  return {
+    steps: steps.edit,
+    change: () => showToy(next),
+    answer: () => answers.horns(size(next), size(hornLengths[at])),
+  };
+}
+
+const plays: Record<string, () => Play> = {
+  dividers() {
+    const before = currentTray();
+    if (before.compartments === 1) return { answer: () => answers.noDividers };
+    const after = withMeasurement(before, 'divider', fromMm(before.divider, 'in') + 0.04, 'in');
+    if (after.divider <= before.divider) return { answer: () => answers.thickest };
+    return {
+      steps: steps.edit,
+      change: () => changeTray(after),
+      answer: () => answers.dividers(size(after.divider), size(before.divider)),
+    };
+  },
+  compartment() {
+    const before = currentTray();
+    if (before.compartments >= 4)
+      return { answer: () => answers.already(before.compartments) };
+    return {
+      steps: steps.edit,
+      change: () => changeTray(withMeasurement(before, 'compartments', 4, 'in')),
+      answer: () => answers.four,
+    };
+  },
+  dinosaur: () => ({
+    steps: steps.make,
+    change: () => showToy(startingHorns),
+    answer: () => answers.dinosaur(size(toySize[1])),
+  }),
+  bigger: () => horns(1),
+  smaller: () => horns(-1),
+};
+
+function add(kind: string, text: string) {
+  const line = document.createElement('p');
+  line.className = kind;
+  line.textContent = text;
+  exchange.append(line);
+}
+
+/** Goes up when another request, or the visitor's own change, takes over. */
+let turn = 0;
+const pause = (ms: number) =>
+  matchMedia('(prefers-reduced-motion: reduce)').matches
+    ? undefined
+    : new Promise((done) => setTimeout(done, ms));
+
+async function play(button: HTMLButtonElement) {
+  const mine = ++turn;
+  const { steps: shown = [], change, answer } = plays[button.dataset.request!]();
+  exchange.replaceChildren();
+  add('asked', button.textContent!.trim());
+  for (const [i, step] of shown.entries()) {
+    await pause(650);
+    if (mine !== turn) return;
+    if (i === shown.length - 1) {
+      const isDone = await change?.();
+      if (mine !== turn) return;
+      if (isDone === false) return add('answer', answers.failed);
+      // The buttons for the other part have gone, and one had the focus.
+      if (button.hidden && (!document.activeElement || document.activeElement === document.body))
+        section.querySelector<HTMLElement>('button:not([hidden])')?.focus({ preventScroll: true });
+    }
+    add('step', step);
+  }
+  await pause(450);
+  if (mine === turn) add('answer', answer());
+}
+
+section.addEventListener('click', (event) => {
+  const button = (event.target as Element).closest('button');
+  if (button) play(button);
+});
+section.closest('[data-demo]')!.addEventListener('input', () => {
+  turn++;
+  exchange.replaceChildren();
+});

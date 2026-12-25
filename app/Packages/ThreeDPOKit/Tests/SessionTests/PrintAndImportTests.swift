@@ -1,0 +1,420 @@
+import Core
+import DesignDocument
+import Foundation
+import Synchronization
+import TestSupport
+import Testing
+
+@testable import Session
+
+/// The print file, model files, and the units the agent is told about.
+@MainActor
+@Suite struct PrintAndImportTests {
+    // MARK: the print file
+
+    @Test func preparingThePrintFileSaysWhereItIsAndGoesNoFurther() async throws {
+        let bench = try Bench("block-claude")
+        try await bench.turn(firstPrompt)
+        #expect(bench.state.printFile == nil)
+        let slices = await bench.engine.calls.filter { $0 == "slice" }.count
+
+        bench.session.preparePrintFile()
+        try await bench.settle()
+
+        let file = try #require(bench.state.printFile)
+        #expect(file.summary == bench.state.sliceSummary)
+        // The file is the app's own copy, beside the folder the agent and the design's code
+        // can write in, and outside the document.
+        #expect(file.file.deletingLastPathComponent().path == bench.workingFolder.path + "-print")
+        #expect(try Data(contentsOf: file.file) == Data("fake sliced file".utf8))
+        let left = bench.workingFolder.appending(components: "designs", "block", "out", file.file.lastPathComponent)
+        #expect(FileManager.default.fileExists(atPath: left.path))
+        try Data("something else".utf8).write(to: left)
+        #expect(try Data(contentsOf: file.file) == Data("fake sliced file".utf8), "what is left in the design's folder no longer matters")
+        #expect(await bench.engine.calls.filter { $0 == "slice" }.count == slices, "the part was sliced already")
+
+        // The file is for the part as it was: a change takes it away.
+        try await bench.set("HEIGHT", to: 14)
+        #expect(bench.state.printFile == nil)
+    }
+
+    @Test func aPrintFileIsOfferedOnlyForThePartOnScreen() async throws {
+        let bench = try Bench("block-claude")
+        try await bench.turn(firstPrompt)
+        try await bench.set("HEIGHT", to: 14)
+        let first = bench.iterations[0].id
+        func prepared() async throws {
+            bench.session.preparePrintFile()
+            try await bench.settle()
+            #expect(bench.state.printFile != nil)
+        }
+
+        // Each of these takes the file away at once, before anything has been built.
+        try await prepared()
+        bench.session.setParameter("HEIGHT", to: .number(16))
+        #expect(bench.state.printFile == nil)
+        try await bench.settle()
+        #expect(bench.state.printFile == nil)
+
+        try await prepared()
+        bench.undo.undo()
+        #expect(bench.state.printFile == nil)
+        try await bench.settle()
+
+        try await prepared()
+        bench.session.preview(first)
+        #expect(bench.state.printFile == nil)
+        bench.session.preview(nil)
+
+        try await prepared()
+        bench.session.restore(first)
+        #expect(bench.state.printFile == nil)
+        try await bench.settle()
+        #expect(bench.state.printFile == nil)
+
+        // A value changed while the file is on its way: it would be a file of the part before.
+        bench.session.preparePrintFile()
+        bench.session.setParameter("HEIGHT", to: .number(18))
+        try await bench.settle()
+        #expect(bench.state.printFile == nil)
+    }
+
+    // MARK: the printer
+
+    static let printer = PrinterSettings(
+        model: "Bambu Lab P2S", nozzle: "0.4", plate: "Textured PEI Plate", process: "0.20mm Standard", filament: "Bambu PLA Basic")
+
+    @Test func anotherFilamentIsWrittenToTheDocumentAndSlicedFor() async throws {
+        let bench = try Bench("block-claude")
+        try await bench.turn(firstPrompt)
+        #expect(bench.session.printer == nil, "the bench's printer.toml has a model and nothing else")
+        bench.session.setPrinter(Self.printer)
+        try await bench.settle()
+        #expect(bench.state.sliceIsCurrent)
+        bench.session.preparePrintFile()
+        try await bench.settle()
+        let slices = await bench.engine.calls.filter { $0 == "slice" }.count
+        let changes = bench.changes
+
+        var petg = Self.printer
+        petg.filament = "Bambu PETG HF"
+        bench.session.setPrinter(petg)
+        #expect(bench.state.printFile == nil && !bench.state.sliceIsCurrent)
+        #expect(bench.changes > changes, "the document has something to save")
+        try await bench.settle()
+
+        #expect(bench.session.printer == petg)
+        #expect(PrinterSettings(toml: bench.package.printerSettings ?? "") == petg)
+        #expect(try String(contentsOf: bench.workingFolder.appending(component: "printer.toml"), encoding: .utf8) == bench.package.printerSettings)
+        #expect(await bench.engine.calls.filter { $0 == "slice" }.count == slices + 1)
+        #expect(bench.iterations.count == 1, "the design has not changed")
+        #expect(bench.state.printFile == nil, "it is for the user to prepare again")
+
+        bench.session.setPrinter(petg)
+        #expect(!bench.session.isBusy, "nothing to do")
+    }
+
+    // MARK: colours
+
+    @Test func aBodysColourIsAChoiceOfThePrinterSettings() async throws {
+        let bench = try Bench("block-claude")
+        try await bench.turn(firstPrompt)
+        await bench.engine.setColoured(true)
+        var chosen = Self.printer
+        chosen.filament = "Bambu PETG HF"  // so that the coloured part is sliced
+        bench.session.setPrinter(chosen)
+        try await bench.settle()
+        #expect(bench.state.bodies.map(\.colour) == ["#FFFFFF", "#FF0000"])
+        #expect(bench.state.sliceSummary?.bodies == bench.state.bodies && bench.state.sliceSummary?.filamentChanges == 2)
+
+        chosen.bodies = ["lid": BodyChoice(colour: "#0000FF")]
+        bench.session.setPrinter(chosen)
+        #expect(!bench.state.sliceIsCurrent)
+        try await bench.settle()
+        #expect(bench.state.sliceIsCurrent && bench.iterations.count == 1)
+        #expect(bench.state.bodies.last == DesignBody(label: "lid", colour: "#0000FF", designColour: "#FF0000", slot: 2))
+        #expect(bench.state.mesh?.bodies.last?.colour == "#0000FF")
+        #expect(bench.state.sliceSummary?.filaments.map(\.colour) == ["#FFFFFF", "#0000FF"])
+
+        // The document keeps it, and its figures are taken as they are.
+        let again = try await bench.reopened()
+        try await again.settle()
+        #expect(again.state.printer == chosen && again.state.sliceIsCurrent)
+        #expect(await again.engine.sliceRequests.isEmpty)
+    }
+
+    @Test func theAgentIsToldWhatTheColoursCost() {
+        let sliced = AgentText.sliced(DesignFixtures.nameTagSlice)
+        #expect(sliced.contains("\n    slot 3: Bambu PLA Basic, #FFA500, 1.5 g, 1.3 g of it wasted\n  changes:  6 changes of filament, 3.9 g wasted on them\n"))
+        #expect(!AgentText.sliced(DesignFixtures.slice(minutes: 10, grams: 5)).contains("slot"))
+    }
+
+    // MARK: supports
+
+    @Test func supportsAreSavedAndSlicedWithAndTakeBackThePrintFile() async throws {
+        let bench = try Bench("block-claude")
+        try await bench.turn(firstPrompt)
+        bench.session.setSupports(.tree)
+        #expect(bench.state.printer == nil && !bench.session.isBusy, "there are no settings to change")
+        bench.session.setPrinter(Self.printer)
+        try await bench.settle()
+        bench.session.preparePrintFile()
+        try await bench.settle()
+        let without = try #require(bench.state.printFile?.summary)
+        #expect(without.supports == .off)
+        let (slices, changes) = (await bench.engine.sliceRequests.count, bench.changes)
+        let undoable = bench.undo.undoActionName
+
+        bench.session.setSupports(.tree)
+        #expect(bench.state.printer?.supports == .tree, "the control has moved at once")
+        #expect(bench.state.printFile == nil && !bench.state.sliceIsCurrent && bench.changes > changes)
+        try await bench.settle()
+        let with = try #require(bench.state.sliceSummary)
+        #expect(bench.state.sliceIsCurrent && with.supports == .tree && with.grams > without.grams)
+        #expect(await bench.engine.sliceRequests.count == slices + 1)
+        #expect(bench.iterations.count == 1 && bench.head?.metrics?.slice == with)
+        #expect(bench.undo.undoActionName == undoable, "like the filament, it is no undo step")
+        #expect(bench.package.printerSettings?.contains("supports = \"tree\"") == true)
+        #expect(try String(contentsOf: bench.workingFolder.appending(component: "printer.toml"), encoding: .utf8) == bench.package.printerSettings)
+
+        // The document keeps it, and its figures are taken as they are.
+        let again = try await bench.reopened()
+        try await again.settle()
+        #expect(again.state.printer?.supports == .tree && again.state.sliceIsCurrent)
+        #expect(await again.engine.sliceRequests.isEmpty)
+
+        again.session.setSupports(.off)
+        try await again.settle()
+        #expect(again.state.sliceSummary == without)
+    }
+
+    @Test func theIterationNoLongerWarnsOfWhatSupportsHoldUp() async throws {
+        let bench = try Bench("block-claude")
+        try await bench.settle()
+        await bench.engine.setOverhangs(true)
+        try await bench.turn(firstPrompt)
+        bench.session.setPrinter(Self.printer)
+        try await bench.settle()
+        func overhangs() -> [CheckStatus?] {
+            [bench.state.checks, bench.head?.metrics?.checks ?? []].map { $0.first { $0.name == "overhangs" }?.status }
+        }
+        #expect(overhangs() == [.warn, .warn])
+        bench.session.setSupports(.tree)
+        try await bench.settle()
+        #expect(overhangs() == [.ok, .ok])
+        bench.session.setSupports(.off)
+        try await bench.settle()
+        #expect(overhangs() == [.warn, .warn])
+    }
+
+    @Test func undoingAChangeOfThePartKeepsTheSupports() async throws {
+        let bench = try Bench("block-claude")
+        try await bench.turn(firstPrompt)
+        bench.session.setPrinter(Self.printer)
+        try await bench.settle()
+        bench.session.setParameter("HEIGHT", to: .number(18))
+        try await bench.settle()
+        bench.session.setSupports(.normal)
+        try await bench.settle()
+        try await bench.undoOnce()
+        #expect(bench.state.printer?.supports == .normal)
+        #expect(bench.state.sliceIsCurrent && bench.state.sliceSummary?.supports == .normal, "the earlier part was sliced without, so again")
+    }
+
+    @Test func anAgentTurnsSupportsOnForAUserWhoAskedForThem() async throws {
+        func slice(_ supports: JSONValue) -> Script.Step { .step(.tool(.init(name: AgentTools.slice.name, arguments: ["supports": supports]))) }
+        let bench = try Bench(scripts: [
+            try Script.session(turns: [[Script.started("s"), slice("trees"), slice("tree"), Script.slice, Script.ended()]]),
+        ])
+        let file = bench.folder.appending(component: "knob.stl")
+        try Data("generated".utf8).write(to: file)
+        bench.session.importModel(from: file)
+        bench.session.setPrinter(Self.printer)
+        try await bench.settle()
+        try await bench.turn("add supports")
+        let answers = await bench.launcher.sessions[0].notes.compactMap { if case .tool(_, let result) = $0 { result } else { nil } }
+        #expect(answers.map(\.isError) == [true, false, false])
+        #expect(answers[0].text.hasPrefix("supports can be none, tree, normal."))
+        #expect(answers[1].text.contains("  supports: tree") && answers[2].text.contains("  supports: tree"), "left out, the choice stays")
+        #expect(bench.state.printer?.supports == .tree)
+        #expect(bench.state.sliceIsCurrent && bench.state.sliceSummary?.supports == .tree)
+        #expect(bench.texts.filter { $0.contains("supports for this design") }.count == 1)
+        #expect(bench.package.printerSettings?.contains("supports = \"tree\"") == true)
+    }
+
+    @Test func figuresForAnotherPrinterAreNotTakenForThisOnes() async throws {
+        let bench = try Bench("block-claude")
+        try await bench.turn(firstPrompt)
+        bench.session.setPrinter(Self.printer)
+        try await bench.settle()
+        // The fake slicer always slices with the first printer's presets, so its figures never
+        // match another's, as after a slice that failed or was never finished.
+        var other = Self.printer
+        other.nozzle = "0.6"
+        bench.session.setPrinter(other)
+        try await bench.settle()
+        let again = try await bench.reopened()
+        try await again.settle()
+        #expect(again.session.printer == other)
+        #expect(await again.engine.calls.contains("slice"), "the recorded figures are not for this printer")
+    }
+
+    @Test func aNewDesignsPrinterCanBeChangedBeforeThereIsAPart() async throws {
+        let bench = try Bench()
+        bench.session.setPrinter(Self.printer)
+        try await bench.settle()
+        #expect(bench.session.printer == Self.printer)
+        #expect(await !bench.engine.calls.contains("slice"))
+        #expect(bench.state.activity == .idle)
+    }
+
+    @Test func aReopenedDesignIsSlicedAgainOnlyWhenItsPrintFileIsWanted() async throws {
+        let bench = try Bench("block-claude")
+        try await bench.turn(firstPrompt)
+        let again = try await bench.reopened()
+        try await again.settle()
+        #expect(await !again.engine.calls.contains("slice"))
+
+        again.session.preparePrintFile()
+        try await again.settle()
+        #expect(again.state.printFile != nil)
+        #expect(await again.engine.calls.filter { $0 == "slice" }.count == 1)
+        #expect(again.changes == 0, "the figures were known already")
+    }
+
+    @Test func aPartWithFailingChecksIsNotSliced() async throws {
+        let script = try Script.session(turns: [
+            [Script.started("s"), Script.write(Script.block(extra: "# \(FakeEngine.checkFailMarker)")), Script.slice, Script.ended()],
+        ])
+        let bench = try Bench(scripts: [script])
+        try await bench.turn("A block")
+
+        #expect(bench.iterations.count == 1)
+        #expect(bench.iterations[0].checksFailed)
+        #expect(bench.state.checksFailed)
+        #expect(bench.state.sliceSummary == nil)
+        #expect(bench.state.activity == Activity(.failed, "Checks failed"))
+        #expect(await !bench.engine.calls.contains("slice"))
+        let answer = await bench.launcher.sessions[0].notes.compactMap { if case .tool(_, let result) = $0 { result } else { nil } }.last
+        #expect(answer?.isError == true)
+        #expect(answer?.text.hasSuffix("error: the design has failing checks, so it was not sliced.") == true)
+
+        bench.session.preparePrintFile()
+        try await bench.settle()
+        #expect(bench.state.printFile == nil)
+        let failed = try #require(bench.state.checks.first { $0.status == .fail })
+        #expect(bench.texts.last == "error: The part was not sliced, because it failed a check: \(failed.name) (\(failed.detail)).")
+    }
+
+    @Test func aSliceThatFailsIsReportedAndTheIterationStands() async throws {
+        let bench = try Bench("block-claude")
+        try await bench.settle()
+        await bench.engine.setSliceError("the slicer did not start")
+        try await bench.turn(firstPrompt)
+
+        #expect(bench.iterations.count == 1)
+        #expect(bench.iterations[0].metrics?.slice == nil)
+        #expect(bench.state.activity == Activity(.failed, "Slicing failed: the slicer did not start"))
+        #expect(bench.texts.last == "error: Slicing failed: the slicer did not start")
+        #expect(bench.state.hasPart)
+    }
+
+    @Test func theSliceToolAnswersWithThePrintFigures() async throws {
+        let script = try Script.session(turns: [[Script.started("s"), Script.write(Script.block()), Script.slice, Script.ended()]])
+        let bench = try Bench(scripts: [script])
+        try await bench.turn("A block")
+
+        let answer = await bench.launcher.sessions[0].notes.compactMap { if case .tool(_, let result) = $0 { result } else { nil } }.last
+        #expect(answer?.isError == false)
+        #expect(answer?.text.contains("sliced for Bambu Lab P2S 0.4 nozzle, Textured PEI Plate") == true)
+        #expect(await bench.engine.calls.filter { $0 == "slice" }.count == 1, "the slice the agent asked for is the iteration's")
+        #expect(bench.iterations[0].metrics?.slice != nil)
+    }
+
+    // MARK: units
+
+    @Test func theAgentIsToldWhichUnitsTheUserReadsAndWhenThatChanges() async throws {
+        let bench = try Bench("block-claude")
+        try await bench.turn(firstPrompt)
+        let instructions = bench.workingFolder.appending(component: "AGENTS.md")
+        #expect(try String(contentsOf: instructions, encoding: .utf8) == "The user reads sizes in inches.")
+
+        bench.session.setUnits(.metric)
+        #expect(bench.state.units == .metric)
+        #expect(try String(contentsOf: instructions, encoding: .utf8) == "The user reads sizes in millimetres.")
+        #expect(try String(contentsOf: bench.workingFolder.appending(component: "CLAUDE.md"), encoding: .utf8) == "The user reads sizes in millimetres.")
+        // An agent that has read the old instructions is told with the next prompt.
+        #expect(bench.session.record.notesForAgent.count == 1)
+        #expect(bench.session.record.notesForAgent[0].hasPrefix("The user now reads sizes in millimetres:"))
+
+        // Changing back and forth leaves one note, for where it ended up.
+        bench.session.setUnits(.imperial)
+        bench.session.setUnits(.metric)
+        #expect(bench.session.record.notesForAgent.count == 1)
+        #expect(bench.session.record.notesForAgent[0].hasPrefix("The user now reads sizes in millimetres:"))
+
+        try await bench.set("HEIGHT", to: 14)
+        #expect(bench.iterations[1].summary == "HEIGHT 10 → 14 mm")
+    }
+
+    /// The setting is one for the whole app: a design that is open follows it as it is changed.
+    @Test func anOpenDesignFollowsTheSetting() async throws {
+        let bench = try Bench()
+        let choice = Mutex(DisplayUnits.imperial)
+        var environment = bench.environment
+        environment.units = { choice.withLock { $0 } }
+        let open = Session(package: Session.newDesign(in: environment), undoManager: UndoManager(), environment: environment)
+        #expect(open.state.units == .imperial)
+        choice.withLock { $0 = .metric }
+        NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: nil)
+        #expect(open.state.units == .metric)
+        await open.close()
+    }
+
+    @Test func aDesignWithNoAgentYetNeedsNoNoteAboutUnits() async throws {
+        let bench = try Bench()
+        try await bench.settle()
+        bench.session.setUnits(.metric)
+        #expect(bench.session.record.notesForAgent.isEmpty)
+        #expect(try String(contentsOf: bench.workingFolder.appending(component: "AGENTS.md"), encoding: .utf8) == "The user reads sizes in millimetres.")
+    }
+
+    @Test func noStatusLineHasASizeInIt() async throws {
+        // Sizes in a status line would be in the wrong units for half the users: figures travel
+        // as numbers beside the words.
+        let bench = try Bench("block-claude")
+        try await bench.turn(firstPrompt)
+        #expect(bench.state.activity.text == "Sliced")
+        #expect(bench.state.activity.figures != nil)
+    }
+
+    // MARK: model files
+
+    @Test func aModelFileComesInAsTheFirstIteration() async throws {
+        let bench = try Bench()
+        let file = bench.folder.appending(component: "Bracket.stl")
+        try Data("solid generated\nendsolid generated\n".utf8).write(to: file)
+
+        bench.session.importModel(from: file)
+        try await bench.settle()
+
+        #expect(bench.iterations.count == 1)
+        #expect(bench.iterations[0].kind == .imported)
+        #expect(bench.iterations[0].summary == "Bracket.stl")
+        #expect(bench.state.size == [30, 20, 10])
+        #expect(bench.titles == ["Bracket"])
+        #expect(bench.undo.undoActionName == "Import Model")
+        #expect(bench.package.code.contains("imported from Bracket.stl"))
+        #expect(bench.state.shownFaces.isEmpty, "an imported model has no faces to name")
+    }
+
+    @Test func thePageLinkTheUserPastedIsKept() async throws {
+        let bench = try Bench()
+        try await bench.settle()
+        bench.session.setSourcePageLink("  https://example.com/models/1  ")
+        #expect(bench.state.source?.pageLink == "https://example.com/models/1")
+        #expect(bench.package.sourceAttribution?.pageLink == "https://example.com/models/1")
+        bench.session.setSourcePageLink("")
+        #expect(bench.state.source?.pageLink == nil)
+    }
+}

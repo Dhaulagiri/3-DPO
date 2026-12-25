@@ -1,0 +1,25 @@
+{"event":{"type":"textDelta","text":"I"}}
+{"event":{"type":"textDelta","text":"’ll"}}
+{"event":{"type":"textDelta","text":" run"}}
+{"event":{"type":"textDelta","text":" the"}}
+{"event":{"type":"textDelta","text":" slice"}}
+{"event":{"type":"textDelta","text":" tool"}}
+{"event":{"type":"textDelta","text":" again"}}
+{"event":{"type":"textDelta","text":" and"}}
+{"event":{"type":"textDelta","text":" review"}}
+{"event":{"type":"textDelta","text":" the"}}
+{"event":{"type":"textDelta","text":" print"}}
+{"event":{"type":"textDelta","text":" estimate"}}
+{"event":{"type":"textDelta","text":","}}
+{"event":{"type":"textDelta","text":" filament"}}
+{"event":{"type":"textDelta","text":" usage"}}
+{"event":{"type":"textDelta","text":","}}
+{"event":{"type":"textDelta","text":" and"}}
+{"event":{"type":"textDelta","text":" any"}}
+{"event":{"type":"textDelta","text":" warnings"}}
+{"event":{"type":"textDelta","text":"."}}
+{"event":{"type":"toolStarted","id":"exec-53df258f-c8eb-4120-ab35-91cc84cb1b48","name":"mcp__3dpo__3dpo_slice","input":{}}}
+{"tool":{"name":"3dpo_slice","arguments":{},"interrupted":true}}
+{"awaitCancel":{}}
+{"event":{"type":"toolFinished","id":"exec-53df258f-c8eb-4120-ab35-91cc84cb1b48","ok":false,"detail":"Stopped."}}
+{"event":{"type":"turnFinished","status":"cancelled","inputTokens":14559,"outputTokens":57}}

@@ -1,0 +1,20 @@
+{"event":{"type":"textDelta","text":"I"}}
+{"event":{"type":"textDelta","text":"’ll"}}
+{"event":{"type":"textDelta","text":" request"}}
+{"event":{"type":"textDelta","text":" approval"}}
+{"event":{"type":"textDelta","text":" for"}}
+{"event":{"type":"textDelta","text":" the"}}
+{"event":{"type":"textDelta","text":" exact"}}
+{"event":{"type":"textDelta","text":" command"}}
+{"event":{"type":"textDelta","text":" and"}}
+{"event":{"type":"textDelta","text":" stop"}}
+{"event":{"type":"textDelta","text":" if"}}
+{"event":{"type":"textDelta","text":" you"}}
+{"event":{"type":"textDelta","text":" decline"}}
+{"event":{"type":"textDelta","text":"."}}
+{"event":{"type":"toolStarted","id":"exec-fc2617e0-13cd-4abb-8371-89df441caf96","name":"Bash","input":{"command":"/bin/zsh -lc 'touch ../probe/cancelled.txt'"}}}
+{"event":{"type":"permission","id":"codex-5","tool":"Bash","summary":"touch ../probe/cancelled.txt","input":{"command":"/bin/zsh -lc 'touch ../probe/cancelled.txt'"}}}
+{"awaitCancel":{}}
+{"event":{"type":"permissionWithdrawn","id":"codex-5"}}
+{"event":{"type":"toolFinished","id":"exec-fc2617e0-13cd-4abb-8371-89df441caf96","ok":false,"detail":""}}
+{"event":{"type":"turnFinished","status":"cancelled","inputTokens":14730,"outputTokens":76}}

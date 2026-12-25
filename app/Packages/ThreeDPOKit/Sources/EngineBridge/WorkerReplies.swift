@@ -1,0 +1,185 @@
+import Core
+import Foundation
+
+// The replies in docs/worker-protocol.md, as they are on the wire, and how each becomes a Core
+// type. Fields the app does not use are left out.
+
+struct EmptyReply: Decodable, Sendable {}
+
+struct LiveReply: Decodable, Sendable {
+    struct Seconds: Decodable, Sendable { var total: Double }
+    var size: [Double]
+    var seconds: Seconds
+    var bodies: [DesignBody]?
+    var filaments: [ProjectFilament]?
+}
+
+struct FullReply: Decodable, Sendable {
+    var size: [Double]
+    var volume_mm3: Double
+    var triangles: Int
+    var checks: [Check]
+    var stl: String
+    var step: String?
+    var preview: String?
+    /// The prototype's worker does not work this out.
+    var param_faces: [ParameterEffect]?
+    /// Nor this.
+    var face_list: [NamedFace]?
+    /// Nor these.
+    var bodies: [DesignBody]?
+    var filaments: [ProjectFilament]?
+
+    /// The design's code runs in the worker and could forge this reply, so the paths in it are
+    /// not followed: only the names of the files it says it made, in the design's own `folder`.
+    func report(mesh: ViewportMesh, folder: URL) -> BuildReport {
+        func file(_ path: String) -> URL { folder.appending(component: URL(filePath: path).lastPathComponent) }
+        return BuildReport(
+            size: size, volume: volume_mm3, triangles: triangles, checks: checks, mesh: mesh, stl: file(stl),
+            step: step.map(file), preview: preview.map(file), parameterEffects: param_faces ?? [], faces: face_list ?? [],
+            bodies: bodies ?? [], filaments: filaments ?? [])
+    }
+}
+
+struct ParametersReply: Decodable, Sendable {
+    struct Entry: Decodable, Sendable {
+        var name: String
+        var value: ParameterValue
+        var kind: ParameterKind
+        var unit: String?
+        var range: [Double]?
+        var hint: String?
+        var group: String?
+        var line: Int
+        var derived: Bool?
+        var `internal`: Bool?
+
+        var parameter: Parameter {
+            var limits: ClosedRange<Double>?
+            if let range, range.count == 2, range[0] <= range[1] { limits = range[0]...range[1] }
+            return Parameter(name: name, value: value, kind: kind, unit: unit, range: limits, hint: hint, group: group, line: line)
+        }
+    }
+
+    /// Entries whose value the app has no type for are derived ones, so each is read on its own.
+    var params: [JSONValue]
+    var parametric_expect: Bool
+
+    func list() throws -> ParameterList {
+        let editable = params.filter { $0["derived"]?.boolValue != true && $0["internal"]?.boolValue != true }
+        let parameters = try editable.map { try JSONDecoder().decode(Entry.self, from: $0.data()).parameter }
+        return ParameterList(parameters: parameters, expectationFollowsParameters: parametric_expect)
+    }
+}
+
+struct Signature: Decodable, Sendable {
+    var type: String
+    var vec: [Double]
+}
+
+struct DescribeReply: Decodable, Sendable {
+    var label: String
+    var text: String
+    var signature: Signature
+    var body: DesignBody?
+
+    var reference: FaceReference {
+        FaceReference(
+            label: label, description: text, signature: FaceSignature(type: signature.type, vector: signature.vec), body: body?.label)
+    }
+}
+
+struct ResolveReply: Decodable, Sendable {
+    var face: Int?
+}
+
+struct HelpReply: Decodable, Sendable {
+    var text: String
+}
+
+struct ImportReply: Decodable, Sendable {
+    struct Repair: Decodable, Sendable {
+        var volume_change_pct: Double
+        var accepted: Bool
+    }
+
+    struct Attribution: Decodable, Sendable {
+        var title: String?
+        var designer: String?
+        var profile_author: String?
+        var licence: String?
+        var design_model_id: String?
+        var design_profile_id: String?
+    }
+
+    var triangles: Int
+    var size: [Double]
+    var volume_mm3: Double
+    var bodies: Int
+    var repair: Repair?
+    var attribution: Attribution?
+    var description: String?
+    var project: ProjectInfo?
+
+    var result: MeshImport {
+        MeshImport(
+            triangles: triangles, size: size, volume: volume_mm3, bodies: bodies,
+            repair: repair.map { MeshRepair(volumeChangePercent: $0.volume_change_pct, accepted: $0.accepted) },
+            attribution: attribution.map {
+                SourceAttribution(
+                    title: $0.title, designer: $0.designer, profileAuthor: $0.profile_author, licence: $0.licence,
+                    fileIDs: SourceFileIDs(designModelID: $0.design_model_id, designProfileID: $0.design_profile_id))
+            },
+            descriptionText: description, project: project)
+    }
+}
+
+struct MeasureReply: Decodable, Sendable {
+    var size: [Double]
+    var volume_mm3: Double
+    var triangles: Int
+    var bodies: Int
+    var flat_bottom_area_mm2: Double
+    var openings: [CircularOpening]
+
+    var result: MeshOperationResult {
+        let sides = size.map { $0.formatted(.number.precision(.fractionLength(0...2)).grouping(.never)) }
+        return MeshOperationResult(
+            summary: "Measured the part: \(sides.joined(separator: " x ")) mm.", changedDesign: false,
+            measurement: MeshMeasurement(
+                size: size, volume: volume_mm3, triangles: triangles, bodies: bodies,
+                flatBottomArea: flat_bottom_area_mm2, openings: openings))
+    }
+}
+
+struct MeshChangeReply: Decodable, Sendable {
+    var summary: String
+    var changed: Bool
+}
+
+struct SliceReply: Decodable, Sendable {
+    var file: String
+    var seconds: Double
+    var grams: Double
+    var metres: Double
+    var layers: Int
+    var machine: String
+    var process: String
+    var plate: String
+    var warning: String
+    var filaments: [FilamentUsage]
+    var supports: Supports
+    var filament_changes: Int?
+    var wasted_grams: Double?
+    var bodies: [DesignBody]?
+
+    var result: SliceResult {
+        SliceResult(
+            summary: SliceSummary(
+                seconds: seconds, grams: grams, metres: metres, layers: layers,
+                presets: SlicePresets(machine: machine, process: process, plate: plate),
+                warning: abbreviatingHome(warning), filaments: filaments, supports: supports,
+                filamentChanges: filament_changes, wastedGrams: wasted_grams, bodies: bodies),
+            file: URL(filePath: file))
+    }
+}

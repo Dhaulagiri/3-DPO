@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="A saved 3-DPO design: an orange part with its dimension marks on a sheet of paper">
+  <!-- The icon of a .3dpo file, for 128 pixels and up: the logo as a drawing on a sheet of paper. -->
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbf8f2"/><stop offset="1" stop-color="#e4ddcf"/></linearGradient>
+    <linearGradient id="bubble" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#323845"/><stop offset="1" stop-color="#1a1e26"/></linearGradient>
+    <linearGradient id="top" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd696"/><stop offset="1" stop-color="#ffb650"/></linearGradient>
+    <linearGradient id="left" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9a38"/><stop offset="1" stop-color="#fb7c12"/></linearGradient>
+    <linearGradient id="right" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ea6c0e"/><stop offset="1" stop-color="#cc5404"/></linearGradient>
+    <filter id="lift" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#000" flood-opacity=".28"/></filter>
+    <linearGradient id="fold" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfc6b4"/></linearGradient>
+  </defs>
+  <path d="M240 64 H624 L832 272 V912 a48 48 0 0 1 -48 48 H240 a48 48 0 0 1 -48 -48 V112 a48 48 0 0 1 48 -48 Z" fill="url(#paper)" filter="url(#lift)"/>
+  <path d="M624 64 L832 272 H664 a40 40 0 0 1 -40 -40 Z" fill="url(#fold)"/>
+  <path d="M240 64 H624 L832 272 V912 a48 48 0 0 1 -48 48 H240 a48 48 0 0 1 -48 -48 V112 a48 48 0 0 1 48 -48 Z" fill="none" stroke="#000" stroke-opacity=".10" stroke-width="3"/>
+  <g>
+      <polygon points="317,608.038 500,713.69 500,752.73 317,647.078" fill="url(#left)"/><polygon points="683,608.038 683,647.078 500,752.73 500,713.69" fill="url(#right)"/><polygon points="500,502.386 683,608.038 500,713.69 317,608.038" fill="url(#top)"/>
+      <polygon points="317,550.576 500,656.228 500,695.268 317,589.616" fill="url(#left)"/><polygon points="683,550.576 683,589.616 500,695.268 500,656.228" fill="url(#right)"/><polygon points="500,444.924 683,550.576 500,656.228 317,550.576" fill="url(#top)"/>
+      <polygon points="317,493.114 500,598.766 500,637.806 317,532.154" fill="url(#left)"/><polygon points="683,493.114 683,532.154 500,637.806 500,598.766" fill="url(#right)"/><polygon points="500,387.462 683,493.114 500,598.766 317,493.114" fill="url(#top)"/>
+      <polygon points="317,435.652 500,541.304 500,580.344 317,474.692" fill="url(#left)"/><polygon points="683,435.652 683,474.692 500,580.344 500,541.304" fill="url(#right)"/><polygon points="500,330 683,435.652 500,541.304 317,435.652" fill="url(#top)"/>
+  </g>
+  <g stroke="#2a2f3a" stroke-width="18" stroke-linecap="round" fill="none">
+    <path d="M746.4 435.7 L746.4 647.0 M719.6 435.7 L773.3 435.7 M719.6 647.0 L773.3 647.0"/>
+    <path d="M287.7 697.7 L470.7 803.4 M299.9 676.6 L275.5 718.8 M482.9 782.3 L458.5 824.5"/>
+  </g>
+</svg>

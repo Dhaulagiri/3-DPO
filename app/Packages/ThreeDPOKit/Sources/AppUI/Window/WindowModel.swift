@@ -1,0 +1,297 @@
+import AppKit
+import Core
+import Observation
+import UniformTypeIdentifiers
+import Viewport
+
+/// One window's own state, and the only route from its views, menus and toolbar to
+/// `DesignActions`. What the design is lives in `DesignState`, which is only read here.
+@MainActor @Observable
+final class WindowModel {
+    let state: DesignState
+    @ObservationIgnored let actions: any DesignActions
+    /// Commands to the 3D view.
+    @ObservationIgnored let viewport = ViewportController()
+    /// Opens a link in the user's browser when they click it. `nil` opens nothing.
+    @ObservationIgnored let links: (any LinkOpener)?
+    /// Takes the design's files out of the window.
+    @ObservationIgnored let sharing: FileSharing
+    /// What was found on this Mac to build with.
+    var setup = AppSetup.shared
+
+    /// What the window looks like.
+    let look: Look
+
+    var layout: WindowLayout
+    /// The prompt being written.
+    var draft = ""
+    var attachments: [URL] = []
+    /// Plan mode stays on until the user turns it off or tells the agent to go ahead.
+    var planFirst = false
+    /// Whether the inspector's list of the part's faces is open.
+    var listsFaces = false
+    /// Raised to ask for the keyboard focus to move to the prompt; lowered when it has.
+    var promptWantsFocus = false
+
+    init(state: DesignState, actions: any DesignActions, layout: WindowLayout, links: (any LinkOpener)? = nil, files: (any DesignFiles)? = nil, look: Look = .standard) {
+        self.look = look
+        self.state = state
+        self.actions = actions
+        self.layout = layout
+        self.links = links
+        sharing = FileSharing(state: state, files: files)
+    }
+
+    /// The toolkit's own words, with their sizes in the user's units. Only for showing: the state
+    /// keeps the words as they came, and those are what an agent is sent.
+    func shown(_ toolkitText: String) -> String { state.units.text(fromToolkit: plain(toolkitText)) }
+
+    /// The same to be read aloud.
+    func spoken(_ toolkitText: String) -> String { state.units.spokenText(fromToolkit: plain(toolkitText)) }
+
+    /// "Flat face facing the front" for "Flat face facing -Y", with the words of the standard views.
+    private func plain(_ toolkitText: String) -> String {
+        let sides = ["-Y": "the front", "+Y": "the back", "-X": "the left", "+X": "the right", "+Z": "up", "-Z": "down"]
+        return toolkitText.replacing(/facing ([+-][XYZ])\b/) { "facing \(sides[String($0.output.1)]!)" }
+    }
+
+    /// What the window's subtitle says is at work.
+    var agentLine: String { state.agent.subtitle(model: state.agentModel) }
+
+    /// The slicer's warning, unless it is about what hangs in the air: the app says so itself, in
+    /// the next row and with a button that helps.
+    func warning(of slice: SliceSummary) -> String {
+        unsupportedOverhang != nil && slice.warning.contains("enable support generation") ? "" : slice.warning
+    }
+
+    /// What the part on screen has hanging with nothing to hold it up, "2.44 sq in", while turning
+    /// supports on would help: its overhang check warns, and supports are off and the user's to choose.
+    var unsupportedOverhang: String? { unsupportedOverhang(in: shown) }
+
+    /// - Parameter words: `shown`, or `spoken` to have it read aloud.
+    func unsupportedOverhang(in words: (String) -> String) -> String? {
+        guard state.previewing == nil, state.buildError == nil, state.printer?.supports == .off, !state.supportsAreTheDesigners,
+              let check = state.checks.first(where: { $0.name == "overhangs" && $0.status == .warn }) else { return nil }
+        // The check begins with the area: "1575 mm2 overhangs more than 45 degrees; …".
+        let detail = words(check.detail)
+        return detail.firstRange(of: " overhangs").map { String(detail[..<$0.lowerBound]) } ?? "Part of the model"
+    }
+
+    /// Where the design on screen comes from: `nil` once the import has been undone, or the design
+    /// has gone back to before it. The document keeps the model and `state.source`, for Redo and
+    /// for the warning before sharing, because it still holds the designer's file.
+    var source: SourceAttribution? {
+        let iterations = Dictionary(state.iterations.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        guard iterations.values.contains(where: { $0.kind == .imported }) else { return state.source }
+        var next = state.head, seen: Set<Iteration.ID> = []
+        while let id = next, seen.insert(id).inserted, let iteration = iterations[id] {
+            if iteration.kind == .imported { return state.source }
+            next = iteration.restoredFrom ?? iteration.parent
+        }
+        return nil
+    }
+
+    // MARK: conversation
+
+    var canSend: Bool { !state.isTurnRunning && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    func send() {
+        guard canSend else { return }
+        actions.send(Prompt(draft.trimmingCharacters(in: .whitespacesAndNewlines), attachments: attachments, planFirst: planFirst))
+        draft = ""
+        attachments = []
+    }
+
+    /// True while a finished plan is waiting for the user to say yes.
+    var canGoAhead: Bool { state.planIsWaiting && !state.isTurnRunning }
+
+    func goAhead() {
+        guard canGoAhead else { return }
+        planFirst = false
+        actions.send(Prompt("Go ahead with this plan."))
+    }
+
+    func attach(_ files: [URL]) {
+        attachments += files.filter { $0.isFileURL && !attachments.contains($0) }
+    }
+
+    func startPrompt(with text: String) {
+        draft = text
+        showConversation(focusingPrompt: true)
+    }
+
+    func showConversation(focusingPrompt: Bool = false) {
+        show(.conversation)
+        if focusingPrompt { promptWantsFocus = true }
+    }
+
+    func show(_ segment: InspectorSegment) {
+        layout.segment = segment
+        layout.inspectorShown = true
+    }
+
+    /// The oldest permission request still waiting for an answer.
+    var pendingPermission: PermissionCard? {
+        for item in state.transcript {
+            if case .permission(let card) = item.kind, card.state == .pending { return card }
+        }
+        return nil
+    }
+
+    // MARK: the part
+
+    /// The selected face or point in a few words. A face can go when the part changes; the
+    /// selection stays to say what was pointed at, and nothing about it is sent.
+    func name(of selection: Selection) -> String {
+        shown(selection.reference.label) + (isGone(selection) ? " (no longer on the part)" : "")
+    }
+
+    /// The same where there is little room: "Front face", "⌀0.165 in hole". The whole of it is said
+    /// aloud, in the help tag and in the Design tab.
+    func shortName(of selection: Selection) -> String {
+        let label = plain(selection.reference.label)
+        let sides = ["the front": "Front face", "the back": "Back face", "the left": "Left face", "the right": "Right face", "up": "Top face", "down": "Bottom face"]
+        let words = if label.hasPrefix("Flat face facing "), let side = sides[String(label.dropFirst(17))] { side }
+        else if label.hasPrefix("Point") { "Point" }
+        else if let size = label.firstRange(of: "⌀") { shown(String(label[size.lowerBound...])) }
+        else { shown(String(label.prefix { $0 != "," }).replacing(/\s+facing .*/, with: "")) }
+        return words + (isGone(selection) ? ", gone" : "")
+    }
+
+    /// The same to be read aloud.
+    func spokenName(of selection: Selection) -> String {
+        spoken(selection.reference.label) + (isGone(selection) ? ", no longer on the part" : "")
+    }
+
+    /// The selected face's area in square millimetres. What the reference says of the face is
+    /// written for the agent.
+    func size(of selection: Selection) -> Double? {
+        guard let face = selection.face, let faces = state.mesh?.faces, faces.indices.contains(face), faces[face].type != "mesh" else { return nil }
+        return faces[face].area
+    }
+
+    private func isGone(_ selection: Selection) -> Bool {
+        selection.face == nil && !selection.reference.signature.isPoint
+    }
+
+    /// Whether the faces on screen are the design's own. Those of an earlier iteration can be
+    /// looked at and not picked.
+    var canPick: Bool { state.previewing == nil }
+
+    /// A click in the 3D view. The Design segment comes forward, because that is where the
+    /// selection's details are. This follows the click and not the state, so that a selection
+    /// found again after a rebuild does not pull the user out of the conversation.
+    func pick(_ pick: FacePick?) {
+        guard canPick else { return }
+        if pick != nil { layout.segment = .design }
+        actions.selectFace(pick)
+    }
+
+    /// Asks about a face from its context menu, which leaves the selection alone until then.
+    func ask(about pick: FacePick) {
+        guard canPick else { return }
+        actions.selectFace(pick)
+        showConversation(focusingPrompt: true)
+    }
+
+    /// Says whether there was a change to make.
+    @discardableResult
+    func set(_ parameter: Parameter, to value: ParameterValue) -> Bool {
+        // A text field reports its value when it loses the focus, changed or not.
+        guard !state.parametersLocked, value != state.value(of: parameter) else { return false }
+        actions.setParameter(parameter.name, to: value)
+        return true
+    }
+
+    /// The diagonal of the part the camera was last fitted to.
+    @ObservationIgnored private var fittedDiagonal: Double?
+
+    /// The camera stays put from one part to the next, so that they can be compared, unless the
+    /// part would then be lost in the view or run out of it: after a turn, an undo, or a look at
+    /// another iteration. While a control is being moved the camera waits for it to stop.
+    func partChanged() {
+        guard state.hasPart, let size = state.size else { return fittedDiagonal = nil }
+        guard state.pendingValues.isEmpty else { return }
+        let now = size.map { $0 * $0 }.reduce(0, +).squareRoot()
+        // The view fits the first part itself.
+        guard let before = fittedDiagonal else { return fittedDiagonal = now }
+        guard before > 0, now > 0, !(0.67...1.5).contains(now / before) else { return }
+        fittedDiagonal = now
+        // Once the view has the part this is about.
+        Task { viewport.fit() }
+    }
+
+    static let modelTypes = ["stl", "3mf"].compactMap { UTType(filenameExtension: $0) }
+
+    /// Imports the first model file among `files`, dropped on the part.
+    @discardableResult
+    func importModel(among files: [URL]) -> Bool {
+        guard !state.isTurnRunning,
+              let file = files.first(where: { ["stl", "3mf"].contains($0.pathExtension.lowercased()) }) else { return false }
+        viewport.fitNextMesh()
+        actions.importModel(from: file)
+        return true
+    }
+
+    // MARK: history
+
+    /// The iteration on screen: the one being looked at, or the current one.
+    var shownIteration: Iteration? {
+        let id = state.previewing ?? state.head
+        return state.iterations.first { $0.id == id }
+    }
+
+    /// Shows an iteration. Showing the current one ends the preview.
+    func show(_ iteration: Iteration.ID) {
+        let target = iteration == state.head ? nil : iteration
+        guard target != state.previewing else { return }
+        actions.preview(target)
+    }
+
+    func restore(_ iteration: Iteration.ID) {
+        actions.restore(iteration)
+    }
+
+    /// The iteration the design came from: where Go Back leads. One that was itself brought back
+    /// stands for the one whose code it has.
+    var hasEarlierIteration: Bool {
+        var next = state.head
+        var seen: Set<Iteration.ID> = []
+        while let id = next, seen.insert(id).inserted, let iteration = state.iterations.first(where: { $0.id == id }) {
+            guard let restored = iteration.restoredFrom else { return iteration.parent != nil }
+            next = restored
+        }
+        return false
+    }
+
+    func canRestore(_ iteration: Iteration.ID) -> Bool { !state.isTurnRunning && iteration != state.head }
+
+    // MARK: file panels
+
+    func chooseAttachments() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Attach"
+        panel.message = "Choose pictures or files for the agent to read."
+        run(panel) { [weak self] in self?.attach($0) }
+    }
+
+    func chooseModel() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = Self.modelTypes
+        panel.prompt = "Import"
+        panel.message = "Choose an STL or 3MF file."
+        run(panel) { [weak self] in self?.importModel(among: $0) }
+    }
+
+    private func run(_ panel: NSOpenPanel, then use: @escaping @MainActor ([URL]) -> Void) {
+        let finish: (NSApplication.ModalResponse) -> Void = { response in
+            if response == .OK { use(panel.urls) }
+        }
+        if let window = NSApp.keyWindow {
+            panel.beginSheetModal(for: window, completionHandler: finish)
+        } else {
+            panel.begin(completionHandler: finish)
+        }
+    }
+}

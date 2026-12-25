@@ -1,0 +1,270 @@
+import Core
+import SwiftUI
+
+/// The trailing inspector: the conversation, or the design's figures, parameters and checks.
+struct InspectorView: View {
+    @Bindable var model: WindowModel
+    @Environment(\.look) private var look
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("Inspector", selection: $model.layout.segment) {
+                ForEach(InspectorSegment.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            Divider()
+            switch model.layout.segment {
+            case .conversation:
+                TranscriptView(model: model)
+                PromptField(model: model).padding(10)
+            case .design:
+                DesignForm(model: model)
+            }
+        }
+        .background { Rectangle().fill(look.colours.panel).ignoresSafeArea() }
+    }
+}
+
+private struct DesignForm: View {
+    let model: WindowModel
+    private var state: DesignState { model.state }
+
+    var body: some View {
+        Form {
+            if let selection = state.selection { SelectionSection(model: model, selection: selection) }
+            PrintSection(model: model)
+            ParameterSections(model: model)
+            ChecksSection(model: model)
+            FacesSection(model: model)
+            if let source = model.source { SourcePlace(source: source, model: model) }
+            FilesSection(model: model)
+        }
+        .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+    }
+}
+
+private struct SelectionSection: View {
+    @Environment(\.look) private var look
+    let model: WindowModel
+    let selection: Selection
+    var body: some View {
+        Section("Selection") {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(model.name(of: selection)).accessibilityLabel(model.spokenName(of: selection))
+                if let size = model.size(of: selection) {
+                    Text(model.state.units.areaText(squareMillimetres: size)).font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                        .spoken(model.state.units.spokenAreaText(squareMillimetres: size))
+                } else {
+                    Text(model.shown(selection.reference.description)).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                        .spoken(model.spoken(selection.reference.description))
+                }
+            }
+            if selection.reference.signature.isPoint {
+                Text("An imported model has no faces to colour, so this point is not marked on the part.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if let parameters {
+                Label { Text(parameters) } icon: { Image(systemName: ParameterRow.selectionSymbol).foregroundStyle(look.colours.own) }.font(.callout)
+            }
+            HStack {
+                Button(Command.askAboutThis.title) { model.perform(.askAboutThis) }
+                Button("Clear") { model.perform(.clearSelection) }.accessibilityLabel(Command.clearSelection.title)
+            }
+        }
+    }
+
+    /// Which controls below change this face: "Length and Height change this face."
+    private var parameters: String? {
+        let names = model.state.parameters.filter { model.state.selectionParameters.contains($0.name) }.map(\.label)
+        return names.isEmpty ? nil : "\(names.formatted(.list(type: .and))) \(names.count == 1 ? "changes" : "change") this face."
+    }
+}
+
+private struct PrintSection: View {
+    let model: WindowModel
+    private var state: DesignState { model.state }
+    /// The figures of the part on screen, which may be an earlier iteration's.
+    private var slice: SliceSummary? { state.previewing == nil ? state.sliceSummary : model.shownIteration?.metrics?.slice }
+
+    var body: some View {
+        Section("Print") {
+            if let slice {
+                PrintFigures(slice: slice, units: state.units)
+                LabeledContent("Layers", value: "\(slice.layers)")
+                LabeledContent("Process", value: slice.presets.processName)
+                PrintSummaryPlace(summary: slice, units: state.units)
+                if !state.sliceIsCurrent, state.previewing == nil {
+                    Label("These figures are from before the last change.", systemImage: "clock.arrow.circlepath")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if !model.warning(of: slice).isEmpty {
+                    Label(state.units.text(fromSlicer: slice.warning), systemImage: "exclamationmark.triangle").font(.caption)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .spoken("Warning: \(model.spoken(state.units.text(fromSlicer: slice.warning)))")
+                }
+            } else if state.previewing != nil {
+                Text("This iteration was not sliced.").font(.callout).foregroundStyle(.secondary)
+            } else if state.activity.phase == .slicing {
+                ProgressView(state.activity.text).controlSize(.small)
+            } else {
+                Text(state.checksFailed ? "Not sliced. Fix the failing checks first." : "Print time and filament appear after every change.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            SupportsRow(model: model)
+            Button(Command.preparePrintFile.title) { model.perform(.preparePrintFile) }
+                .disabled(!model.isEnabled(.preparePrintFile))
+            // The file is the current part's, so it is not offered beside another one.
+            if let file = state.printFile, state.previewing == nil { PrintHandoffPlace(file: file) }
+        }
+    }
+}
+
+/// The figures people print by, together.
+private struct PrintFigures: View {
+    @Environment(\.look) private var look
+    let slice: SliceSummary
+    let units: DisplayUnits
+
+    var body: some View {
+        HStack(spacing: 0) {
+            cell("Print time", slice.timeText)
+            rule
+            cell("Weight", slice.gramsText)
+            rule
+            cell("Filament", units.filamentLengthText(metres: slice.metres))
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        if slice.hasSupports { Text("With supports").font(.callout).foregroundStyle(.secondary) }
+    }
+
+    private var rule: some View { Rectangle().fill(look.colours.cardBorder).frame(width: 1).padding(.horizontal, 10) }
+
+    private func cell(_ name: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(name).font(look.type.detail).foregroundStyle(.secondary)
+            Text(value).font(look.type.figure).monospacedDigit().textSelection(.enabled)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(name): \(value)")
+    }
+}
+
+/// The design's choice of supports, beside what it costs. The printer, the filament and the process
+/// are chosen in Settings, where this is too.
+private struct SupportsRow: View {
+    let model: WindowModel
+    private var state: DesignState { model.state }
+
+    var body: some View {
+        if state.supportsAreTheDesigners {
+            LabeledContent("Supports", value: "As its designer set them")
+        } else if let printer = state.printer {
+            SupportsPicker(supports: printer.supports) { model.actions.setSupports($0) }
+                .disabled(state.parametersLocked)
+            // The checks are further down than most windows show.
+            if let overhang = model.unsupportedOverhang {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("\(overhang) overhangs with nothing to hold it up.", systemImage: "exclamationmark.triangle").font(.caption)
+                        .spoken("Warning: \(model.unsupportedOverhang(in: model.spoken) ?? overhang) overhangs with nothing to hold it up.")
+                    TreeSupportsButton(model: model)
+                }
+            }
+        }
+    }
+}
+
+private struct TreeSupportsButton: View {
+    let model: WindowModel
+    var body: some View {
+        Button("Turn On Tree Supports") { model.actions.setSupports(.tree) }.disabled(model.state.parametersLocked)
+    }
+}
+
+/// None, Tree or Normal.
+struct SupportsPicker: View {
+    let supports: Supports
+    let choose: (Supports) -> Void
+
+    var body: some View {
+        Picker("Supports", selection: Binding { supports } set: { if $0 != supports { choose($0) } }) {
+            Text("None").tag(Supports.off)
+            Text("Tree").tag(Supports.tree)
+            Text("Normal").tag(Supports.normal)
+        }
+        .help("Supports hold up overhangs while the part prints, and are broken off afterwards. They take more time and filament.")
+    }
+}
+
+private struct ChecksSection: View {
+    let model: WindowModel
+    private var state: DesignState { model.state }
+    /// The checks of the part on screen, which may be an earlier iteration's.
+    private var checks: [Check] { state.previewing == nil ? state.checks : model.shownIteration?.metrics?.checks ?? [] }
+
+    var body: some View {
+        Section("Checks") {
+            if state.previewing != nil {
+                if checks.isEmpty { Text("This iteration did not build.").font(.callout).foregroundStyle(.secondary) }
+            } else if let error = state.buildError {
+                let problem = BuildProblem(error)
+                Problem(model.shown(problem.sentence), symbol: "xmark.octagon.fill").font(.callout).textSelection(.enabled)
+                    .spoken("Problem: \(model.spoken(problem.sentence))")
+                ProblemDetails(problem: problem, words: model.shown)
+            } else if state.checks.isEmpty {
+                Text("Checks run after every build.").font(.callout).foregroundStyle(.secondary)
+            }
+            ForEach(checks) { check in
+                Label {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(check.name.prefix(1).uppercased() + check.name.dropFirst())
+                        Text(model.shown(check.detail) + (check.status == .stale ? " (written for the earlier values)" : ""))
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                } icon: {
+                    CheckSymbol(status: check.status)
+                }
+                // Combining the row's parts would leave the symbol out, and with it whether it passed.
+                .spoken("\(check.name.prefix(1).uppercased() + check.name.dropFirst()): \(CheckSymbol(status: check.status).words). \(model.spoken(check.detail))"
+                    + (check.status == .stale ? ", written for the earlier values" : ""))
+                if check.name == "overhangs", model.unsupportedOverhang != nil { TreeSupportsButton(model: model) }
+            }
+        }
+    }
+}
+
+/// The mark for one check, or for the worst of an iteration's checks.
+struct CheckSymbol: View {
+    @Environment(\.look) private var look
+    let status: CheckStatus?
+
+    init(status: CheckStatus) { self.status = status }
+
+    init(iteration: Iteration) {
+        guard let checks = iteration.metrics?.checks else { status = nil; return }
+        status = iteration.checksFailed ? .fail : checks.contains { $0.status != .ok } ? .warn : .ok
+    }
+
+    /// What the mark says, for whoever does not see it.
+    var words: String {
+        switch status {
+        case .ok: "passed"
+        case .warn, .stale: "passed with a warning"
+        case .fail: "failed"
+        case nil: "did not build"
+        }
+    }
+
+    var body: some View {
+        Group {
+            switch status {
+            case .ok: Image(systemName: "checkmark.circle.fill").foregroundStyle(look.colours.passed)
+            case .warn, .stale: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(look.colours.caution)
+            case .fail, nil: Image(systemName: "xmark.octagon.fill").foregroundStyle(look.colours.failed)
+            }
+        }
+        .accessibilityLabel(words)
+    }
+}

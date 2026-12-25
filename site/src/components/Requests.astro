@@ -1,0 +1,128 @@
+---
+/**
+ * Ready-made requests for the parts in `Demo.astro`. Pressing one plays back a
+ * short exchange and changes the part; nothing is sent anywhere. To take them
+ * out: this file, `scripts/requests.ts`, `requests` in the site's data, and the
+ * two lines in `Demo.astro`.
+ */
+import { requests } from '../data/site';
+---
+
+<section class="requests" aria-labelledby="requests-heading" data-requests>
+  <div>
+    <h2 id="requests-heading">{requests.heading}</h2>
+    <div class="chips">
+      {requests.items.map(({ id, part, text }) => (
+        <button type="button" data-request={id} data-only={part} hidden={part !== 'tray'}>
+          {text}
+        </button>
+      ))}
+    </div>
+    <p class="note">{requests.note}</p>
+  </div>
+  <div class="exchange" role="log" aria-label={requests.logLabel} data-exchange></div>
+</section>
+
+<script>
+  import '../scripts/requests';
+</script>
+
+<style>
+  .requests {
+    display: grid;
+    gap: 14px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--rule);
+  }
+  :global(.demo:not([data-ready])) .requests,
+  /* The dinosaur needs the 3D view. */
+  :global(.demo:not([data-live])) [data-request='dinosaur'] {
+    visibility: hidden;
+  }
+  h2 {
+    color: var(--muted);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    line-height: 1.4;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .chips button {
+    min-height: 36px;
+    padding: 6px 14px;
+    border: 1px solid #8c8371;
+    border-radius: 18px;
+    background: var(--card);
+    color: var(--ink);
+    font: 500 0.875rem var(--sans);
+    cursor: pointer;
+  }
+  .chips button[hidden] {
+    display: none;
+  }
+  .chips button:hover {
+    border-color: var(--orange-dark);
+    color: var(--orange-dark);
+  }
+  .note {
+    max-width: 62ch;
+    margin-top: 10px;
+    font-size: 0.8125rem;
+    line-height: 1.45;
+  }
+  .exchange {
+    display: grid;
+    align-content: start;
+    justify-items: start;
+    gap: 6px;
+    font-size: 0.875rem;
+    line-height: 1.4;
+  }
+  .exchange:empty {
+    display: none;
+  }
+  .exchange :global(.asked) {
+    justify-self: end;
+    padding: 8px 14px;
+    border-radius: 12px;
+    background: var(--marked);
+    color: #f7f4ee;
+  }
+  .exchange :global(.step) {
+    color: var(--muted);
+    font-size: 0.8125rem;
+  }
+  .exchange :global(.step)::before {
+    content: '✓ ' / '';
+  }
+  @media (scripting: none) {
+    .requests {
+      display: none;
+    }
+  }
+  @media (min-width: 900px) {
+    .requests {
+      grid-area: 3 / 1 / 4 / -1;
+      grid-template-columns: minmax(0, 1fr) 348px;
+      gap: 0;
+      padding: 0;
+      border-top: 1px solid var(--rule);
+      border-bottom: 0;
+    }
+    .requests > div {
+      padding: 14px 16px;
+    }
+    /* Its room is kept, so the page does not move as the lines come in. */
+    .exchange,
+    .exchange:empty {
+      display: grid;
+      min-height: 172px;
+      border-left: 1px solid var(--rule);
+    }
+  }
+</style>

@@ -1,0 +1,2 @@
+{"after":0,"sent":{"id":10,"method":"turn/start","params":{"threadId":"01a2a8c8-ee85-72f2-b4b6-de596b644950","input":[{"type":"text","text":"Run `touch ../probe/cancelled.txt` in the shell. It is outside this folder, so it needs my approval: ask for it, and do not try another way if I say no."}]}}}
+{"after":24,"sent":{"id":11,"method":"turn/interrupt","params":{"threadId":"01a2a8c8-ee85-72f2-b4b6-de596b644950","turnId":"01a2a8c9-c047-7bb1-a972-b6fcd281919c"}}}

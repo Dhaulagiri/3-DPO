@@ -1,0 +1,127 @@
+import AppKit
+import Core
+import SwiftUI
+
+/// The 3D view of one part, on its bed grid.
+///
+/// The view owns the camera and nothing else. The caller owns the selection: a click is reported
+/// through `onPick`, and the face is coloured once the caller passes it back as `highlight`.
+/// Replacing the mesh keeps the camera; the first mesh after none is fitted to the view.
+public struct ViewportView<MenuContent: View>: View {
+    private let mesh: ViewportMesh?
+    private let highlight: Int?
+    private let appearance: ViewportAppearance?
+    private let style: ViewportLook
+    private let gridSpacing: Double
+    private let obscured: EdgeInsets
+    private let controller: ViewportController
+    private let summary: String
+    private let marks: [String]
+    private let faceName: (ViewportMesh.Face) -> String
+    private let onPick: (FacePick?) -> Void
+    private let menu: ((FacePick?) -> MenuContent)?
+    @Environment(\.colorScheme) private var colorScheme
+
+    /// - Parameters:
+    ///   - highlight: The index of the face to colour, in this mesh. Face 0 of a plain mesh is
+    ///     the whole body.
+    ///   - appearance: Light or dark; `nil` follows the window.
+    ///   - style: What the view looks like.
+    ///   - gridSpacing: The side of one square of the bed grid, in millimetres.
+    ///   - obscured: Margins of the view that a toolbar or an inspector covers. The part is
+    ///     centred in the rest.
+    ///   - summary: What VoiceOver says of the part as a whole.
+    ///   - marks: The part's width, depth and height in words, which are written beside it.
+    ///   - faceName: What VoiceOver calls a face.
+    ///   - onPick: A click on a face, or `nil` for a click beside the part. Also called for faces
+    ///     chosen from the keyboard, the controller or VoiceOver.
+    ///   - menu: The context menu for the face under the pointer, or for `nil` beside the part.
+    ///     It does not change the selection. Return nothing to show no menu.
+    public init(
+        mesh: ViewportMesh?, highlight: Int? = nil, appearance: ViewportAppearance? = nil, style: ViewportLook = .standard,
+        gridSpacing: Double = 10, obscured: EdgeInsets = EdgeInsets(), controller: ViewportController,
+        summary: String = "", marks: [String] = [], faceName: @escaping (ViewportMesh.Face) -> String, onPick: @escaping (FacePick?) -> Void,
+        @ViewBuilder menu: @escaping (FacePick?) -> MenuContent
+    ) {
+        self.init(mesh: mesh, highlight: highlight, appearance: appearance, style: style, gridSpacing: gridSpacing,
+                  obscured: obscured, controller: controller, summary: summary, marks: marks, faceName: faceName, onPick: onPick, optionalMenu: menu)
+    }
+
+    private init(
+        mesh: ViewportMesh?, highlight: Int?, appearance: ViewportAppearance?, style: ViewportLook, gridSpacing: Double,
+        obscured: EdgeInsets, controller: ViewportController, summary: String, marks: [String], faceName: @escaping (ViewportMesh.Face) -> String,
+        onPick: @escaping (FacePick?) -> Void, optionalMenu: ((FacePick?) -> MenuContent)?
+    ) {
+        self.mesh = mesh
+        self.highlight = highlight
+        self.appearance = appearance
+        self.style = style
+        self.gridSpacing = gridSpacing
+        self.obscured = obscured
+        self.controller = controller
+        self.summary = summary
+        self.marks = marks
+        self.faceName = faceName
+        self.onPick = onPick
+        menu = optionalMenu
+    }
+
+    public var body: some View {
+        switch SceneRenderer.shared {
+        case .success(let renderer):
+            Representable(renderer: renderer, view: self, look: appearance ?? ViewportAppearance(colorScheme))
+        case .failure:
+            ContentUnavailableView("The 3D view needs a graphics processor", systemImage: "cube.transparent")
+        }
+    }
+
+    private struct Representable: NSViewRepresentable {
+        let renderer: SceneRenderer
+        let view: ViewportView
+        let look: ViewportAppearance
+
+        func makeNSView(context: Context) -> ViewportSurface { ViewportSurface(renderer: renderer) }
+
+        func updateNSView(_ surface: ViewportSurface, context: Context) {
+            view.controller.surface = surface
+            surface.look = look
+            surface.style = view.style
+            surface.isHighContrast = context.environment.colorSchemeContrast == .increased
+            let isLeftToRight = context.environment.layoutDirection == .leftToRight
+            surface.obscured = NSEdgeInsets(
+                top: view.obscured.top, left: isLeftToRight ? view.obscured.leading : view.obscured.trailing,
+                bottom: view.obscured.bottom, right: isLeftToRight ? view.obscured.trailing : view.obscured.leading)
+            surface.onPick = view.onPick
+            surface.summary = view.summary
+            surface.markLabels = view.marks
+            surface.faceName = view.faceName
+            surface.contextMenu = { [menu = view.menu] pick in
+                guard let menu else { return nil }
+                let hosting = NSHostingMenu(rootView: menu(pick))
+                hosting.update()
+                return hosting.items.isEmpty ? nil : hosting
+            }
+            surface.highlight = view.highlight
+            surface.gridSpacing = view.gridSpacing
+            // Comparing meshes is cheap: the same mesh shares its bytes, and another one almost
+            // always differs in length or in its header.
+            if surface.mesh != view.mesh {
+                let fits = view.controller.fitsNextMesh
+                view.controller.fitsNextMesh = false
+                do { try surface.show(view.mesh, fits: fits) } catch { try? surface.show(nil, fits: false) }
+            }
+        }
+    }
+}
+
+public extension ViewportView where MenuContent == EmptyView {
+    /// A view without a context menu.
+    init(
+        mesh: ViewportMesh?, highlight: Int? = nil, appearance: ViewportAppearance? = nil, style: ViewportLook = .standard,
+        gridSpacing: Double = 10, obscured: EdgeInsets = EdgeInsets(), controller: ViewportController,
+        summary: String = "", marks: [String] = [], faceName: @escaping (ViewportMesh.Face) -> String, onPick: @escaping (FacePick?) -> Void
+    ) {
+        self.init(mesh: mesh, highlight: highlight, appearance: appearance, style: style, gridSpacing: gridSpacing,
+                  obscured: obscured, controller: controller, summary: summary, marks: marks, faceName: faceName, onPick: onPick, optionalMenu: nil)
+    }
+}

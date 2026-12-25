@@ -1,0 +1,66 @@
+import Core
+import DesignDocument
+import EngineBridge
+import Foundation
+
+/// What a session needs from outside itself. The app passes the real agents, engine and 3D
+/// renderer; tests pass a scripted agent and the fake engine, so nothing here starts a process.
+public struct SessionEnvironment: Sendable {
+    public var agents: any AgentLauncher
+    /// Makes the engine for a design. The working folder exists by the time this is called.
+    public var makeEngine: @Sendable (DesignLocation) -> any Engine
+    /// Opens the channel a live agent reaches the app's tools through. `nil` where the agent is
+    /// scripted and calls the tools in process.
+    public var makeToolServer: (@Sendable (any AgentToolHandler) throws -> ToolServer)?
+    public var template: DesignTemplate
+    /// The folder each design's working folder is made in. It is outside every document.
+    public var workingFolders: URL
+    /// Draws the small picture an iteration keeps. Session may not import the 3D view, so the
+    /// app passes the renderer in. `nil` leaves iterations without pictures.
+    public var picture: (@Sendable (ViewportMesh) async -> PreviewImage?)?
+    /// The units the user reads sizes in, asked for at the start and whenever the setting changes.
+    public var units: @Sendable () -> DisplayUnits
+    /// How long after the last parameter change the change becomes an iteration.
+    public var tweakPause: Duration
+    /// The design's folder name under `designs/` in a new design's working folder.
+    public var designName: String
+
+    public init(
+        agents: any AgentLauncher,
+        makeEngine: @escaping @Sendable (DesignLocation) -> any Engine,
+        makeToolServer: (@Sendable (any AgentToolHandler) throws -> ToolServer)? = nil,
+        template: DesignTemplate,
+        workingFolders: URL,
+        picture: (@Sendable (ViewportMesh) async -> PreviewImage?)? = nil,
+        units: @escaping @Sendable () -> DisplayUnits = { DisplayUnits.saved() },
+        tweakPause: Duration = .milliseconds(900),
+        designName: String = "part"
+    ) {
+        self.agents = agents
+        self.makeEngine = makeEngine
+        self.makeToolServer = makeToolServer
+        self.template = template
+        self.workingFolders = workingFolders
+        self.picture = picture
+        self.units = units
+        self.tweakPause = tweakPause
+        self.designName = designName
+    }
+}
+
+/// What a new design starts from, and what its working folder is furnished with. In the app
+/// these come from the toolkit (`python -I -m threedpo.template`), so there is one copy of each.
+public struct DesignTemplate: Sendable, Equatable {
+    /// The `part.py` a new design starts as, before the agent's first turn.
+    public var code: String
+    /// The `printer.toml` a new design is sliced for.
+    public var printerSettings: String
+    /// The agent's instructions for the working folder, for each unit system the user may read.
+    public var instructions: [DisplayUnits: String]
+
+    public init(code: String, printerSettings: String, instructions: [DisplayUnits: String]) {
+        self.code = code
+        self.printerSettings = printerSettings
+        self.instructions = instructions
+    }
+}

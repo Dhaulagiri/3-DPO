@@ -1,0 +1,126 @@
+import Core
+import SwiftUI
+import Viewport
+
+/// The part, drawn under the toolbar, the sidebar and the inspector, with what floats over it:
+/// the empty state, the banner for an older iteration and the capsule for a selected face.
+struct PartArea: View {
+    @Environment(\.look) private var look
+    @Bindable var model: WindowModel
+    /// The width between the panes, and what the row at the bottom takes of the height.
+    @State private var width: CGFloat = 0
+    @State private var footerHeight: CGFloat = 0
+    private var state: DesignState { model.state }
+
+    var body: some View {
+        GeometryReader { geometry in
+            ViewportView(
+                mesh: state.mesh,
+                // Nil for a plain mesh, whose one face is the whole body.
+                highlight: state.selection?.face,
+                style: look.viewport,
+                gridSpacing: state.units.gridSpacing,
+                obscured: margins(geometry.safeAreaInsets),
+                controller: model.viewport,
+                summary: summary,
+                marks: (state.size ?? []).map { state.units.lengthText(millimetres: $0) },
+                faceName: name,
+                onPick: { model.pick($0) },
+                menu: { GeometryMenu(model: model, pick: $0) })
+                .ignoresSafeArea()
+        }
+        .onChange(of: [state.size ?? [], [Double(state.pendingValues.count)]], initial: true) { model.partChanged() }
+        .overlay { if !state.hasPart { NoPart(model: model).allowsHitTesting(state.buildError != nil) } }
+        .overlay(alignment: .top) { if let id = state.previewing { PreviewBanner(model: model, iteration: id).padding(12) } }
+        .overlay(alignment: .bottom) {
+            PartFooter(model: model, width: width)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
+                .padding(look.space.floating)
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .dropDestination(for: URL.self) { files, _ in model.importModel(among: files) }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Part")
+    }
+
+    /// What the part is kept clear of when it is fitted to the view: the panes, what stands along
+    /// the bottom, and room for the sizes beside the part.
+    private func margins(_ panes: EdgeInsets) -> EdgeInsets {
+        let marks = look.space.marks
+        return EdgeInsets(top: panes.top + 8, leading: panes.leading + marks,
+                          bottom: panes.bottom + look.space.floating + footerHeight + marks, trailing: panes.trailing + look.space.markWords)
+    }
+
+    /// What the picture shows, for someone who cannot see it.
+    private var summary: String {
+        guard state.hasPart else { return "No part yet" }
+        let faces = state.mesh.map { $0.isCAD ? "\($0.faces.count) faces" : "an imported model" }
+        return [state.size.map { state.units.spokenSizeText(millimetres: $0) }, faces, state.previewing == nil ? nil : "an earlier iteration"]
+            .compactMap { $0 }.joined(separator: ", ")
+    }
+
+    /// What VoiceOver calls a face. The selected one has the engine's fuller description.
+    private func name(_ face: ViewportMesh.Face) -> String {
+        if let selection = state.selection, selection.face == face.index { return model.spokenName(of: selection) }
+        // While a control is being moved the words are still those of the last full build.
+        let words = state.pendingValues.isEmpty && state.shownFaces.indices.contains(face.index) ? state.shownFaces[face.index].label : nil
+        return face.spokenName(in: state.units, words: words.map(model.spoken))
+    }
+}
+
+extension ViewportMesh.Face {
+    /// "Flat face facing plus Z, face 6, 9.3 square inches", with its number, as many are alike.
+    /// - Parameter words: The engine's own for it, when they are known.
+    func spokenName(in units: DisplayUnits, words: String? = nil) -> String {
+        if type != "mesh", let words {
+            return "\(words), face \(index + 1), \(units.spokenAreaText(squareMillimetres: area))"
+        }
+
+        let kind = switch type {
+        case "mesh": "Imported model"
+        case "plane": "Flat face"
+        case "cylinder": "Cylindrical face"
+        case "cone": "Conical face"
+        case "sphere": "Spherical face"
+        default: "Curved face"
+        }
+        return type == "mesh" ? kind : "\(kind) \(index + 1), \(units.spokenAreaText(squareMillimetres: area))"
+    }
+}
+
+/// The menu for a right click on the part, or beside it.
+struct GeometryMenu: View {
+    let model: WindowModel
+    let pick: FacePick?
+
+    var body: some View {
+        if let pick, model.canPick {
+            Button(Command.askAboutThis.title) { model.ask(about: pick) }
+        }
+        if model.isEnabled(.clearSelection) { button(.clearSelection) }
+        if pick != nil && model.canPick || model.isEnabled(.clearSelection) { Divider() }
+        ForEach([Command.zoomToFit, .viewTop, .viewFront, .viewRight, .viewIsometric], id: \.self) { button($0) }
+        Divider()
+        button(.preparePrintFile)
+        Menu("Share") { ForEach(Command.sharing, id: \.self) { button($0) } }
+    }
+
+    private func button(_ command: Command) -> some View {
+        Button(model.title(command)) { model.perform(command) }.disabled(!model.isEnabled(command))
+    }
+}
+
+private struct PreviewBanner: View {
+    let model: WindowModel
+    let iteration: Iteration.ID
+    var body: some View {
+        HStack(spacing: 10) {
+            Text("Viewing iteration \(model.state.number(of: iteration) ?? 0) of \(model.state.iterations.count)")
+            Button("Restore") { model.perform(.restoreShown) }
+                .disabled(!model.isEnabled(.restoreShown))
+                .help("Make this iteration current again, as a new iteration")
+            Button("Back to Current") { model.perform(.returnToCurrent) }
+        }
+        .floats()
+    }
+}

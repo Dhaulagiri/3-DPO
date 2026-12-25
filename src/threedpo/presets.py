@@ -1,0 +1,110 @@
+"""Bambu Studio system presets, resolved into the flat form its command line accepts.
+
+A system preset names a parent (`inherits`) and optional fragments (`include`).
+The command line does not resolve either, so each preset is merged here:
+parent first, then fragments, then the preset's own keys.
+"""
+
+import difflib
+import json
+from functools import cache
+from pathlib import Path
+
+KINDS = ("machine", "process", "filament")
+USUAL_LAYER_MM = 0.2
+
+
+class PresetError(Exception):
+    pass
+
+
+class PresetLibrary:
+    def __init__(self, profiles_dir: Path):
+        if not profiles_dir.is_dir():
+            raise PresetError(f"Bambu Studio presets not found at {profiles_dir}.")
+        self.profiles_dir = profiles_dir
+
+    @cache
+    def _table(self, kind: str) -> dict[str, dict]:
+        table = {}
+        for path in (self.profiles_dir / kind).rglob("*.json"):
+            data = json.loads(path.read_text())
+            table[data.get("name", path.stem)] = data
+        return table
+
+    def flatten(self, kind: str, name: str) -> dict:
+        table = self._table(kind)
+        if name not in table:
+            raise PresetError(f"No {kind} preset named '{name}'.")
+        preset = table[name]
+        merged = {}
+        if preset.get("inherits"):
+            merged.update(self.flatten(kind, preset["inherits"]))
+        for fragment in preset.get("include", []):
+            merged.update(self.flatten(kind, fragment))
+        merged.update(preset)
+        merged.pop("include", None)
+        merged["inherits"] = ""
+        merged["from"] = "system"
+        return merged
+
+    def compatible(self, kind: str, machine: str) -> list[str]:
+        """Names of the selectable presets of this kind that list the machine."""
+        return sorted(
+            name
+            for name, preset in self._table(kind).items()
+            if preset.get("instantiation") == "true"
+            and machine in preset.get("compatible_printers", [])
+        )
+
+    def resolve(self, kind: str, wanted: str, machine: str) -> str:
+        """Match a full preset name, or a short one such as 'Bambu PLA Basic'."""
+        candidates = self.compatible(kind, machine)
+        if wanted in candidates:
+            return wanted
+        matches = [name for name in candidates if name.startswith(f"{wanted} @")]
+        if len(matches) == 1:
+            return matches[0]
+        if matches:
+            raise PresetError(f"'{wanted}' matches several {kind} presets: {', '.join(matches)}.")
+        near = difflib.get_close_matches(wanted, [n.split(" @")[0] for n in candidates], n=5)
+        hint = f" Did you mean: {', '.join(dict.fromkeys(near))}?" if near else ""
+        raise PresetError(f"No {kind} preset '{wanted}' for {machine}.{hint}")
+
+
+def layer_height(library: PresetLibrary, config) -> float:
+    """How high a layer is in the process that printer.toml names, in mm. A process that cannot be
+    found is for the slice to complain about, so the usual height stands in for it."""
+    try:
+        name = library.resolve("process", config.process, config.machine_preset)
+        return float(library.flatten("process", name).get("layer_height", USUAL_LAYER_MM))
+    except PresetError:
+        return USUAL_LAYER_MM
+
+
+def use_supports(process: dict, supports: str) -> None:
+    """Set a flattened process preset to print with "tree" or "normal" supports, or with "none"."""
+    process["enable_support"] = "0" if supports == "none" else "1"
+    if supports != "none":
+        process["support_type"] = f"{supports}(auto)"
+
+
+def supports_in(process: dict) -> str:
+    """Which supports a process prints with: "none", "tree" or "normal"."""
+    if str(process.get("enable_support", "0")) != "1":
+        return "none"
+    # "hybrid(auto)" is an older name for a kind of tree.
+    return "normal" if str(process.get("support_type", "")).startswith("normal") else "tree"
+
+
+def apply_overrides(presets: dict[str, dict], overrides: dict[str, str]) -> None:
+    """Set each key on whichever preset defines it, keeping the value's shape."""
+    for key, value in overrides.items():
+        owner = next((presets[kind] for kind in ("process", "filament", "machine") if key in presets[kind]), None)
+        if owner is None:
+            known = [k for preset in presets.values() for k in preset]
+            near = difflib.get_close_matches(key, known, n=5)
+            hint = f" Did you mean: {', '.join(near)}?" if near else ""
+            raise PresetError(f"Unknown setting '{key}'.{hint}")
+        current = owner[key]
+        owner[key] = [value] * len(current) if isinstance(current, list) else value

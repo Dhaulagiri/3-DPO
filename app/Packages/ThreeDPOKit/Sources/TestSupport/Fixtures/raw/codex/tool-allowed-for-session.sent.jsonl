@@ -1,0 +1,2 @@
+{"after":0,"sent":{"id":5,"method":"turn/start","params":{"threadId":"01a2a8c8-ee85-72f2-b4b6-de596b644950","input":[{"type":"text","text":"Run the build tool two more times and tell me whether the two results agree."}]}}}
+{"after":22,"sent":{"id":1,"result":{"action":"accept","content":{},"_meta":{"persist":"session"}}}}

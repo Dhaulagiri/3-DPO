@@ -1,0 +1,430 @@
+"""The app's warm geometry worker: one per open document, JSON lines on stdin and stdout.
+
+The contract is docs/worker-protocol.md. Start it as the environment's own interpreter, isolated,
+with the design's working folder as the current folder:
+
+    <environment>/bin/python -I -m threedpo.worker
+
+Each operation is a function in OPS that takes the request and returns the reply's fields. To
+report a failure it raises. An exception's `kind` attribute ("build", "slice", "request" or
+"internal") becomes the reply's `kind`. Without one, an exception that came out of the design's own
+code is "build", a slicer error is "slice" and anything else is "internal".
+"""
+
+import os
+import sys
+
+
+def _claim_stdout():
+    """Keep standard output for protocol lines; whatever else is printed there, by a library, a design or the kernel, goes nowhere."""
+    sys.stdout.flush()
+    protocol = os.fdopen(os.dup(1), "w", encoding="utf-8")
+    nowhere = os.open(os.devnull, os.O_WRONLY)
+    os.dup2(nowhere, 1)
+    os.close(nowhere)
+    return protocol
+
+
+if __name__ == "__main__":
+    # Serve as the module threedpo.worker, so that code which imports it gets this OPS and not a second one.
+    out = _claim_stdout()  # first, because libraries print too as they are imported
+    from threedpo.worker import main
+
+    sys.exit(main(out))
+
+import time
+
+STARTED = time.perf_counter()
+
+import errno
+import gc
+import importlib.util
+import json
+import pydoc
+import socket
+import traceback
+from collections.abc import Callable
+from dataclasses import asdict
+from pathlib import Path
+
+import build123d
+
+from . import faces, viewport
+from .bodies import Printing, assign, bodies_of, saved
+from .config import ConfigError, load_config
+from .design import bed_size, build, is_mesh, run_design
+from .params import apply_overrides, as_json, expect_is_parametric, extract
+from .presets import PresetLibrary, layer_height
+from .render import render
+from .slicer import SliceError, slice_model
+
+IMPORT_SECONDS = time.perf_counter() - STARTED
+
+PROTOCOL = 1
+KINDS = ("build", "slice", "request", "internal")
+HELP_LIMIT = 12_000
+TRACE_FRAMES = 8
+SANDBOX_HINT = (
+    " A design runs in a sandbox: it can compute and write in its own folder. It cannot use the network,"
+    " start other programs, or read or write other files."
+)
+
+
+class RequestError(Exception):
+    """The request is malformed, or names something that does not exist."""
+
+    kind = "request"
+
+
+class Last:
+    """The last thing built, which `describe` and `resolve` refer to."""
+
+    part = None  # a build123d part, or a trimesh mesh for a mesh design
+    bodies = []  # of a design in several colours
+    listed = []  # the same, as the replies have them
+
+
+# ---------------------------------------------------------------- building
+
+
+def op_live(request: dict) -> dict:
+    started = time.perf_counter()
+    script = _script(Path(_need(request, "design")))
+    mesh_out = Path(_need(request, "mesh_out"))
+    part, _ = run_design(script, _overrides(request))
+    ran = time.perf_counter() - started
+    bodies = [] if is_mesh(part) else bodies_of(part)
+    listed, filaments = assign(bodies, _printing(script.parent))
+    if is_mesh(part):
+        faces_written, triangles = viewport.write_mesh(part, mesh_out, str(script))
+        size, volume = part.extents.tolist(), float(part.volume)
+    else:
+        faces_written, triangles = viewport.write_cad(part, mesh_out, str(script), bodies, listed)
+        box = part.bounding_box()
+        size, volume = [box.size.X, box.size.Y, box.size.Z], None  # the full build measures the volume
+    Last.part, Last.bodies, Last.listed = part, bodies, listed
+    return {
+        "bodies": listed, "filaments": filaments,
+        "faces": faces_written, "triangles": triangles, "size": [round(v, 3) for v in size], "volume": volume,
+        "seconds": {"exec": ran, "total": time.perf_counter() - started},
+    }
+
+
+def op_full(request: dict) -> dict:
+    started = time.perf_counter()
+    workdir = Path(_need(request, "workdir"))
+    folder = workdir / "designs" / _need(request, "name")
+    script = _script(folder / "part.py")
+    mesh_out = Path(_need(request, "mesh_out"))
+    config, (bed, layer) = load_config(workdir), _printer(workdir)
+    result, part = build(script, folder / "out", bed, mesh_out=mesh_out, supports=config.supports, printing=Printing.of(config, layer))
+    Last.part, Last.listed = part, result.bodies
+    Last.bodies = bodies_of(part) if result.bodies else []
+    seconds = dict(result.seconds)
+
+    checks = [asdict(check) for check in result.checks]
+    if request.get("tweaked") and not expect_is_parametric(script.read_text()):
+        # EXPECT in fixed numbers describes the part as the agent wrote it, not as the user has since set it.
+        for check in checks:
+            if check["name"] in ("size", "volume") and check["status"] == "fail":
+                check["status"] = "stale"
+                check["detail"] += " (EXPECT predates your parameter change)"
+
+    preview = None
+    if request.get("render"):
+        at = time.perf_counter()
+        size_text = " x ".join(f"{v:g}" for v in result.size)
+        preview = render(part, f"{result.name}: {size_text} mm", folder / "out" / "preview.png", result.bodies)
+        seconds["preview"] = time.perf_counter() - at
+
+    at = time.perf_counter()
+    param_faces = [] if is_mesh(part) else faces.parameter_faces(script, part)
+    seconds["param_faces"] = time.perf_counter() - at
+    at = time.perf_counter()
+    face_list = [] if is_mesh(part) else faces.listing(part)
+    seconds["face_list"] = time.perf_counter() - at
+    seconds["total"] = time.perf_counter() - started
+    return {
+        "name": result.name, "size": list(result.size), "volume_mm3": result.volume_mm3, "solids": result.solids,
+        "triangles": result.triangles, "checks": checks, "failed": any(check["status"] == "fail" for check in checks),
+        "stl": str(result.stl), "step": str(result.step) if result.step else None, "preview": str(preview) if preview else None,
+        "bodies": result.bodies, "filaments": result.filaments,
+        "faces": result.faces, "viewport_triangles": result.viewport_triangles, "param_faces": param_faces,
+        "face_list": face_list, "seconds": seconds,
+    }
+
+
+def op_params(request: dict) -> dict:
+    source = _script(Path(_need(request, "design"))).read_text()
+    return {"params": as_json(extract(source)), "parametric_expect": expect_is_parametric(source)}
+
+
+def op_apply(request: dict) -> dict:
+    script = _script(Path(_need(request, "design")))
+    _need(request, "overrides")
+    script.write_text(apply_overrides(script.read_text(), _overrides(request)))
+    return {}
+
+
+# ---------------------------------------------------------------- pointing at geometry
+
+
+def op_describe(request: dict) -> dict:
+    part = _last()
+    point, normal = request.get("point"), request.get("normal")
+    if is_mesh(part):
+        text, label = faces.describe_point(part, point, normal)
+        return {"label": label, "text": text, "signature": {"type": "point", "vec": list(point or [0, 0, 0])}, "body": None}
+    number = _need(request, "face")
+    all_faces = part.faces()
+    if not isinstance(number, int) or not 0 <= number < len(all_faces):
+        raise RequestError(f"There is no face {number}; the last build has {len(all_faces)} faces.")
+    text = faces.describe(part, number)
+    face = all_faces[number]
+    owner = next((i for i, body in enumerate(Last.bodies) if face in body.shape.faces()), None)
+    if owner is not None:
+        colour = Last.listed[owner]["colour"]
+        text += f"\nIt belongs to the body “{Last.listed[owner]['label']}”" + (f", printed in {colour}." if colour else ".")
+    if point:
+        text += f"\nThe user clicked at ({', '.join(f'{c:.2f}' for c in point)}) mm on this face."
+    return {
+        "label": faces.label(part, number), "text": text, "body": None if owner is None else Last.listed[owner],
+        "signature": {"type": faces.kind_of(face), "vec": faces.signature(face).tolist()},
+    }
+
+
+def op_resolve(request: dict) -> dict:
+    part = _last()
+    signature = _need(request, "signature")
+    if not isinstance(signature, dict) or "type" not in signature or "vec" not in signature:
+        raise RequestError("A signature has a `type` and a `vec`.")
+    if is_mesh(part):
+        return {"face": 0, "distance": 0.0} if signature["type"] == "point" else {"face": None, "distance": None}
+    face, distance = faces.nearest(signature["type"], signature["vec"], part.faces())
+    return {"face": face, "distance": distance if face is not None else None}
+
+
+# ---------------------------------------------------------------- help
+
+
+def op_help(request: dict) -> dict:
+    name = str(request.get("name", "")).strip()
+    found = build123d
+    for piece in name.split("."):
+        if not piece.isidentifier() or piece.startswith("_"):
+            return {"text": f"not a build123d name: {name}"}
+        found = getattr(found, piece, None)
+        if found is None:
+            return {"text": f"build123d has no {name}"}
+    return {"text": pydoc.render_doc(found, renderer=pydoc.plaintext)[:HELP_LIMIT]}
+
+
+# ---------------------------------------------------------------- slicing
+
+
+def op_slice(request: dict) -> dict:
+    if request.get("project"):
+        if "slice_project" not in OPS:
+            raise RequestError("This worker cannot slice a 3MF project.")
+        return OPS["slice_project"](request)
+
+    started = time.perf_counter()
+    workdir, name = Path(_need(request, "workdir")), _need(request, "name")
+    out = workdir / "designs" / name / "out"
+    if not (out / "part.stl").is_file():
+        raise RequestError(f"Nothing to slice: there is no build of '{name}' yet.")
+    sliced = slice_model(load_config(workdir), out / "part.stl", out, name, bodies=saved(out))
+    filaments = [asdict(used) | {"name": used.name.split(" @")[0]} for used in sliced.filaments]
+    return {
+        "file": str(sliced.file), "seconds": sliced.seconds, "grams": sliced.grams, "metres": sliced.metres,
+        "layers": sliced.layers, "machine": sliced.machine, "process": sliced.process, "plate": sliced.plate,
+        "warning": sliced.warning, "supports": sliced.supports, "filaments": filaments,
+        "filament_changes": sliced.filament_changes, "wasted_grams": sliced.wasted_grams, "bodies": sliced.bodies,
+        "wall_seconds": time.perf_counter() - started,
+    }
+
+
+OPS: dict[str, Callable[[dict], dict]] = {
+    "live": op_live, "full": op_full, "params": op_params, "apply": op_apply,
+    "describe": op_describe, "resolve": op_resolve, "help": op_help, "slice": op_slice,
+}
+
+
+# ---------------------------------------------------------------- what the operations share
+
+
+def _need(request: dict, field: str):
+    if field not in request:
+        raise RequestError(f"The request has no `{field}`.")
+    return request[field]
+
+
+def _overrides(request: dict) -> dict:
+    overrides = request.get("overrides") or {}
+    if not isinstance(overrides, dict):
+        raise RequestError("`overrides` is an object of parameter names and values.")
+    return overrides
+
+
+def _script(path: Path) -> Path:
+    if not path.is_file():
+        raise RequestError(f"No design script at {path}.")
+    return path
+
+
+def _last():
+    if Last.part is None:
+        raise RequestError("Nothing has been built yet.")
+    return Last.part
+
+
+_printers: dict = {}
+
+
+def _printer(workdir: Path) -> tuple[tuple[float, float, float], float]:
+    """The printer's build volume and the height of a layer, read again only when printer.toml changes."""
+    config = load_config(workdir)
+    key = (config.root, (config.root / "printer.toml").stat().st_mtime_ns)
+    if key not in _printers:
+        _printers.clear()
+        library = PresetLibrary(config.profiles_dir)
+        _printers[key] = bed_size(library.flatten("machine", config.machine_preset)), layer_height(library, config)
+    return _printers[key]
+
+
+def _printing(folder: Path) -> Printing:
+    """What the settings say about colours. A design can be shown without any."""
+    try:
+        return Printing.of(load_config(folder))
+    except ConfigError:
+        return Printing()
+
+
+def _design_of(request: dict) -> Path | None:
+    """The design script a request is about, if it names one."""
+    if isinstance(request.get("design"), str):
+        return Path(request["design"])
+    if isinstance(request.get("workdir"), str) and isinstance(request.get("name"), str):
+        return Path(request["workdir"]) / "designs" / request["name"] / "part.py"
+    return None
+
+
+def _kind(error: Exception, script: Path | None) -> str:
+    kind = getattr(error, "kind", None)
+    if kind in KINDS:
+        return kind
+    if isinstance(error, SliceError):
+        return "slice"
+    return "build" if script and _design_frame(error, script) is not None else "internal"
+
+
+def _was_refused(error: BaseException | None) -> bool:
+    """Whether the app's sandbox is behind an error: it answers EPERM, and a host name has no address."""
+    seen = []
+    while isinstance(error, BaseException) and error not in seen:
+        if isinstance(error, socket.gaierror) or (isinstance(error, OSError) and error.errno == errno.EPERM):
+            return True
+        seen.append(error)
+        reason = getattr(error, "reason", None)  # urllib keeps the cause there
+        error = reason if isinstance(reason, BaseException) else error.__cause__ or error.__context__
+    return False
+
+
+def _design_frame(error: Exception, script: Path) -> int | None:
+    """Where in the traceback the design's own code starts, or None if the error did not come from it."""
+    if isinstance(error, SyntaxError) and error.filename == str(script):
+        return len(traceback.extract_tb(error.__traceback__))
+    frames = traceback.extract_tb(error.__traceback__)
+    return next((i for i, frame in enumerate(frames) if frame.filename == str(script)), None)
+
+
+def _trace(error: Exception, script: Path | None) -> str:
+    """The traceback from the design's code inwards, or else its last frames, kept short."""
+    frames = traceback.extract_tb(error.__traceback__)
+    first = _design_frame(error, script) if script else None
+    if first is not None:
+        frames = frames[first:]
+        if len(frames) > TRACE_FRAMES:
+            frames = frames[:2] + frames[2 - TRACE_FRAMES :]
+    else:
+        frames = frames[-TRACE_FRAMES:]
+    return "".join(traceback.format_list(frames) + traceback.format_exception_only(error))
+
+
+# ---------------------------------------------------------------- the loop
+
+
+def answer(line: str) -> dict | None:
+    """The reply to one request line, or None when the request is to quit."""
+    request = None
+    try:
+        request = json.loads(line)
+        if not isinstance(request, dict):
+            raise RequestError("A request is one JSON object.")
+        op = request.get("op")
+        if op == "quit":
+            return None
+        if not isinstance(op, str) or op not in OPS:
+            raise RequestError(f"There is no operation {op!r}.")
+        reply = dict(OPS[op](request))
+        reply["ok"] = True
+    except json.JSONDecodeError as error:
+        reply = {"ok": False, "error": f"The request is not JSON: {error}", "trace": "", "kind": "request"}
+    except SystemExit:
+        reply = {"ok": False, "error": "SystemExit: the design called exit().", "trace": "", "kind": "build"}
+    except Exception as error:  # report it and keep serving
+        script = _design_of(request) if isinstance(request, dict) else None
+        kind = _kind(error, script)
+        hint = SANDBOX_HINT if kind == "build" and _was_refused(error) else ""
+        reply = {"ok": False, "error": f"{type(error).__name__}: {error}{hint}", "trace": _trace(error, script), "kind": kind}
+    reply["id"] = request.get("id") if isinstance(request, dict) else None
+    return reply
+
+
+def encode(reply: dict) -> str:
+    """One protocol line. A reply that JSON cannot carry becomes an error reply, so the stream stays whole."""
+    try:
+        return json.dumps(reply, default=_plain, allow_nan=False)
+    except (TypeError, ValueError) as error:
+        failed = {"ok": False, "error": f"The reply could not be written as JSON: {error}", "trace": "", "kind": "internal"}
+        return json.dumps(failed | {"id": reply.get("id")})
+
+
+def _plain(value):
+    """Paths and numpy numbers, as JSON can carry them."""
+    if isinstance(value, Path):
+        return str(value)
+    if hasattr(value, "item"):
+        return value.item()
+    raise TypeError(f"{type(value).__name__} is not something a reply can hold")
+
+
+def _register_mesh_operations() -> None:
+    """Mesh and project-file operations live in their own module, which adds itself to OPS."""
+    if importlib.util.find_spec("threedpo.mesh_worker"):
+        from . import mesh_worker
+
+        mesh_worker.register(OPS)
+
+
+def main(out) -> None:
+    """Serve until told to quit. `out` is where protocol lines go."""
+
+    def send(reply: dict) -> None:
+        out.write(encode(reply) + "\n")
+        out.flush()
+
+    _register_mesh_operations()
+    # Without this the collection after each reply walks everything the imports made, which takes
+    # as long as rebuilding the cable clip and holds up the next request.
+    gc.freeze()
+    send({"ready": True, "import_seconds": IMPORT_SECONDS, "protocol": PROTOCOL})
+    for line in sys.stdin:
+        if not line.strip():
+            continue
+        reply = answer(line)
+        if reply is None:
+            break
+        send(reply)
+        gc.collect()  # the kernel frees the previous build here, after the reply has gone
+    gc.unfreeze()  # so the interpreter can tidy up as usual on the way out

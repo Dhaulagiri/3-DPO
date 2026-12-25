@@ -1,0 +1,43 @@
+{"event":{"type":"textDelta","text":"You"}}
+{"event":{"type":"textDelta","text":" first"}}
+{"event":{"type":"textDelta","text":" asked"}}
+{"event":{"type":"textDelta","text":" for"}}
+{"event":{"type":"textDelta","text":" a"}}
+{"event":{"type":"textDelta","text":" "}}
+{"event":{"type":"textDelta","text":"40"}}
+{"event":{"type":"textDelta","text":" ×"}}
+{"event":{"type":"textDelta","text":" "}}
+{"event":{"type":"textDelta","text":"20"}}
+{"event":{"type":"textDelta","text":" ×"}}
+{"event":{"type":"textDelta","text":" "}}
+{"event":{"type":"textDelta","text":"10"}}
+{"event":{"type":"textDelta","text":" mm"}}
+{"event":{"type":"textDelta","text":" block"}}
+{"event":{"type":"textDelta","text":" with"}}
+{"event":{"type":"textDelta","text":" a"}}
+{"event":{"type":"textDelta","text":" centered"}}
+{"event":{"type":"textDelta","text":" "}}
+{"event":{"type":"textDelta","text":"6"}}
+{"event":{"type":"textDelta","text":" mm"}}
+{"event":{"type":"textDelta","text":" vertical"}}
+{"event":{"type":"textDelta","text":" through"}}
+{"event":{"type":"textDelta","text":"-hole"}}
+{"event":{"type":"textDelta","text":"."}}
+{"event":{"type":"textDelta","text":" You"}}
+{"event":{"type":"textDelta","text":" later"}}
+{"event":{"type":"textDelta","text":" increased"}}
+{"event":{"type":"textDelta","text":" the"}}
+{"event":{"type":"textDelta","text":" hole"}}
+{"event":{"type":"textDelta","text":" diameter"}}
+{"event":{"type":"textDelta","text":" to"}}
+{"event":{"type":"textDelta","text":" "}}
+{"event":{"type":"textDelta","text":"8"}}
+{"event":{"type":"textDelta","text":" mm"}}
+{"event":{"type":"textDelta","text":","}}
+{"event":{"type":"textDelta","text":" keeping"}}
+{"event":{"type":"textDelta","text":" the"}}
+{"event":{"type":"textDelta","text":" block"}}
+{"event":{"type":"textDelta","text":" dimensions"}}
+{"event":{"type":"textDelta","text":" unchanged"}}
+{"event":{"type":"textDelta","text":"."}}
+{"event":{"type":"turnFinished","status":"completed","inputTokens":17712,"outputTokens":46}}

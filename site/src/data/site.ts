@@ -1,0 +1,261 @@
+/**
+ * Copy for 3dpo.brianrunnells.com. What the app does is taken from the README
+ * and `docs/`; keep it to things that already work.
+ */
+/** The site this one belongs to. */
+export const home = 'https://brianrunnells.com/';
+
+export const github = {
+  text: '3-DPO on GitHub',
+  href: 'https://github.com/Dhaulagiri/3-DPO',
+};
+
+export const page = {
+  name: '3-DPO',
+  title: '3-DPO — Brian Runnells',
+  description:
+    'A Mac app Brian Runnells is building for his 3D printer: describe a part to an AI agent, adjust it in 3D, and send it to print without opening the slicer.',
+  heading: 'Describe a part, then print it.',
+  introduction:
+    '3-DPO is a Mac app I’m building for my Bambu Lab printer. You describe the part you need to Claude or Codex, see it in 3D, adjust it, and send it to the printer without opening the slicer.',
+};
+
+export const demo = {
+  promptLabel: 'Someone asks:',
+  prompt: 'A small-parts tray, 4 × 2.5 × 1 in, with three compartments.',
+  partsLabel: 'Part',
+  parts: [
+    ['tray', 'Parts tray'],
+    ['toy', 'Dinosaur'],
+  ],
+  viewLabel: '3D view of the part',
+  hint: 'Drag to turn it. Click a face to select it.',
+  touchHint: 'Drag it sideways to turn it. Tap a face to select it.',
+  keys: 'With the view focused: arrow keys turn, + and − zoom, [ and ] step through the faces, Esc clears.',
+  caption: 'The 3D view in the app works the same way.',
+  noScript: 'Drawn to scale, from the measurements in the request.',
+  noWebGL:
+    '3D isn’t available in this browser, so this is a drawing. The sliders still work.',
+  /**
+   * From one real slice, not an estimate: the starting tray (4 × 2.5 × 1 in;
+   * walls, dividers and floor 0.08 in; corner radius 0.16 in) written as a
+   * build123d part.py, then `3dpo build` and `3dpo slice` on 24 December 2026.
+   * Bambu Lab P2S, 0.4 mm nozzle, "0.20mm Standard", Bambu PLA Basic, no
+   * supports. They are true of that tray only: slice again if it changes.
+   */
+  print: { seconds: 3094, grams: 38.9, metres: 12.83 },
+  printSource: 'From a real slice for a Bambu Lab P2S in PLA.',
+  printStale:
+    'The app would slice the part again here to get a new time and weight. This page can’t do that.',
+  reset: 'Back to the starting tray',
+};
+
+/**
+ * Whether the app can print in several colors. Leave it off until its screens
+ * for them are done. The dinosaur's colors, request and figures and the line
+ * about filaments under "Limits" all follow it.
+ */
+export const toyInColour: boolean = false;
+
+/**
+ * From real slices, not estimates: `designs/horned-dinosaur/part.py` as it
+ * stands (43 × 68 × 43.6 mm, horns 12 mm), `3dpo slice` on 24 December 2026,
+ * with the bodies joined into one and then in their three colors. Bambu Lab P2S,
+ * 0.4 mm nozzle, "0.20mm Standard", Bambu PLA Basic, no supports. Slice again
+ * if the design changes.
+ */
+const slicedInOne = { seconds: 2267, grams: 17.9, metres: 5.91 };
+const slicedInColour = {
+  seconds: 5167,
+  grams: 31.9,
+  metres: 10.53,
+  /** What each filament uses, the waste included. */
+  filaments: [
+    { colour: 'green', grams: 23.1 },
+    { colour: 'cream', grams: 5.4 },
+    { colour: 'black', grams: 3.4 },
+  ],
+  changes: 26,
+  wasted: 14.2,
+};
+const [green, cream, black] = slicedInColour.filaments.map(
+  ({ colour, grams }) => `${grams.toFixed(1)}\u00a0g of ${colour}`,
+);
+
+/** Everything the page says that depends on `toyInColour`. */
+export const colourCopy = (inColour: boolean) =>
+  inColour
+    ? {
+        prompt:
+          'A chubby little dinosaur with three horns, about 2.7 in long. Green, with a cream belly, cream tips on the horns and frill, and black eyes.',
+        print: slicedInColour,
+        printSource: `From a real slice in three colors of PLA, with no supports: ${green}, ${cream} and ${black}. The printer changes filament ${slicedInColour.changes} times, and ${slicedInColour.wasted}\u00a0g of the total is wasted on those changes.`,
+        limit: 'It prints one part at a time, in up to four colors if your printer has an AMS.',
+      }
+    : {
+        prompt:
+          'A chubby little dinosaur with three horns, about 2.7 in long. Nothing pointy, it’s for a kid.',
+        print: slicedInOne,
+        printSource: 'From a real slice in one color of PLA, with no supports.',
+        limit: 'It prints one part in one filament at a time.',
+      };
+const inTheseColours = colourCopy(toyInColour);
+
+export const toy = {
+  prompt: inTheseColours.prompt,
+  print: inTheseColours.print,
+  printSource: inTheseColours.printSource,
+  printStale:
+    'The app would slice it again here to get a new time and weight. Only the middle horn length was sliced for this page.',
+  reset: 'Back to the middle horns',
+  readOnly:
+    'The horns come in three lengths here, each built with the same tools the app uses. In the app you can change every number below, and the part is rebuilt on your Mac.',
+  loading: 'Loading the dinosaur…',
+  failed: 'The dinosaur didn’t load. The tray is still here.',
+  hornsFailed: 'That horn length didn’t load, so the current one stays.',
+};
+
+/** Ready-made requests, played back. Their steps are worded as in the app. */
+export const requests = {
+  heading: 'Ask for a change',
+  logLabel: 'The recorded exchange',
+  note: 'These are recordings, not a live AI. In the app you type your own requests, and they go to Claude or Codex on your Mac.',
+  items: [
+    { id: 'dividers', part: 'tray', text: 'Make the dividers thicker' },
+    { id: 'compartment', part: 'tray', text: 'Add a fourth compartment' },
+    { id: 'dinosaur', part: 'tray', text: 'Can you make a dinosaur? With horns!' },
+    { id: 'bigger', part: 'toy', text: 'Give it bigger horns' },
+    { id: 'smaller', part: 'toy', text: 'Make the horns shorter' },
+  ],
+  steps: {
+    edit: ['Read part.py', 'Edited part.py', 'Built the part and ran the checks'],
+    make: ['Wrote part.py', 'Built the part and ran the checks'],
+  },
+  answers: {
+    dividers: (now: string, before: string) =>
+      `The dividers are now ${now} thick, up from ${before}. The compartments are slightly narrower to make room.`,
+    thickest: 'They’re already at the thickest this page allows.',
+    noDividers: 'There’s only one compartment, so there’s nothing to divide.',
+    four: 'It has four compartments now, all the same width. The outside size is unchanged.',
+    already: (count: number) => `It already has ${count}.`,
+    dinosaur: (length: string) =>
+      `Here’s a dinosaur with three horns, ${length} long. It lies flat on its belly, so it prints without supports.`,
+    horns: (now: string, before: string) =>
+      `The two long horns are now ${now}. They were ${before}, and the nose horn changed to match.`,
+    longest: 'That’s the longest horn length on this page.',
+    shortest: 'That’s the shortest horn length on this page.',
+    failed: 'That one didn’t load. Try it again in a moment.',
+  },
+};
+
+export const steps = {
+  heading: 'How it works',
+  items: [
+    {
+      name: 'Describe',
+      body: 'Describe the part: what it holds, what it has to fit, and how big it is. Claude or Codex writes it as build123d code, so each design is a Python file you can read and edit.',
+    },
+    {
+      name: 'Adjust',
+      body: 'Click a face and ask for a change to it, or change a measurement yourself. Every version is kept in the design’s history, so you can go back to an earlier one.',
+    },
+    {
+      name: 'Check',
+      body: 'The app checks the part and slices it, so you see the print time and how much filament it uses before you print.',
+    },
+    {
+      name: 'Send',
+      body: 'The sliced file opens in Bambu Connect, where you click Send. 3-DPO doesn’t start a print by itself.',
+    },
+  ],
+};
+
+/**
+ * Whether 3-DPO can be downloaded from the releases page. Switch it on with the
+ * first release; the line under the heading and the "Get 3-DPO" section both
+ * follow it.
+ */
+export const released: boolean = false;
+
+/** A sentence, in pieces where part of it is a link. */
+export type Text = (string | { text: string; href: string })[];
+
+type Release = {
+  /** The line under the page's heading. */
+  status: Text;
+  notes: Text[];
+  guides: { heading: string; steps: Text[] }[];
+};
+
+const releasesPage = { text: 'the releases page on GitHub', href: `${github.href}/releases` };
+
+/** The names of menus and buttons are the app's own. Check them when they change. */
+export const releaseCopy = (isReleased: boolean): Release =>
+  isReleased
+    ? {
+        status: [{ text: 'Download 3-DPO from the releases page on GitHub.', href: releasesPage.href }],
+        notes: [],
+        guides: [
+          {
+            heading: 'Install',
+            steps: [
+              ['Download the latest 3-DPO disk image from ', releasesPage, '.'],
+              ['Open it and drag 3-DPO into your Applications folder.'],
+              [
+                'Open 3-DPO. The first time, it checks for Bambu Studio, Bambu Connect and Claude Code or Codex, and shows you where to get any that are missing.',
+              ],
+              [
+                'If you have not signed in to Claude Code or Codex yet, sign in with your own account. 3-DPO uses that account.',
+              ],
+            ],
+          },
+          {
+            heading: 'Make your first part',
+            steps: [
+              ['Choose File > New.'],
+              ['Describe the part you need, with its measurements, and press Return.'],
+              [
+                'Turn the part to look at it. Click a face to ask for a change to it, or change a measurement in the Design tab.',
+              ],
+              ['Click Prepare Print File to see the print time and filament.'],
+              ['Click Send to Bambu Connect, then click Send there to start the print.'],
+            ],
+          },
+        ],
+      }
+    : {
+        status: ['It’s still in development, and there’s nothing to download yet.'],
+        notes: [
+          [
+            'There is no download yet. When there is one, it will be on ',
+            { ...releasesPage, text: 'the releases page' },
+            ' on GitHub.',
+          ],
+          ['The source code is ', { text: 'on GitHub', href: github.href }, '.'],
+        ],
+        guides: [],
+      };
+
+export const release = releaseCopy(released);
+
+export const get = { heading: 'Get 3-DPO' };
+
+export const needs = {
+  heading: 'What you will need',
+  items: [
+    'A Mac with Apple silicon, running macOS 27 or later.',
+    'A Bambu Lab P2S printer.',
+    'Bambu Studio and Bambu Connect, both free from Bambu Lab.',
+    'Claude Code or Codex, signed in with your own account.',
+  ],
+};
+
+export const limits = {
+  heading: 'Limits',
+  items: [
+    inTheseColours.limit,
+    'It’s built for the Bambu Lab P2S, which is the printer I have.',
+  ],
+};
+
+export const moreProjects = 'More of my side projects';

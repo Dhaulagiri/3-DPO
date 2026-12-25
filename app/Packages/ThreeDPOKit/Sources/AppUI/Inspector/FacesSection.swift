@@ -1,0 +1,60 @@
+import Core
+import SwiftUI
+
+/// Every face of the part in words, to select one without pointing at it in the 3D view: with
+/// VoiceOver, with the keyboard, or when a face is hidden behind the rest of the part. Choosing
+/// one is the same as clicking it. An imported model has no faces, so it has no such section.
+struct FacesSection: View {
+    @Bindable var model: WindowModel
+    private var state: DesignState { model.state }
+
+    var body: some View {
+        let faces = state.shownFaces
+        if !faces.isEmpty {
+            Section {
+                DisclosureRow(title: Text("^[\(faces.count) face](inflect: true)"), isOpen: $model.listsFaces)
+                    .accessibilityIdentifier("faces")
+                if model.listsFaces {
+                    ForEach(faces.indices, id: \.self) { FaceRow(model: model, face: faces[$0], number: $0) }
+                }
+            } header: {
+                Text("Faces")
+            } footer: {
+                if model.listsFaces {
+                    Text("+Z is up, −Y is the front and +X is the right. Places are measured from the design’s own zero point.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .accessibilityLabel("Plus Z is up, minus Y is the front and plus X is the right. Places are measured from the design’s own zero point.")
+                }
+            }
+        }
+    }
+}
+
+private struct FaceRow: View {
+    @Environment(\.look) private var look
+    let model: WindowModel
+    let face: NamedFace
+    let number: Int
+    private var isSelected: Bool { model.state.selection?.face == number }
+
+    var body: some View {
+        Button { model.viewport.pick(face: number) } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(model.shown(face.label))
+                    Text(model.shown(face.place)).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                if isSelected { Image(systemName: "checkmark").foregroundStyle(look.colours.own) }
+            }
+            .padding(.vertical, 2)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        // While a control is being moved the faces are still those of the last full build.
+        .disabled(!model.state.pendingValues.isEmpty)
+        .accessibilityLabel(model.spoken("\(face.label); \(face.place)"))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("face-\(number)")
+    }
+}

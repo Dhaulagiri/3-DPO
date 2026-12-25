@@ -1,0 +1,2 @@
+{"after":0,"sent":{"id":3,"method":"turn/start","params":{"threadId":"01a2a8c8-ee85-72f2-b4b6-de596b644950","input":[{"type":"text","text":"Make a block 40 x 20 x 10 mm with a 6 mm hole straight down through the middle."}]}}}
+{"after":48,"sent":{"id":0,"result":{"action":"accept","content":{}}}}

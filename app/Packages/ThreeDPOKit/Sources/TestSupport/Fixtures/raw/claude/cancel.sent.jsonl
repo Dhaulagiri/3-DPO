@@ -1,0 +1,2 @@
+{"after":0,"sent":{"type":"user","session_id":"ae71a996-158c-4e56-bc75-7116596a53b4","parent_tool_use_id":null,"message":{"role":"user","content":[{"type":"text","text":"Slice the part with the slice tool, then describe the result in detail."}]}}}
+{"after":23,"sent":{"type":"control_request","request_id":"host-2","request":{"subtype":"interrupt"}}}

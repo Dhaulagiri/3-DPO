@@ -1,0 +1,144 @@
+// Agent sessions: the Claude and Codex adapters behind `Core.AgentSession`.
+
+import Core
+import Foundation
+
+/// Starts real agents: Claude Code and Codex as child processes of the app.
+///
+/// A session made here does nothing until `start()`. The agent it starts is a direct child of
+/// the app in a process group of its own, and is killed with the app however the app ends.
+public struct LiveAgentLauncher: AgentLauncher {
+    public struct Configuration: Sendable {
+        /// The `claude` and `codex` programs, or `nil` where one is not installed.
+        public var claude: URL?
+        public var codex: URL?
+        /// Codex's home for the app, kept apart from the user's own. It must last between runs:
+        /// Codex keeps its threads there.
+        public var codexHome: URL
+        /// The user's Codex login file. The app's Codex home links to it and never copies it.
+        public var codexLogin: URL
+        /// How long an agent waits for one of the app's tools. Longer than the app's own limit on
+        /// a slice, so that the app's message is the one the user sees. Codex's own limit is 60
+        /// seconds, which a slice can pass.
+        public var toolTimeLimit = Duration.seconds(1200)
+        /// How long an agent has from launch until it is ready for a prompt.
+        public var startTimeLimit = Duration.seconds(90)
+        /// The environment the agents' own is made from. See `AgentEnvironment`.
+        public var environment: [String: String]
+
+        /// `environment` is the app's own unless a test says otherwise.
+        public init(claude: URL?, codex: URL?, environment: [String: String] = ProcessInfo.processInfo.environment) {
+            self.claude = claude
+            self.codex = codex
+            self.environment = environment
+            let files = FileManager.default
+            let support = files.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+                ?? files.homeDirectoryForCurrentUser.appending(path: "Library/Application Support")
+            codexHome = support.appending(path: "3-DPO/Codex")
+            // Where the user's own Codex keeps its login: its home, which a variable can move.
+            let theirs = environment["CODEX_HOME"].flatMap { $0.isEmpty ? nil : URL(filePath: ($0 as NSString).expandingTildeInPath) }
+                ?? files.homeDirectoryForCurrentUser.appending(path: ".codex")
+            codexLogin = theirs.appending(path: CodexHome.loginName)
+        }
+    }
+
+    /// The version of each agent's program whose recorded stream the adapters are tested against.
+    public static let testedVersions: [AgentKind: String] = [.claude: ClaudeWire.testedWith, .codex: CodexWire.testedWith]
+
+    public var configuration: Configuration
+
+    public init(_ configuration: Configuration) {
+        self.configuration = configuration
+    }
+
+    public func makeSession(_ launch: AgentLaunch) throws -> any AgentSession {
+        switch launch.kind {
+        case .claude: try claude(launch)
+        case .codex: try codex(launch)
+        }
+    }
+
+    private func claude(_ launch: AgentLaunch) throws -> LiveAgentSession {
+        guard let program = configuration.claude else {
+            throw AgentFailure(message: "Claude Code is not installed on this Mac.", sessionEnded: true)
+        }
+        // Claude reads its tool servers from a file, which lasts as long as the session.
+        let folder = FileManager.default.temporaryDirectory.appending(path: "3dpo-claude-\(UUID().uuidString)")
+        let tools = launch.toolRelay.map { relay in (file: folder.appending(path: "tools.json"), text: Self.toolServers(relay)) }
+        var added = [String: String]()
+        // Claude's own limit is far longer; said outright so that it does not depend on a default.
+        if launch.toolRelay != nil { added["MCP_TOOL_TIMEOUT"] = String(configuration.toolTimeLimit.components.seconds * 1000) }
+        let command = LiveAgentSession.Command(
+            executable: program,
+            arguments: ClaudeWire.arguments(
+                mcpConfig: tools?.file, toolNames: tools == nil ? [] : AgentTools.all.map(AgentTools.qualifiedName),
+                resume: launch.resumeSessionID, model: launch.model),
+            environment: AgentEnvironment.child(of: configuration.environment, program: program, adding: added),
+            workingFolder: launch.workingFolder,
+            prepare: {
+                guard let tools else { return }
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                try tools.text.write(to: tools.file, options: .atomic)
+            },
+            cleanUp: { try? FileManager.default.removeItem(at: folder) })
+        return LiveAgentSession(
+            wire: ClaudeWire(workingFolder: launch.workingFolder, resume: launch.resumeSessionID),
+            command: command, startTimeLimit: configuration.startTimeLimit, traffic: traffic(of: "claude", command))
+    }
+
+    private func codex(_ launch: AgentLaunch) throws -> LiveAgentSession {
+        guard let program = configuration.codex else {
+            throw AgentFailure(message: "Codex is not installed on this Mac.", sessionEnded: true)
+        }
+        let home = CodexHome(folder: configuration.codexHome, login: configuration.codexLogin)
+        let command = LiveAgentSession.Command(
+            executable: program,
+            arguments: ["app-server"],
+            environment: AgentEnvironment.child(of: configuration.environment, program: program, adding: ["CODEX_HOME": home.folder.path]),
+            workingFolder: launch.workingFolder,
+            prepare: { try home.prepare() })
+        let wire = CodexWire(.init(
+            workingFolder: launch.workingFolder, resumeThreadID: launch.resumeSessionID, model: launch.model,
+            toolRelay: launch.toolRelay, toolTimeLimit: configuration.toolTimeLimit))
+        return LiveAgentSession(
+            wire: wire, command: command, startTimeLimit: configuration.startTimeLimit, traffic: traffic(of: "codex", command))
+    }
+
+    /// The session's recording, if the environment asks for one. See `TrafficLog`.
+    private func traffic(of agent: String, _ command: LiveAgentSession.Command) -> TrafficLog? {
+        TrafficLog(
+            environment: configuration.environment, agent: agent, program: command.executable, arguments: command.arguments,
+            workingFolder: command.workingFolder, childEnvironment: command.environment)
+    }
+
+    /// The file Claude reads its tool servers from: the app's relay and nothing else.
+    static func toolServers(_ relay: ToolRelayCommand) -> Data {
+        var server: [String: JSONValue] = [
+            "type": "stdio", "command": .string(relay.executable.path), "args": .array(relay.arguments.map(JSONValue.string)),
+        ]
+        if !relay.environment.isEmpty { server["env"] = .object(relay.environment.mapValues(JSONValue.string)) }
+        let servers: JSONValue = ["mcpServers": [AgentTools.serverName: .object(server)]]
+        return (try? servers.data()) ?? Data()
+    }
+}
+
+/// The environment an agent starts with.
+enum AgentEnvironment {
+    /// Variables that belong to an agent the app itself may have been started from, such as a
+    /// terminal inside Claude Code or Codex. An agent that inherits them takes itself for part of
+    /// that session. Left out, the agent uses the login the user made with the agent's own program.
+    static let prefixesLeftOut = ["CLAUDE", "ANTHROPIC", "CODEX", "OPENAI"]
+
+    /// The app's environment without those, with the program's own folder on the path (an app
+    /// opened from the Finder has only the system's folders there) and `adding` on top.
+    static func child(of environment: [String: String], program: URL, adding: [String: String]) -> [String: String] {
+        var child = environment.filter { name, _ in !prefixesLeftOut.contains { name.hasPrefix($0) } }
+        var path = (child["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin").split(separator: ":").map(String.init)
+        for folder in [program.deletingLastPathComponent().path, program.resolvingSymlinksInPath().deletingLastPathComponent().path]
+        where !path.contains(folder) {
+            path.append(folder)
+        }
+        child["PATH"] = path.joined(separator: ":")
+        return child.merging(adding) { _, added in added }
+    }
+}

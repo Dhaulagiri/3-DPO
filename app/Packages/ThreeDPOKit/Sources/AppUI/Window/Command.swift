@@ -1,0 +1,211 @@
+import AppKit
+import Core
+import Viewport
+
+/// Every command the window adds to the standard ones. The menu bar, the toolbar and the context
+/// menus are all made from this table, so a command has one name, one symbol, one shortcut and
+/// one rule for when it can be used.
+enum Command: String, CaseIterable {
+    // View
+    case toggleSidebar, toggleInspector, showConversation, showDesign
+    case zoomIn, zoomOut, zoomToFit, viewTop, viewFront, viewRight, viewIsometric
+    // Part
+    case nextFace, previousFace, askAboutThis, clearSelection
+    case goBack, restoreShown, returnToCurrent, pinShown
+    case importModel, preparePrintFile
+    // Share, in the File menu
+    case shareDesign, shareWithoutHistory, shareModel, shareCADModel, sharePrintFile
+    // Agent
+    case send, stop, allow, deny, attach, planFirst, goAhead, useClaude, useCodex
+
+    var title: String {
+        switch self {
+        case .toggleSidebar: "Show Iterations"
+        case .toggleInspector: "Show Inspector"
+        case .showConversation: "Conversation"
+        case .showDesign: "Design"
+        case .zoomIn: "Zoom In"
+        case .zoomOut: "Zoom Out"
+        case .zoomToFit: "Zoom to Fit"
+        case .viewTop: "Top"
+        case .viewFront: "Front"
+        case .viewRight: "Right"
+        case .viewIsometric: "Isometric"
+        case .nextFace: "Select Next Face"
+        case .previousFace: "Select Previous Face"
+        case .askAboutThis: "Ask About This"
+        case .clearSelection: "Clear Selection"
+        case .goBack: "Go Back One Iteration"
+        case .restoreShown: "Restore Shown Iteration"
+        case .returnToCurrent: "Return to Current Iteration"
+        case .pinShown: "Pin Iteration"
+        case .importModel: "Import Model…"
+        case .preparePrintFile: "Prepare Print File"
+        case .shareDesign, .shareWithoutHistory, .shareModel, .shareCADModel, .sharePrintFile: "\(sharedFile?.title ?? "")…"
+        case .send: "Send"
+        case .stop: "Stop"
+        case .allow: "Allow Request"
+        case .deny: "Deny Request"
+        case .attach: "Attach Files…"
+        case .planFirst: "Plan First"
+        case .goAhead: "Go Ahead with Plan"
+        case .useClaude: "Use Claude"
+        case .useCodex: "Use Codex"
+        }
+    }
+
+    var symbol: String? {
+        switch self {
+        case .toggleSidebar: "sidebar.leading"
+        case .toggleInspector: "sidebar.trailing"
+        case .zoomIn: "plus.magnifyingglass"
+        case .zoomOut: "minus.magnifyingglass"
+        case .zoomToFit: "arrow.up.left.and.down.right.magnifyingglass"
+        case .askAboutThis: "text.bubble"
+        case .goBack: "arrow.uturn.backward"
+        case .preparePrintFile: "printer"
+        case .stop: "stop.fill"
+        case .attach: "paperclip"
+        case .importModel: "square.and.arrow.down"
+        case .planFirst: "list.bullet.clipboard"
+        default: nil
+        }
+    }
+
+    /// The key and its modifiers. Standard shortcuts are left to the standard commands.
+    var shortcut: (key: String, modifiers: NSEvent.ModifierFlags)? {
+        switch self {
+        case .toggleSidebar: ("s", [.command, .control])
+        case .toggleInspector: ("i", [.command, .option])
+        case .showConversation: ("1", [.command, .option])
+        case .showDesign: ("2", [.command, .option])
+        case .zoomIn: ("+", .command)
+        case .zoomOut: ("-", .command)
+        case .zoomToFit: ("0", .command)
+        case .viewTop: ("1", .command)
+        case .viewFront: ("2", .command)
+        case .viewRight: ("3", .command)
+        case .viewIsometric: ("4", .command)
+        case .nextFace: ("]", [.command, .option])
+        case .previousFace: ("[", [.command, .option])
+        case .askAboutThis: ("a", [.command, .shift])
+        case .goBack: ("[", .command)
+        case .preparePrintFile: ("p", [.command, .option])
+        case .send: ("\r", .command)
+        case .stop: (".", .command)
+        case .allow: ("a", [.command, .control])
+        case .deny: ("d", [.command, .control])
+        default: nil
+        }
+    }
+}
+
+extension Command {
+    static let sharing: [Command] = [.shareDesign, .shareWithoutHistory, .shareModel, .shareCADModel, .sharePrintFile]
+
+    /// The file that a command from the Share menu shares.
+    var sharedFile: DesignFile? {
+        switch self {
+        case .shareDesign: .design
+        case .shareWithoutHistory: .designWithoutHistory
+        case .shareModel: .model
+        case .shareCADModel: .cadModel
+        case .sharePrintFile: .printFile
+        default: nil
+        }
+    }
+}
+
+extension WindowModel {
+    func isEnabled(_ command: Command) -> Bool {
+        switch command {
+        case .toggleSidebar, .toggleInspector, .showConversation, .showDesign, .attach, .planFirst: true
+        case .zoomIn, .zoomOut, .zoomToFit, .viewTop, .viewFront, .viewRight, .viewIsometric: state.hasPart
+        case .nextFace, .previousFace: state.mesh?.isCAD == true && canPick
+        case .askAboutThis, .clearSelection: state.selection != nil
+        case .goBack: !state.isTurnRunning && state.previewing == nil && hasEarlierIteration
+        case .restoreShown: state.previewing.map(canRestore) ?? false
+        case .returnToCurrent: state.previewing != nil
+        case .pinShown: shownIteration != nil
+        case .importModel, .useClaude, .useCodex: !state.isTurnRunning
+        case .preparePrintFile: canPreparePrintFile
+        case .shareDesign, .shareWithoutHistory, .shareModel, .shareCADModel, .sharePrintFile: command.sharedFile.map(sharing.offers) ?? false
+        case .send: canSend
+        case .stop: state.isTurnRunning
+        case .allow, .deny: pendingPermission != nil
+        case .goAhead: canGoAhead
+        }
+    }
+
+    private var canPreparePrintFile: Bool {
+        guard state.hasPart, !state.checksFailed, state.buildError == nil, state.failedValue == nil,
+              state.previewing == nil, !state.isTurnRunning else { return false }
+        return switch state.activity.phase {
+        case .idle, .failed: true
+        case .agentWorking, .waitingForUser, .rebuilding, .building, .slicing: false
+        }
+    }
+
+    /// Whether the command shows a tick: a setting that is on, or the chosen one of several.
+    func isOn(_ command: Command) -> Bool {
+        switch command {
+        case .showConversation: layout.inspectorShown && layout.segment == .conversation
+        case .showDesign: layout.inspectorShown && layout.segment == .design
+        case .planFirst: planFirst
+        case .useClaude: state.agent == .claude
+        case .useCodex: state.agent == .codex
+        default: false
+        }
+    }
+
+    /// The command's name now, for the ones that turn something on and off.
+    func title(_ command: Command) -> String {
+        switch command {
+        case .toggleSidebar where layout.sidebarShown: "Hide Iterations"
+        case .toggleInspector where layout.inspectorShown: "Hide Inspector"
+        case .pinShown where shownIteration?.pinned == true: "Unpin Iteration"
+        default: command.title
+        }
+    }
+
+    func perform(_ command: Command) {
+        switch command {
+        case .toggleSidebar: layout.sidebarShown.toggle()
+        case .toggleInspector: layout.inspectorShown.toggle()
+        case .showConversation: show(.conversation)
+        case .showDesign: show(.design)
+        case .zoomIn: viewport.zoomIn()
+        case .zoomOut: viewport.zoomOut()
+        case .zoomToFit: viewport.fit()
+        case .viewTop: viewport.show(.top)
+        case .viewFront: viewport.show(.front)
+        case .viewRight: viewport.show(.right)
+        case .viewIsometric: viewport.show(.isometric)
+        case .nextFace: viewport.nextFace()
+        case .previousFace: viewport.previousFace()
+        case .askAboutThis: showConversation(focusingPrompt: true)
+        case .clearSelection: actions.selectFace(nil)
+        case .goBack: actions.goBack()
+        case .restoreShown: if let id = state.previewing { restore(id) }
+        case .returnToCurrent: if let head = state.head { show(head) }
+        case .pinShown: if let shown = shownIteration { actions.setPinned(!shown.pinned, for: shown.id) }
+        case .importModel: chooseModel()
+        case .preparePrintFile:
+            // Where the print's figures are, and the file once there is one.
+            show(.design)
+            actions.preparePrintFile()
+        case .shareDesign, .shareWithoutHistory, .shareModel, .shareCADModel, .sharePrintFile: command.sharedFile.map(sharing.share)
+        case .send: send()
+        case .stop: actions.stop()
+        case .allow: if let card = pendingPermission { actions.answer(permission: card.id, with: .allow) }
+        case .deny: if let card = pendingPermission { actions.answer(permission: card.id, with: .deny) }
+        case .attach:
+            showConversation()
+            chooseAttachments()
+        case .planFirst: planFirst.toggle()
+        case .goAhead: goAhead()
+        case .useClaude: actions.selectAgent(.claude)
+        case .useCodex: actions.selectAgent(.codex)
+        }
+    }
+}

@@ -1,0 +1,293 @@
+import AgentKit
+import AppKit
+import AppUI
+import Core
+import DesignDocument
+import EngineBridge
+import Session
+import TestSupport
+import Viewport
+
+/// What every document in this run of the app works with: the agents, the engine, the templates,
+/// and what opens links. This file is the only place that decides between the real ones and the
+/// stand-ins, and the only place that reads `THREEDPO_SCRIPTED`, `THREEDPO_REHEARSAL` and
+/// `THREEDPO_FAKE_LINKS`.
+@MainActor
+struct AppEnvironment {
+    /// Set to anything to run the app with the scripted agent and the fake engine: no agent is
+    /// launched, no Python is started, and no link leaves the app.
+    static let scriptedVariable = "THREEDPO_SCRIPTED"
+    /// Set to anything as well to build and slice with the real engine in such a launch. The agent
+    /// is still the scripted one, and links are still only recorded. It is for trying a released
+    /// app's own Python (scripts/release-build.sh).
+    static let scriptedEngineVariable = "THREEDPO_SCRIPTED_ENGINE"
+    /// Set to a folder to run the app with its real engine and real slicing, and with a stand-in for
+    /// the agent that edits the design as one would (`RehearsalAgent`). It is for rehearsing the
+    /// acceptance run (`AcceptanceRun`) without the live agents, which it never starts. The folder
+    /// holds `tray.py`, the design the stand-in "writes", and designs are worked on in it, so that
+    /// they are there again when the app is started a second time.
+    ///
+    /// With `THREEDPO_SCRIPTED` as well, the same stand-in works with the fake engine: the UI tests
+    /// use it to add a base, which no recorded session does.
+    static let rehearsalVariable = "THREEDPO_REHEARSAL"
+    /// Set to anything as well to rehearse things going wrong: the stand-in asks to run a command,
+    /// and never finishes the change to a clicked face.
+    static let troubleVariable = "THREEDPO_REHEARSAL_TROUBLE"
+    /// Set to anything to run the app as it is, with real agents and the real engine, but with a
+    /// link opener that opens nothing: Bambu Connect stays closed, and the window says that the
+    /// link was recorded and not sent. For the milestone run (docs/architecture.md, step 7).
+    static let fakeLinksVariable = "THREEDPO_FAKE_LINKS"
+    /// The file each link asked for in such a launch is added to, one to a line. Naming one is
+    /// asking for such a launch, so that a forgotten first variable never opens a link.
+    static let fakeLinksFileVariable = "THREEDPO_FAKE_LINKS_FILE"
+
+    var session: SessionEnvironment
+    /// Opens links in other apps. This is how a print file reaches Bambu Connect; nothing in the
+    /// app sends a job to the printer.
+    var links: any LinkOpener
+    var isScripted: Bool
+    /// Something other than a missing program that stops the app from building, to say at launch.
+    var problem: String?
+    /// Where the programs are looked for.
+    var configuration = EngineConfiguration.standard()
+
+    private(set) static var shared: AppEnvironment = make()
+
+    private static func make() -> AppEnvironment {
+        let environment = isAsked(scriptedVariable) ? scripted() : real()
+        AppSetup.shared.links = environment.links
+        AppSetup.shared.linksAreRecorded = recordsLinks || environment.isScripted
+        AppSetup.shared.usesTools = !environment.isScripted
+        AppSetup.shared.report = environment.configuration.environmentReport()
+        let agents = LocatingAgents.configuration(environment.configuration)
+        AppSetup.shared.signIn = Dictionary(uniqueKeysWithValues: AgentKind.allCases.map { ($0, agents.signIn(of: $0)) })
+        AppSetup.shared.problem = environment.problem
+        return environment
+    }
+
+    /// Looks for the programs again, for Settings and the first-run message. Documents opened
+    /// from now on get what was found.
+    static func lookAgain() { shared = make() }
+
+    private static func isAsked(_ variable: String) -> Bool { value(of: variable) != nil }
+
+    private static func value(of variable: String) -> String? {
+        ProcessInfo.processInfo.environment[variable].flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// One recorder for the whole run, however often the app looks for its programs again.
+    private static let recorder = RecordingLinkOpener(
+        file: value(of: fakeLinksFileVariable).map { URL(filePath: $0) } ?? AcceptanceRun.Request.folder?.appending(component: "links.txt"))
+
+    /// Whether links are written down and never opened. A launch for an acceptance run or for a
+    /// rehearsal always does that, whatever else is set and however its variables are spelled:
+    /// any variable that begins as theirs do is enough.
+    fileprivate static let recordsLinks: Bool = isAsked(fakeLinksVariable) || isAsked(fakeLinksFileVariable)
+        || isNamed(AcceptanceRun.Request.variable) || isNamed(rehearsalVariable)
+
+    /// An ordinary launch, by the user for their own designs. Only such a one tells the system
+    /// about designs.
+    static var isOrdinary: Bool { !isAsked(scriptedVariable) && !recordsLinks }
+
+    /// The only place the real link opener is made.
+    private static func realLinks() -> any LinkOpener { recordsLinks ? recorder : WorkspaceLinkOpener() }
+
+    /// Whether any variable begins with this name, whatever it is set to.
+    private static func isNamed(_ beginning: String) -> Bool {
+        ProcessInfo.processInfo.environment.keys.contains { $0.hasPrefix(beginning) }
+    }
+
+    /// The agents of a launch that is not all stand-ins. A rehearsal, however badly it is asked
+    /// for, never gets the live ones.
+    private static func agents(_ configuration: EngineConfiguration) -> any AgentLauncher {
+        isNamed(rehearsalVariable) ? rehearsalAgents() : LocatingAgents(engine: configuration)
+    }
+
+    private static func rehearsalAgents() -> RehearsalAgents {
+        RehearsalAgents(folder: value(of: rehearsalVariable).map { URL(filePath: $0) }, trouble: isAsked(troubleVariable))
+    }
+
+    // MARK: the real thing
+
+    private static func real() -> AppEnvironment {
+        let configuration = EngineConfiguration.standard()
+        let (template, problem) = template(configuration)
+        let session = SessionEnvironment(
+            agents: agents(configuration),
+            makeEngine: { engine(for: $0, configuration) },
+            makeToolServer: { try ToolServer(handler: $0) },
+            template: template,
+            workingFolders: workingFolders(),
+            picture: Pictures.preview)
+        return AppEnvironment(session: session, links: realLinks(), isScripted: false, problem: problem, configuration: configuration)
+    }
+
+    private nonisolated static func engine(for design: DesignLocation, _ configuration: EngineConfiguration) -> any Engine {
+        let engine = WorkerEngine(design: design, configuration: configuration)
+        // The workers take a few seconds to start, so they start before they are needed.
+        Task.detached(priority: .utility) { try? await engine.warmUp() }
+        return engine
+    }
+
+    /// Without the toolkit no part can be built, but a design can still be opened, and one that is
+    /// started has a printer of its own to be sliced for later.
+    private static func template(_ configuration: EngineConfiguration) -> (DesignTemplate, problem: String?) {
+        let empty = DesignTemplate(code: "", printerSettings: usualPrinter, instructions: [:])
+        guard case .found = configuration.status(of: .python) else { return (empty, nil) }
+        do {
+            return (try Templates.fromToolkit(configuration), nil)
+        } catch {
+            return (empty, error.localizedDescription)
+        }
+    }
+
+    /// The `printer.toml` of a design started where the toolkit has none, as in a released app, or
+    /// could not be asked. The toolkit
+    /// asks for the two applications as well, and uses the ones the app names instead.
+    fileprivate nonisolated static let usualPrinter = PrinterSettings.usual.written(into: """
+        [apps]
+        bambu_studio = "/Applications/BambuStudio.app"
+        bambu_connect = "/Applications/Bambu Connect.app"
+
+        """)
+
+    /// Each design is worked on in a folder here, named by an id its document keeps. Everything
+    /// in one can be made again from its document. The path has no spaces: it is handed to
+    /// command-line programs.
+    private static func workingFolders() -> URL {
+        if let folder = value(of: rehearsalVariable) { return URL(filePath: folder).appending(component: "Designs") }
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return caches.appending(components: Bundle.main.bundleIdentifier ?? "local.3dpo.app", "Designs")
+    }
+
+    // MARK: the stand-ins
+
+    private static let scriptedLinks = FakeLinkOpener()
+
+    /// What a launch without the real link opener was asked to open. `nil` in an ordinary launch.
+    var recordedLinks: [URL]? { (links as? RecordingLinkOpener)?.asked ?? (links as? FakeLinkOpener)?.opened }
+
+    private static func scripted() -> AppEnvironment {
+        let configuration = EngineConfiguration.standard()
+        let usesRealEngine = isAsked(scriptedEngineVariable)
+        let standIn = DesignTemplate(
+            code: "\"\"\"block: describe what the part is for and how it is used.\"\"\"\n\nLENGTH = 40\nWIDTH = 20\nHEIGHT = 10\n",
+            printerSettings: usualPrinter,
+            instructions: [.imperial: "A scripted run: no agent reads this.", .metric: "A scripted run: no agent reads this."])
+        let (template, problem) = usesRealEngine ? template(configuration) : (standIn, nil)
+        let session = SessionEnvironment(
+            agents: isNamed(rehearsalVariable) ? rehearsalAgents() : RecordedAgents(),
+            makeEngine: { usesRealEngine ? engine(for: $0, configuration) : FakeEngine(design: $0) },
+            template: template,
+            // Not among the user's own designs, and gone when the system clears its temporary files.
+            workingFolders: FileManager.default.temporaryDirectory.appending(component: "3dpo-scripted-\(UUID().uuidString)"),
+            picture: Pictures.preview,
+            // The recordings were made in a design folder of this name.
+            designName: "block")
+        return AppEnvironment(session: session, links: recordsLinks ? recorder : scriptedLinks, isScripted: true, problem: problem, configuration: configuration)
+    }
+}
+
+/// Plays the recorded block sessions: a new conversation gets the recording of one, and a
+/// conversation that is picked up again gets the recording of that.
+private struct RecordedAgents: AgentLauncher {
+    func makeSession(_ launch: AgentLaunch) throws -> any AgentSession {
+        let name = "block-\(launch.kind.rawValue)" + (launch.resumeSessionID == nil ? "" : "-resumed")
+        // Slowed down enough to watch.
+        return ScriptedAgent(try Fixtures.scriptedSession(name), launch: launch, pace: .milliseconds(30))
+    }
+}
+
+/// The real agents, looked for each time one is started, so that one installed while the app is
+/// open can be used at once.
+private struct LocatingAgents: AgentLauncher {
+    var engine: EngineConfiguration
+
+    static func configuration(_ engine: EngineConfiguration) -> LiveAgentLauncher.Configuration {
+        .init(claude: try? engine.locate(.claude), codex: try? engine.locate(.codex))
+    }
+
+    func makeSession(_ launch: AgentLaunch) throws -> any AgentSession {
+        try LiveAgentLauncher(Self.configuration(engine)).makeSession(launch)
+    }
+}
+
+/// Opens nothing. Keeps each link it is asked for, and adds it to a file if it was given one.
+@MainActor
+final class RecordingLinkOpener: LinkOpener {
+    private(set) var asked: [URL] = []
+    private let file: URL?
+
+    init(file: URL?) { self.file = file }
+
+    /// False if the link could not be written down.
+    func open(_ link: URL) -> Bool {
+        asked.append(link)
+        guard let file else { return true }
+        do {
+            let before = (try? Data(contentsOf: file)) ?? Data()
+            try (before + Data("\(link.absoluteString)\n".utf8)).write(to: file, options: .atomic)
+            return true
+        } catch {
+            return false
+        }
+    }
+}
+
+/// Opens a link with whatever app the system has for it. The only real `LinkOpener`.
+@MainActor
+private final class WorkspaceLinkOpener: LinkOpener {
+    func open(_ link: URL) -> Bool {
+        // `realLinks` makes none of these where links are recorded. This is in case that is changed.
+        guard !AppEnvironment.recordsLinks else { return false }
+        return NSWorkspace.shared.open(link)
+    }
+}
+
+/// The small pictures each iteration keeps, in light and in dark. `Session` may not import the 3D view, so the renderer
+/// is passed to it from here.
+enum Pictures {
+    static let side = PreviewImage.maximumSide
+
+    static let preview: @Sendable (ViewportMesh) async -> PreviewImage? = { mesh in
+        await Task.detached(priority: .userInitiated) {
+            func image(_ appearance: ViewportAppearance) -> CGImage? { try? ViewportImage.render(mesh, width: side, height: side, appearance: appearance) }
+            return image(.light).flatMap { PreviewImage($0, dark: image(.dark)) }
+        }.value
+    }
+}
+
+/// The new design's code, the agent's instructions and the printer's settings. The toolkit has
+/// the one copy of each and prints them on request.
+enum Templates {
+    struct Missing: LocalizedError {
+        var errorDescription: String?
+    }
+
+    private struct Printed: Decodable {
+        var part: String
+        var instructions: [String: String]
+        var printer: String?
+    }
+
+    static func fromToolkit(_ configuration: EngineConfiguration) throws -> DesignTemplate {
+        let python = try configuration.locate(.python)
+        let process = Process()
+        process.executableURL = python
+        // With the worker's flags: nothing in the current folder can stand in for the toolkit.
+        process.arguments = configuration.pythonFlags + ["-m", "threedpo.template", "part"]
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0, let printed = try? JSONDecoder().decode(Printed.self, from: data) else {
+            throw Missing(errorDescription: "The 3-DPO Python environment did not give the app its templates. New designs cannot be started until it does.")
+        }
+        var instructions: [DisplayUnits: String] = [:]
+        for units in DisplayUnits.allCases { instructions[units] = printed.instructions[units.rawValue] }
+        return DesignTemplate(code: printed.part, printerSettings: printed.printer ?? AppEnvironment.usualPrinter, instructions: instructions)
+    }
+}

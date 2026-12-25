@@ -1,0 +1,142 @@
+import argparse
+import sys
+from pathlib import Path
+
+from .bodies import Printing, saved
+from .config import Config, ConfigError, load_config
+from .connect import ConnectError, hand_off, import_url
+from .design import BuildResult, DesignError, bed_size, build
+from .presets import PresetError, PresetLibrary, layer_height
+from .render import render
+from .slicer import SliceError, slice_model
+from .template import PART_TEMPLATE
+
+MARKS = {"ok": "ok  ", "warn": "WARN", "fail": "FAIL"}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="3dpo", description="Design, check, slice and hand off a 3D print.")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    new = commands.add_parser("new", help="start a design from the template")
+    new.add_argument("name")
+
+    building = commands.add_parser("build", help="export the design, check it and draw a preview")
+    building.add_argument("design")
+
+    slicing = commands.add_parser("slice", help="build the design, then slice it for the printer")
+    slicing.add_argument("design")
+    slicing.add_argument("--filament", help="filament preset, such as 'Bambu PETG HF'")
+    slicing.add_argument("--process", help="process preset, such as '0.16mm Standard'")
+    slicing.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="override one slicer setting, such as wall_loops=3; repeatable")
+    slicing.add_argument("--orient", action="store_true", help="let the slicer choose the orientation")
+
+    send = commands.add_parser("send", help="open the sliced file in Bambu Connect")
+    send.add_argument("design")
+    send.add_argument("--dry-run", action="store_true", help="print the link without opening it")
+
+    commands.add_parser("presets", help="list the filament and process presets for this printer")
+
+    args = parser.parse_args()
+    try:
+        config = load_config()
+        {"new": cmd_new, "build": cmd_build, "slice": cmd_slice, "send": cmd_send, "presets": cmd_presets}[args.command](config, args)
+    except (ConfigError, DesignError, PresetError, SliceError, ConnectError) as problem:
+        sys.exit(f"error: {problem}")
+
+
+def design_dir(config: Config, design: str) -> Path:
+    path = Path(design)
+    if path.name == "part.py":
+        path = path.parent
+    if not path.is_dir():
+        path = config.designs_dir / design
+    if not (path / "part.py").is_file():
+        raise DesignError(f"No design '{design}'. Expected {path / 'part.py'}.")
+    return path.resolve()
+
+
+def cmd_new(config: Config, args) -> None:
+    folder = config.designs_dir / args.name
+    script = folder / "part.py"
+    if script.exists():
+        raise DesignError(f"{script} already exists.")
+    folder.mkdir(parents=True)
+    script.write_text(PART_TEMPLATE.format(name=args.name))
+    print(f"Created {script}")
+
+
+def run_build(config: Config, folder: Path) -> BuildResult:
+    library = PresetLibrary(config.profiles_dir)
+    machine = library.flatten("machine", config.machine_preset)
+    printing = Printing.of(config, layer_height(library, config))
+    out_dir = folder / "out"
+    result, part = build(folder / "part.py", out_dir, bed_size(machine), supports=config.supports, printing=printing)
+    size = " x ".join(f"{v:g}" for v in result.size)
+    preview = render(part, f"{result.name}: {size} mm", out_dir / "preview.png", result.bodies)
+
+    print(f"{result.name}: {size} mm, {result.volume_mm3:g} mm3, {result.triangles} triangles")
+    for check in result.checks:
+        print(f"  {MARKS[check.status]}  {check.name}: {check.detail}")
+    for body in result.bodies:
+        filament = result.filaments[body["slot"] - 1]
+        print(f"  body:    {body['label']}, {body['colour'] or 'no colour'}, {filament['name']} (slot {body['slot']})")
+    print(f"  preview: {preview}")
+    print(f"  model:   {result.step or result.stl}")
+    return result
+
+
+def cmd_build(config: Config, args) -> None:
+    if run_build(config, design_dir(config, args.design)).failed:
+        sys.exit(1)
+
+
+def cmd_slice(config: Config, args) -> None:
+    folder = design_dir(config, args.design)
+    overrides = dict(_key_value(item) for item in args.set)
+    result = run_build(config, folder)
+    if result.failed:
+        sys.exit("error: the design has failing checks, so it was not sliced.")
+
+    sliced = slice_model(config, result.stl, folder / "out", folder.name, args.process, args.filament, overrides, args.orient, saved(folder / "out"))
+    minutes = round(sliced.seconds / 60)
+    print(f"sliced for {sliced.machine}, {sliced.plate}")
+    print(f"  process:  {sliced.process}")
+    print(f"  material: {sliced.filament}")
+    print(f"  supports: {sliced.supports}")
+    for key, value in overrides.items():
+        print(f"  override: {key} = {value}")
+    print(f"  time:     {minutes // 60}h {minutes % 60}m")
+    print(f"  filament: {sliced.grams:.1f} g ({sliced.metres:.2f} m), {sliced.layers} layers")
+    if sliced.bodies:
+        for used in sliced.filaments:
+            print(f"    slot {used.slot}: {used.name}, {used.colour}, {used.grams:.1f} g ({used.metres:.2f} m), {used.wasted_grams:.1f} g of it wasted")
+        print(f"  changes:  {sliced.filament_changes} changes of filament, {sliced.wasted_grams:.1f} g wasted on them")
+    if sliced.warning:
+        print(f"  WARN      {sliced.warning}")
+    print(f"  file:     {sliced.file}")
+
+
+def cmd_send(config: Config, args) -> None:
+    folder = design_dir(config, args.design)
+    file = folder / "out" / f"{folder.name}.gcode.3mf"
+    if args.dry_run:
+        print(import_url(file, folder.name))
+        return
+    hand_off(file, folder.name, config.bambu_connect)
+    print(f"Opened {file.name} in Bambu Connect. Confirm the import there, pick the filament slot, and click Send to print.")
+
+
+def cmd_presets(config: Config, args) -> None:
+    library = PresetLibrary(config.profiles_dir)
+    for kind in ("process", "filament"):
+        print(f"{kind} presets for {config.machine_preset}:")
+        for name in library.compatible(kind, config.machine_preset):
+            print(f"  {name.split(' @')[0]}")
+
+
+def _key_value(item: str) -> tuple[str, str]:
+    key, separator, value = item.partition("=")
+    if not separator or not key:
+        raise PresetError(f"--set expects KEY=VALUE, got '{item}'.")
+    return key.strip(), value.strip()

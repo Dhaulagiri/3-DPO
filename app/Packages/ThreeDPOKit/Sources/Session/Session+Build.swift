@@ -1,0 +1,283 @@
+import Core
+import DesignDocument
+import Foundation
+
+/// The last full build, and the code it was a build of. `report` is `nil` if it did not build.
+struct Built {
+    var hash: String
+    var report: BuildReport?
+}
+
+/// The last slice, and the code it was a slice of. Its file is the app's own copy.
+struct Sliced {
+    var hash: String
+    var result: SliceResult
+}
+
+/// The app's tools as an agent calls them: through the relay for a live agent, directly for a
+/// scripted one.
+struct SessionTools: AgentToolHandler {
+    var run: @Sendable (String, JSONValue) async -> ToolResult
+
+    func call(tool: String, arguments: JSONValue) async -> ToolResult { await run(tool, arguments) }
+}
+
+extension Session {
+    // MARK: building
+
+    /// Builds the code in the working folder and shows the result. Runs inside a job.
+    ///
+    /// A design that does not build is a result, not a failure of the engine: the last good part
+    /// stays on screen and the error is shown beside it. `nil` means the engine itself failed,
+    /// which has then been reported.
+    ///
+    /// - Parameter sameCode: Only numbers have changed since the last build, so every face is
+    ///   still there, if moved. See `refindSelection`.
+    @discardableResult
+    func build(renderPreview: Bool, sameCode: Bool = false) async -> FullBuild? {
+        guard let engine else { return nil }
+        // A build rewrites the file a slice is reading.
+        await stopSlicing()
+        let hash = WorkingFolder.hash(folder.code() ?? "")
+        // Before the build, which may fail in a way that leaves the old part on screen.
+        if built?.hash != hash {
+            withdrawPrintFile()
+            state.measurement = nil
+        }
+        state.activity = Activity(state.isTurnRunning ? .agentWorking : .building, "Building…")
+        let result: FullBuild
+        do {
+            result = try await engine.fullBuild(BuildOptions(renderPreview: renderPreview, tweaked: record.tweaked))
+        } catch {
+            engineFailed(error)
+            return nil
+        }
+        switch result {
+        case .built(let report):
+            built = Built(hash: hash, report: report)
+            parameterEffects = report.parameterEffects
+            state.faces = report.faces
+            state.bodies = report.bodies
+            show(report.mesh, size: report.size)
+            state.checks = report.checks
+            state.buildError = nil
+            state.failedValue = nil
+        case .failed(let failure):
+            built = Built(hash: hash, report: nil)
+            parameterEffects = []
+            state.checks = []
+            state.buildError = failure.message
+        }
+        showFigures()
+        if let list = try? await engine.parameters() { state.parameters = list.parameters }
+        if case .built = result { await refindSelection(sameCode: sameCode) }
+        return result
+    }
+
+    /// Puts a part on screen as the current one. While an earlier iteration is being looked at
+    /// it stays behind it.
+    func show(_ mesh: ViewportMesh, size: [Double]) {
+        current = (mesh, size)
+        guard state.previewing == nil else { return }
+        state.mesh = mesh
+        state.size = size
+    }
+
+    /// Shows the print figures that belong to this code, if they are known: from a slice just
+    /// made, or from the record of the iteration the design is at.
+    func showFigures() {
+        let hash = built?.hash
+        var known = sliced?.hash == hash ? sliced?.result.summary : nil
+        if known == nil, let head = state.headIteration, head.codeHash == hash { known = figures(of: head) }
+        if let known { state.sliceSummary = known }
+        state.sliceIsCurrent = known != nil
+    }
+
+    func engineFailed(_ error: any Error) {
+        if error is CancellationError { return }
+        fail(error.localizedDescription, status: "The geometry engine could not do that")
+    }
+
+    // MARK: slicing
+
+    /// Slices the last build, unless that has been done or its checks failed. The slice runs
+    /// beside the queue, so that a parameter control stays quick while it does, and anything
+    /// that builds stops it first.
+    func startSlice() {
+        guard slicing == nil else { return }
+        showProjectPrint()
+        guard !isProjectChoiceDue else { return rest() }
+        guard let engine, let built, let report = built.report, !report.checksFailed, sliced?.hash != built.hash else {
+            return rest()
+        }
+        let hash = built.hash
+        let request: SliceRequest
+        do {
+            request = try sliceRequest()
+        } catch {
+            sliceFailed("the project could not be read (\(error.localizedDescription))")
+            return rest()
+        }
+        sliceError = nil
+        state.activity = Activity(state.isTurnRunning ? .agentWorking : .slicing, "Slicing for the printer…")
+        slicing = Task { [weak self] in
+            let outcome: Result<SliceResult, any Error>
+            do {
+                outcome = .success(try await engine.slice(request))
+            } catch {
+                outcome = .failure(error)
+            }
+            self?.sliceEnded(outcome, of: hash, stopped: Task.isCancelled)
+        }
+    }
+
+    private func sliceEnded(_ outcome: Result<SliceResult, any Error>, of hash: String, stopped: Bool) {
+        slicing = nil
+        switch outcome {
+        case .success(var result) where !stopped && built?.hash == hash:
+            // At once, before anything else can run: from here on the file in the design's
+            // folder is never looked at again.
+            do {
+                result.file = try folder.keep(printFile: result.file)
+            } catch {
+                sliceFailed("the sliced file could not be kept (\(error.localizedDescription))")
+                break
+            }
+            sliced = Sliced(hash: hash, result: result)
+            state.sliceSummary = result.summary
+            state.sliceIsCurrent = true
+            attach(result.summary, to: hash)
+        case .failure(let error) where !stopped && !(error is CancellationError):
+            sliceFailed(error.localizedDescription)
+        default:
+            // Stopped, or the part has changed since. Nothing is read from what is left on disk.
+            break
+        }
+        rest()
+    }
+
+    private func sliceFailed(_ reason: String) {
+        sliceError = Words.shortened(reason)
+        state.sliceIsCurrent = false
+        log(.error("Slicing failed: \(sliceError ?? "")"))
+    }
+
+    /// Stops a slice that is running and waits until it has stopped.
+    func stopSlicing() async {
+        guard let slicing else { return }
+        slicing.cancel()
+        await slicing.value
+    }
+
+    /// The iteration was recorded when its build finished; its print figures arrive later. Its
+    /// checks can change too without its code: they ask about the printer and the supports.
+    func attach(_ summary: SliceSummary?, to hash: String) {
+        guard let head = state.headIteration, head.codeHash == hash, var metrics = head.metrics else { return }
+        if let summary { metrics.slice = summary }
+        if let built, built.hash == hash, let report = built.report { metrics.checks = report.checks }
+        guard metrics != head.metrics else { return }
+        package.attach(metrics: metrics, to: head.id)
+    }
+
+    // MARK: recording
+
+    /// Records the code in the working folder as one iteration and one undo step. Runs inside a
+    /// job, after the build.
+    @discardableResult
+    func recordIteration(kind: IterationKind, agent: AgentKind? = nil, summary: String, actionName: String? = nil) async -> Iteration {
+        let code = folder.code() ?? package.code
+        let hash = WorkingFolder.hash(code)
+        let report = built?.hash == hash ? built?.report : nil
+        let figures = sliced?.hash == hash ? sliced?.result.summary : nil
+        let metrics = report.map {
+            IterationMetrics(size: $0.size, volume: $0.volume, triangles: $0.triangles, checks: $0.checks, slice: figures)
+        }
+        var preview: PreviewImage?
+        if let report { preview = await environment.picture?(report.mesh) }
+        let parameters = Dictionary(state.parameters.map { ($0.name, $0.value) }, uniquingKeysWith: { first, _ in first })
+        let new = NewIteration(
+            kind: kind, agent: agent, summary: summary, code: code, parameters: parameters, metrics: metrics,
+            preview: preview, cachedFiles: report.map(cachedFiles) ?? [:])
+        return editor.record(new, actionName: actionName)
+    }
+
+    /// The generated files an iteration keeps while it is recent: what the 3D view draws, and
+    /// what was exported.
+    func cachedFiles(_ report: BuildReport) -> [String: Data] {
+        var files = [PackageLayout.Cached.mesh: report.mesh.data]
+        files[PackageLayout.Cached.stl] = try? Data(contentsOf: report.stl)
+        if let step = report.step { files[PackageLayout.Cached.step] = try? Data(contentsOf: step) }
+        return files
+    }
+
+    // MARK: the agent's tools
+
+    var tools: SessionTools {
+        SessionTools { [weak self] tool, arguments in
+            await self?.callTool(tool, arguments) ?? ToolResult(isError: true, text: "This design has been closed.")
+        }
+    }
+
+    private func callTool(_ tool: String, _ arguments: JSONValue) async -> ToolResult {
+        switch tool {
+        case AgentTools.build.name, AgentTools.slice.name:
+            var supports: Supports?
+            if tool == AgentTools.slice.name, let given = arguments["supports"], given != .null {
+                supports = given.stringValue.flatMap(Supports.init)
+                guard supports != nil else {
+                    return ToolResult(isError: true, text: "supports can be \(Supports.allCases.map(\.rawValue).joined(separator: ", ")). Nothing was changed.")
+                }
+            }
+            let job = work.add { [self, supports] in await buildForAgent(slicing: tool == AgentTools.slice.name, supports: supports) }
+            // The agent stops waiting when its turn is stopped, and the slice it asked for stops too.
+            return await withTaskCancellationHandler {
+                await job.value
+            } onCancel: {
+                Task { @MainActor [weak self] in self?.slicing?.cancel() }
+            }
+        case AgentTools.measure.name, AgentTools.scale.name, AgentTools.addBase.name, AgentTools.fitTo.name:
+            return await work.add { [self] in await changeModelForAgent(tool, arguments) }.value
+        case AgentTools.help.name:
+            guard let engine else { return ToolResult(isError: true, text: "The design is not ready yet.") }
+            do {
+                return ToolResult(text: try await engine.help(for: arguments["name"]?.stringValue ?? ""))
+            } catch {
+                return ToolResult(isError: true, text: error.localizedDescription)
+            }
+        default:
+            return ToolResult(isError: true, text: "3-DPO has no tool named \(tool).")
+        }
+    }
+
+    /// The build and slice tools. The report is the agent's to read, so it is in millimetres.
+    func buildForAgent(slicing: Bool, supports: Supports? = nil) async -> ToolResult {
+        await prepare()
+        if let supports, let problem = await setSupportsForAgent(supports) { return ToolResult(isError: true, text: problem) }
+        // The agent has written the code since the user last touched a control.
+        if let code = folder.code(), code != package.code, built?.hash != WorkingFolder.hash(code) { record.tweaked = false }
+        guard let result = await build(renderPreview: true) else {
+            return ToolResult(isError: true, text: "The app could not build the part: its geometry engine is not running.")
+        }
+        switch result {
+        case .failed(let failure):
+            return ToolResult(isError: true, text: AgentText.failure(failure))
+        case .built(let report):
+            let text = AgentText.report(report, name: folder.design.name, folder: folder)
+            guard slicing else { return ToolResult(isError: report.checksFailed, text: text) }
+            if report.checksFailed {
+                return ToolResult(isError: true, text: text + "\nerror: the design has failing checks, so it was not sliced.")
+            }
+            startSlice()
+            if isProjectChoiceDue {
+                return ToolResult(isError: true, text: text + "\nnot sliced: the user has first to choose, in the app, whose print settings to use for this project.")
+            }
+            await self.slicing?.value
+            if let sliced, sliced.hash == built?.hash {
+                let ignored = supports != nil && state.supportsAreTheDesigners
+                    ? "\nnote: this project is printed as its designer set it up, so the choice of supports counts only once the part is changed." : ""
+                return ToolResult(text: text + "\n" + AgentText.sliced(sliced.result.summary) + ignored)
+            }
+            return ToolResult(isError: true, text: text + "\nslicing failed: \(sliceError ?? "it was stopped")")
+        }
+    }
+}

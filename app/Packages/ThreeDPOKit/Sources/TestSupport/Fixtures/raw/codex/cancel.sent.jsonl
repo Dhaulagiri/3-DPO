@@ -1,0 +1,3 @@
+{"after":0,"sent":{"id":8,"method":"turn/start","params":{"threadId":"01a2a8c8-ee85-72f2-b4b6-de596b644950","input":[{"type":"text","text":"Slice the part with the slice tool, then describe the result in detail."}]}}}
+{"after":30,"sent":{"id":4,"result":{"action":"accept","content":{}}}}
+{"after":32,"sent":{"id":9,"method":"turn/interrupt","params":{"threadId":"01a2a8c8-ee85-72f2-b4b6-de596b644950","turnId":"01a2a8c9-af1d-7600-a1d9-85e69559aa7a"}}}

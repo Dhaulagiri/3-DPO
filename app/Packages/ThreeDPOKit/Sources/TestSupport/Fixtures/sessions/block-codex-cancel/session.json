@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "agent": "codex",
+  "recordedWith": "codex-cli 0.180.0",
+  "description": "Codex is stopped twice: once while the slice tool is running, and once while a permission request is waiting for an answer.",
+  "design": "block",
+  "turns": [
+    {
+      "prompt": "Slice the part with the slice tool, then describe the result in detail.",
+      "steps": "turn-01.jsonl"
+    },
+    {
+      "prompt": "Run `touch ../probe/cancelled.txt` in the shell. It is outside this folder, so it needs my approval: ask for it, and do not try another way if I say no.",
+      "steps": "turn-02.jsonl"
+    }
+  ]
+}

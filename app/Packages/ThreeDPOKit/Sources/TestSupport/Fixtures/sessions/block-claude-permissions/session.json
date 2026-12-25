@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "agent": "claude",
+  "recordedWith": "claude 2.1.352",
+  "description": "Claude asks to run a shell command twice. The first was allowed when recorded and the second refused; after the refusal it carries on and says so.",
+  "design": "block",
+  "turns": [
+    {
+      "prompt": "Run `python3 -c \"print(6 * 7)\"` in the shell and tell me what it prints.",
+      "steps": "turn-01.jsonl"
+    },
+    {
+      "prompt": "Run `python3 -c \"print(7 * 8)\"` in the shell and tell me what it prints.",
+      "steps": "turn-02.jsonl"
+    }
+  ]
+}

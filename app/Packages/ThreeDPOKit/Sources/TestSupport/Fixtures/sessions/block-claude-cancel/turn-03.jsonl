@@ -1,0 +1,6 @@
+{"event":{"type":"toolStarted","id":"toolu_01BEBAf37AuUZiSSXaYiFe9z","name":"Bash","input":{"command":"python3 -c \"print(8 * 9)\"","description":"Run Python one-liner multiplying 8 by 9"}}}
+{"event":{"type":"permission","id":"99944b74-5f1b-4eb4-87b6-d19f329e40cd","tool":"Bash","summary":"python3 -c \"print(8 * 9)\"","input":{"command":"python3 -c \"print(8 * 9)\"","description":"Run Python one-liner multiplying 8 by 9"}}}
+{"awaitCancel":{}}
+{"event":{"type":"permissionWithdrawn","id":"99944b74-5f1b-4eb4-87b6-d19f329e40cd"}}
+{"event":{"type":"toolFinished","id":"toolu_01BEBAf37AuUZiSSXaYiFe9z","ok":false,"detail":"The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.\n\nNote: The user's next message may contain a correction or preference. Pay close attention — if they explain what went wrong or how they'd prefer you to work, consider saving that to memory for future sessions."}}
+{"event":{"type":"turnFinished","status":"cancelled","inputTokens":33218,"outputTokens":99,"costUSD":0.004589}}

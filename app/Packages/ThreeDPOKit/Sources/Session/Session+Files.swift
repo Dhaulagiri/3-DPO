@@ -1,0 +1,241 @@
+import Core
+import DesignDocument
+import Foundation
+import MeshImport
+
+extension Session {
+    // MARK: printing
+
+    /// Slices the part if its figures are not for the part as it is now, and says where the
+    /// sliced file is: the app's own copy, never the one the slicer left in the design's folder.
+    /// It goes no further: nothing here opens Bambu Connect or reaches a printer.
+    ///
+    /// `state.printFile` is for the part on screen and is taken away the moment that is no longer
+    /// so: see `withdrawPrintFile`.
+    public func preparePrintFile() {
+        guard !state.isTurnRunning, !isClosed, state.hasPart else { return }
+        commitTweakNow()
+        work.add { [self] in
+            endPreview()
+            guard let built, let report = built.report else {
+                return fail("The part does not build, so there is nothing to slice.", status: "The part did not build")
+            }
+            guard !report.checksFailed else {
+                let failed = report.checks.filter { $0.status == .fail }.map { "\($0.name) (\($0.detail))" }
+                return fail("The part was not sliced, because it failed \(failed.count == 1 ? "a check" : "\(failed.count) checks"): \(failed.joined(separator: "; ")).",
+                            status: "Checks failed")
+            }
+            let asked = printFileWithdrawals
+            startSlice()
+            await slicing?.value
+            guard let sliced, sliced.hash == built.hash else { return }
+            // The user has moved on while it was sliced, so this would be a file of another part.
+            guard asked == printFileWithdrawals, state.pendingValues.isEmpty || state.failedValue != nil else { return }
+            state.printFile = PrintFile(file: sliced.result.file, name: state.title, summary: sliced.result.summary)
+        }
+    }
+
+    /// Takes back the offer of the print file: the part on screen is about to be another one, or
+    /// to be sliced for another printer. Preparing the file again brings it back, and costs a
+    /// slice only if the part did change.
+    func withdrawPrintFile() {
+        printFileWithdrawals += 1
+        if state.printFile != nil { state.printFile = nil }
+    }
+
+    /// The printer this design is sliced for. `nil` if the document's `printer.toml` lacks
+    /// something, which a design from an older app may.
+    public var printer: PrinterSettings? { state.printer }
+
+    public func setSupports(_ supports: Supports) {
+        guard var settings = printer, !state.supportsAreTheDesigners else { return }
+        settings.supports = supports
+        setPrinter(settings)
+    }
+
+    /// Slices this design for another printer, plate, filament, process or supports from now on. The
+    /// choice is written to the document's own `printer.toml`. Ignored during a turn.
+    ///
+    /// The part is built again, because its checks ask whether it fits the printer and whether
+    /// anything holds up its overhangs, and then sliced. No iteration is recorded: the design has not changed.
+    public func setPrinter(_ settings: PrinterSettings) {
+        guard !state.isTurnRunning, !isClosed, settings != printer else { return }
+        commitTweakNow()
+        keep(settings)
+        work.add { [self] in
+            await prepare()
+            await stopSlicing()
+            withdrawPrintFile()
+            sliced = nil
+            do {
+                try folder.write(printerSettings: printerSettings())
+            } catch {
+                return fail("The printer’s settings could not be written to the design’s working folder: \(error.localizedDescription)", status: "The printer was not changed")
+            }
+            guard package.head != nil else { return rest() }
+            await build(renderPreview: false, sameCode: true)
+            if let built { attach(nil, to: built.hash) }
+            if state.sliceIsCurrent { rest() } else { startSlice() }
+        }
+    }
+
+    /// Puts the settings in the document. What was sliced before is no longer what they ask for.
+    private func keep(_ settings: PrinterSettings) {
+        withdrawPrintFile()
+        state.sliceIsCurrent = false
+        package.setPrinterSettings(settings.written(into: printerSettings()))
+        state.printer = settings
+    }
+
+    /// The same choice of supports, made by the agent for a user who asked it to. Runs inside a
+    /// job, before a build. Returns what the agent is to be told if it could not be done.
+    func setSupportsForAgent(_ supports: Supports) async -> String? {
+        guard var settings = printer else { return "The design’s printer settings are not complete. The user has to choose a printer in Settings first." }
+        guard settings.supports != supports else { return nil }
+        settings.supports = supports
+        await stopSlicing()
+        keep(settings)
+        sliced = nil
+        do {
+            try folder.write(printerSettings: printerSettings())
+        } catch {
+            return "The printer’s settings could not be written: \(error.localizedDescription)"
+        }
+        log(.note(Words.supports(supports, by: state.agent)))
+        return nil
+    }
+
+    /// An iteration's print figures, unless they are for a printer the design is no longer for.
+    func figures(of iteration: Iteration) -> SliceSummary? {
+        let asDesigned = projectChoice == .designers && iteration.codeHash == importedHash
+        guard let slice = iteration.metrics?.slice, printer?.made(slice, asDesigned: asDesigned) ?? true else { return nil }
+        return slice
+    }
+
+    // MARK: model files
+
+    /// Brings a model file in as the design's first iteration. The file is untrusted: the
+    /// engine's worker only ever reads it. What it made of it is kept in the document, so that
+    /// the design can be rebuilt without the original file.
+    public func importModel(from file: URL) {
+        guard !state.isTurnRunning, !isClosed else { return }
+        commitTweakNow()
+        work.add { [self] in
+            await prepare()
+            endPreview()
+            guard let engine else { return }
+            // The design's code loads its model by a fixed name. A second model under that name
+            // would change what the earlier iterations build.
+            guard package.sourceFileNames.isEmpty else {
+                log(.note("This design already has an imported model, and nothing was changed. To work on another one, choose New in the File menu and drop it there."))
+                return
+            }
+            await stopSlicing()
+            state.pendingValues = [:]
+            state.failedValue = nil
+            let name = file.lastPathComponent
+            let isFirst = package.history.isEmpty
+            state.activity = Activity(.building, "Reading \(name)…")
+            let imported: MeshImport
+            do {
+                imported = try await engine.importMesh(from: file)
+            } catch {
+                try? folder.write(code: package.code)
+                return fail("\(name) could not be imported: \(error.localizedDescription)", status: "The model could not be imported")
+            }
+            for stored in [ImportedFiles.mesh, ImportedFiles.project] {
+                let written = folder.design.folder.appending(path: ImportedFiles.path(of: stored))
+                if let data = try? Data(contentsOf: written) { package.setSourceFile(data, named: stored) }
+            }
+            let source = ModelSource.attribution(for: imported)
+            package.setSourceAttribution(source)
+            showSource()
+            record.tweaked = false
+            await build(renderPreview: false)
+            await recordIteration(kind: .imported, summary: name)
+            if isFirst {
+                // It may become the document's file name, which cannot have a slash in it.
+                let title = (source.title ?? file.deletingPathExtension().lastPathComponent).replacing("/", with: "-").prefix(80)
+                if !title.isEmpty { onTitleSuggested?(String(title)) }
+            }
+            // In the toolkit's own form, which the window shows in the user's units.
+            let size = imported.size.map { String(format: "%.2f", $0) }.joined(separator: " x ")
+            log(.note("Imported a model of \(imported.triangles) triangles, \(size) mm. It has no CAD faces, so a click selects a point on its surface."))
+            if let repair = imported.repair {
+                log(.note(String(format: "The model was not a closed solid and was repaired. Its volume changed by %.1f%%.", repair.volumeChangePercent)))
+            }
+            if let project = source.project, let note = Words.project(project) { log(.note(note)) }
+            tellAgent("The user imported a model file, \(name). The design’s code now loads it as a mesh: see “Imported models” in AGENTS.md.")
+            startSlice()
+        }
+    }
+
+    public func setSourcePageLink(_ link: String?) {
+        let pasted = link?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let kept = SourceAttribution.pageLink(from: pasted)
+        // Something that is not a page's address leaves the one there is alone.
+        guard pasted.isEmpty || kept != nil else { return }
+        var attribution = package.sourceAttribution ?? SourceAttribution()
+        attribution.pageLink = kept
+        guard attribution != package.sourceAttribution else { return }
+        package.setSourceAttribution(attribution)
+        showSource()
+    }
+
+    /// Shows where the model came from and what its licence allows.
+    func showSource() {
+        state.source = package.sourceAttribution
+        state.sourceTerms = package.sourceAttribution.map { LicenceRules.terms(for: $0.licence) }
+    }
+
+    // MARK: whose print settings
+
+    /// The imported project, while the part is still exactly what was imported and there is one
+    /// plate of it. A part that has been changed is not what the project would print.
+    private var untouchedProject: ProjectInfo? {
+        guard let built, importedHash == built.hash else { return nil }
+        return printableProject
+    }
+
+    private var printableProject: ProjectInfo? {
+        guard let project = package.sourceAttribution?.project, project.plates.count == 1,
+              package.sourceFileNames.contains(ImportedFiles.project) else { return nil }
+        return project
+    }
+
+    private var importedHash: String? { package.history.first { $0.kind == .imported }?.codeHash }
+
+    /// The designer's settings are used unless they bring printer commands along, and then only
+    /// once the user has said so.
+    private var projectChoice: ProjectSettings? {
+        printableProject.flatMap { record.projectSettings ?? ($0.layerCommands == 0 ? .designers : nil) }
+    }
+
+    func showProjectPrint() {
+        let print = untouchedProject.map { ProjectPrint(layerCommands: $0.layerCommands, choice: projectChoice) }
+        if state.projectPrint != print { state.projectPrint = print }
+    }
+
+    /// Nothing is sliced while this is so.
+    var isProjectChoiceDue: Bool { state.projectPrint.map { $0.choice == nil } ?? false }
+
+    public func chooseProjectSettings(_ settings: ProjectSettings) {
+        guard !state.isTurnRunning, !isClosed, let print = state.projectPrint, print.choice != settings else { return }
+        record.projectSettings = settings
+        showProjectPrint()
+        withdrawPrintFile()
+        state.sliceIsCurrent = false
+        work.add { [self] in
+            await stopSlicing()
+            sliced = nil
+            startSlice()
+        }
+    }
+
+    /// What to slice. A project is written out from the document each time: the copy in the
+    /// design's folder is where the agent and the design's code can change it.
+    func sliceRequest() throws -> SliceRequest {
+        guard state.projectPrint?.choice == .designers, let project = package.sourceFile(ImportedFiles.project) else { return SliceRequest() }
+        return SliceRequest(source: .project(try folder.keep(project: project)))
+    }
+}

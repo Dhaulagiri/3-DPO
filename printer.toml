@@ -1,0 +1,16 @@
+# The printer this project slices for. Names match Bambu Studio's presets;
+# run `uv run 3dpo presets` to see the filaments and processes available.
+
+[printer]
+model = "Bambu Lab P2S"
+nozzle = "0.4"
+plate = "Textured PEI Plate"
+ams_slots = 4
+
+[defaults]
+process = "0.20mm Standard"
+filament = "Bambu PLA Basic"
+
+[apps]
+bambu_studio = "/Applications/BambuStudio.app"
+bambu_connect = "/Applications/Bambu Connect.app"

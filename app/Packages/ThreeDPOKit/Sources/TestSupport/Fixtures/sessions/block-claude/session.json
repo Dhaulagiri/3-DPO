@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "agent": "claude",
+  "recordedWith": "claude 2.1.352",
+  "description": "Claude makes a 40 x 20 x 10 mm block with a hole, then widens the hole, then answers a question without touching the part.",
+  "design": "block",
+  "turns": [
+    {
+      "prompt": "Make a block 40 x 20 x 10 mm with a 6 mm hole straight down through the middle.",
+      "steps": "turn-01.jsonl"
+    },
+    {
+      "prompt": "Make the hole 8 mm.",
+      "steps": "turn-02.jsonl"
+    },
+    {
+      "prompt": "What did I first ask you to make, and what did I change afterwards? Answer from memory in one or two sentences, without using any tools.",
+      "steps": "turn-03.jsonl"
+    }
+  ]
+}

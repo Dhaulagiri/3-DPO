@@ -1,0 +1,312 @@
+import Core
+import Foundation
+
+/// An engine that needs no Python. Every design is a box: its size comes from the first three
+/// numeric parameters in the code (`NAME = number` at the start of a line), it sits on the bed,
+/// and it has six faces. That is enough to drive a session through builds, tweaks, selections
+/// and slices and to assert on what was asked of the engine.
+///
+/// Four markers in a design's code steer it, so a scripted session can cause a failure just by
+/// what its recorded `part.py` contains:
+///
+/// - `FAKE_BUILD_ERROR`: the full build fails outright.
+/// - `FAKE_CHECK_FAIL`: the build works and its size check fails.
+/// - `FAKE_OVERHANG`: the part overhangs, as after `setOverhangs`. An imported file's name is in
+///   the code, so a file of this name is a model that overhangs.
+/// - `FAKE_COLOURS`: the box is in two colours, a white "block" and a red "lid", which `printer.toml`
+///   can change as it can for the toolkit.
+public actor FakeEngine: Engine {
+    public nonisolated let design: DesignLocation
+
+    /// The name of every call, in order: "live", "full", "params", "apply", "describe",
+    /// "resolve", "import", "mesh", "slice", "help".
+    public private(set) var calls: [String] = []
+    private var overhangs = false
+    private var isColoured = false
+    /// Parameter values that do not build, for `liveRebuild` and `apply` followed by a build.
+    private var valuesThatDoNotBuild: [String: Double] = [:]
+    private var sliceError: String?
+    private var importDetails: (attribution: SourceAttribution?, description: String?, project: ProjectInfo?)
+    /// Every slice that was asked for, in order.
+    public private(set) var sliceRequests: [SliceRequest] = []
+    public private(set) var meshOperations: [MeshOperation] = []
+    private var lastBuildSucceeded = false
+
+    public static let buildErrorMarker = "FAKE_BUILD_ERROR"
+    public static let checkFailMarker = "FAKE_CHECK_FAIL"
+    public static let overhangMarker = "FAKE_OVERHANG"
+    public static let coloursMarker = "FAKE_COLOURS"
+    /// In the code of a design that came from a model file: its mesh is a plain one.
+    public static let importedMarker = "# imported from"
+    static let faceNames = ["left", "right", "front", "back", "bottom", "top"]
+    public static let defaultSize: [Double] = [40, 20, 10]
+
+    public init(design: DesignLocation) {
+        self.design = design
+    }
+
+    /// Makes a parameter value one that does not build.
+    public func setDoesNotBuild(_ parameter: String, at value: Double) {
+        valuesThatDoNotBuild[parameter] = value
+    }
+
+    /// Gives every part an overhang, which its check warns of unless the design has supports.
+    public func setOverhangs(_ overhangs: Bool) { self.overhangs = overhangs }
+
+    /// Builds every part in two colours, as one with `coloursMarker` in its code is.
+    public func setColoured(_ isColoured: Bool) { self.isColoured = isColoured }
+
+    /// Makes the next slices fail with this message, or work again with `nil`.
+    public func setSliceError(_ message: String?) {
+        sliceError = message
+    }
+
+    /// What the next imported file is found to carry. The shape is always the same box. With a
+    /// `project`, a stand-in for the project's own file is left where the toolkit leaves it.
+    public func setImport(attribution: SourceAttribution? = nil, description: String? = nil, project: ProjectInfo? = nil) {
+        importDetails = (attribution, description, project)
+    }
+
+    // MARK: Engine
+
+    public func liveRebuild(overrides: [String: ParameterValue]) async throws -> LiveRebuild {
+        calls.append("live")
+        var values = Self.numbers(in: code())
+        for (name, value) in overrides {
+            guard let number = value.number, let index = values.firstIndex(where: { $0.name == name }) else { continue }
+            values[index].value = number
+        }
+        if let failure = failure(for: values) { return .doesNotBuild(failure) }
+        let size = Self.size(from: values)
+        let (bodies, filaments) = colours()
+        return .built(LiveMesh(mesh: Self.box(size, bodies), size: size, seconds: 0.001, bodies: bodies, filaments: filaments))
+    }
+
+    public func fullBuild(_ options: BuildOptions) async throws -> FullBuild {
+        calls.append("full")
+        lastBuildSucceeded = false
+        guard let code = try? String(contentsOf: design.script, encoding: .utf8) else {
+            return .failed(BuildFailure(message: "FileNotFoundError: no part.py in the design folder"))
+        }
+        if code.contains(Self.buildErrorMarker) {
+            return .failed(BuildFailure(message: "ValueError: the fake engine was told this design does not build", trace: "part.py, line 1"))
+        }
+        let values = Self.numbers(in: code)
+        if let failure = failure(for: values) { return .failed(failure) }
+        let size = Self.size(from: values)
+        let volume = size.reduce(1, *)
+        let sizeFails = code.contains(Self.checkFailMarker)
+        var checks = [
+            Check(name: "valid solid", status: .ok, detail: "one closed solid"),
+            Check(name: "size", status: sizeFails ? .fail : .ok,
+                  detail: sizeFails ? "the size is not what EXPECT says" : size.map { String(format: "%g", $0) }.joined(separator: " x ") + " mm, as expected"),
+            Check(name: "volume", status: .ok, detail: String(format: "%.0f mm3, within the expected range", volume)),
+            Check(name: "fits the printer", status: .ok, detail: "fits the 256 x 256 x 256 mm build volume"),
+        ]
+        try FileManager.default.createDirectory(at: design.outputFolder, withIntermediateDirectories: true)
+        let stl = design.outputFolder.appending(component: "part.stl")
+        try Data("solid fake\nendsolid fake\n".utf8).write(to: stl)
+        var preview: URL?
+        if options.renderPreview {
+            preview = design.outputFolder.appending(component: "preview.png")
+            try Data().write(to: preview!)
+        }
+        if overhangs || code.contains(Self.overhangMarker) {
+            let held = supports() != .off
+            checks.append(Check(name: "overhangs", status: held ? .ok : .warn, detail: held ? "supports are on" : "turn on supports"))
+        }
+        lastBuildSucceeded = !sizeFails
+        let effects = values.prefix(3).enumerated().map { axis, value in
+            ParameterEffect(parameter: value.name, faces: [axis * 2, axis * 2 + 1])
+        }
+        let isImported = code.contains(Self.importedMarker)
+        let (bodies, filaments) = colours()
+        return .built(BuildReport(size: size, volume: volume, triangles: 12, checks: checks,
+                                  mesh: isImported ? MeshFixtures.plainBox(size: size) : Self.box(size, bodies),
+                                  stl: stl, step: nil, preview: preview, parameterEffects: isImported ? [] : effects,
+                                  faces: isImported ? [] : Self.faceNames.map { NamedFace(label: "Flat face on the \($0)", place: "of the box") },
+                                  bodies: bodies, filaments: filaments))
+    }
+
+    public func parameters() async throws -> ParameterList {
+        calls.append("params")
+        let parameters = Self.numbers(in: code()).map {
+            Parameter(name: $0.name, value: .number($0.value), kind: .length, unit: "mm", line: $0.line)
+        }
+        return ParameterList(parameters: parameters, expectationFollowsParameters: true)
+    }
+
+    public func apply(overrides: [String: ParameterValue]) async throws {
+        calls.append("apply")
+        var lines = code().components(separatedBy: "\n")
+        for value in Self.numbers(in: code()) {
+            guard let number = overrides[value.name]?.number else { continue }
+            lines[value.line - 1] = "\(value.name) = \(Self.text(number))"
+        }
+        try FileManager.default.createDirectory(at: design.folder, withIntermediateDirectories: true)
+        try lines.joined(separator: "\n").write(to: design.script, atomically: true, encoding: .utf8)
+    }
+
+    public func describeFace(_ pick: FacePick) async throws -> FaceReference {
+        calls.append("describe")
+        let name = Self.faceNames.indices.contains(pick.face) ? Self.faceNames[pick.face] : "unknown"
+        let bodies = colours().bodies
+        return FaceReference(label: "Flat face on the \(name)", description: "A flat face on the \(name) of the box.",
+                             signature: FaceSignature(type: "plane", vector: [Double(pick.face)]),
+                             body: name == "top" ? bodies.last?.label : bodies.first?.label)
+    }
+
+    public func resolve(_ signature: FaceSignature) async throws -> Int? {
+        calls.append("resolve")
+        guard signature.type == "plane", let face = signature.vector.first.map(Int.init), (0..<6).contains(face) else { return nil }
+        return face
+    }
+
+    public func importMesh(from file: URL) async throws -> MeshImport {
+        calls.append("import")
+        let size: [Double] = [30, 20, 10]
+        try FileManager.default.createDirectory(at: design.folder, withIntermediateDirectories: true)
+        try "\(Self.importedMarker) \(file.lastPathComponent)\nLENGTH = 30\nWIDTH = 20\nHEIGHT = 10\n"
+            .write(to: design.script, atomically: true, encoding: .utf8)
+        try Data("solid fake\nendsolid fake\n".utf8).write(to: design.folder.appending(component: "source.stl"))
+        if importDetails.project != nil {
+            let project = design.folder.appending(components: "source", "model.3mf")
+            try FileManager.default.createDirectory(at: project.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("fake project".utf8).write(to: project)
+        }
+        return MeshImport(triangles: 12, size: size, volume: size.reduce(1, *), attribution: importDetails.attribution,
+                          descriptionText: importDetails.description, project: importDetails.project)
+    }
+
+    public func meshOperation(_ operation: MeshOperation) async throws -> MeshOperationResult {
+        calls.append("mesh")
+        meshOperations.append(operation)
+        let values = Self.numbers(in: code())
+        let size = Self.size(from: values)
+        switch operation {
+        case .measure:
+            let measurement = MeshMeasurement(size: size, volume: size.reduce(1, *), triangles: 12, bodies: 1,
+                                              flatBottomArea: size[0] * size[1], openings: [])
+            return MeshOperationResult(summary: "Measured the part.", changedDesign: false, measurement: measurement)
+        case .addBase(let thickness, _):
+            if values.count >= 3 { try await setNumber(values[2].name, to: values[2].value + thickness) }
+            return MeshOperationResult(summary: "Added a \(Self.text(thickness)) mm base.", changedDesign: true)
+        case .scale(let scale):
+            let factor: Double
+            switch scale {
+            case .factor(let value): factor = value
+            case .longestSide(let length): factor = length / (size.max() ?? 1)
+            }
+            for value in values.prefix(3) { try await setNumber(value.name, to: value.value * factor) }
+            return MeshOperationResult(summary: "Scaled the part by \(Self.text(factor)).", changedDesign: true)
+        case .fitTo:
+            return MeshOperationResult(summary: "The fake part has no openings to fit.", changedDesign: false)
+        }
+    }
+
+    public func slice(_ request: SliceRequest) async throws -> SliceResult {
+        calls.append("slice")
+        sliceRequests.append(request)
+        if let sliceError { throw EngineError.sliceFailed(message: sliceError) }
+        if case .design = request.source, !lastBuildSucceeded {
+            throw EngineError.sliceFailed(message: "the design has not been built, or its checks failed")
+        }
+        let volume = Self.size(from: Self.numbers(in: code())).reduce(1, *)
+        // Like the toolkit, it reads the choice from the design's folder, and a project has its own.
+        var supports = Supports.off
+        if case .design = request.source { supports = self.supports() }
+        let grams = (volume * 0.00124 * (supports == .off ? 0.4 : 0.5) * 10).rounded() / 10
+        let metres = (grams / 2.98 * 100).rounded() / 100
+        try FileManager.default.createDirectory(at: design.outputFolder, withIntermediateDirectories: true)
+        let file = design.outputFolder.appending(component: "\(design.name).gcode.3mf")
+        try Data("fake sliced file".utf8).write(to: file)
+        // What two colours cost: grams of each wasted at every change of filament.
+        let (bodies, wanted) = if case .design = request.source { colours() } else { ([DesignBody](), [ProjectFilament]()) }
+        let several = wanted.count > 1
+        let filaments = several
+            ? wanted.map { FilamentUsage(slot: $0.slot, name: $0.name, grams: grams / 2 + 1, metres: metres / 2, colour: $0.colour, wastedGrams: 1) }
+            : [FilamentUsage(slot: 1, name: "Bambu PLA Basic @BBL P2S", grams: grams, metres: metres, wastedGrams: 0)]
+        let summary = SliceSummary(
+            seconds: (300 + volume * 0.4).rounded(), grams: filaments.map(\.grams).reduce(0, +), metres: metres, layers: Int((Self.size(from: Self.numbers(in: code()))[2] / 0.2).rounded()),
+            presets: SlicePresets(machine: "Bambu Lab P2S 0.4 nozzle", process: "0.20mm Standard @BBL P2S", plate: "Textured PEI Plate"),
+            filaments: filaments, supports: supports, filamentChanges: several ? 2 : 0, wastedGrams: several ? 2 : 0, bodies: bodies)
+        return SliceResult(summary: summary, file: file)
+    }
+
+    public func help(for name: String) async throws -> String {
+        calls.append("help")
+        return "Help on \(name): the fake engine has no build123d to ask."
+    }
+
+    public func shutdown() async {}
+
+    // MARK: reading the code
+
+    struct Number {
+        var name: String
+        var value: Double
+        var line: Int
+    }
+
+    private func code() -> String {
+        (try? String(contentsOf: design.script, encoding: .utf8)) ?? ""
+    }
+
+    private func settings() -> PrinterSettings? {
+        let toml = try? String(contentsOf: design.workingFolder.appending(component: "printer.toml"), encoding: .utf8)
+        return toml.flatMap(PrinterSettings.init(toml:))
+    }
+
+    private func supports() -> Supports { settings()?.supports ?? .off }
+
+    /// Which filament each body is in, worked out as the toolkit does it.
+    private func colours() -> (bodies: [DesignBody], filaments: [ProjectFilament]) {
+        let settings = settings(), usual = settings?.filament ?? "Bambu PLA Basic"
+        guard isColoured || code().contains(Self.coloursMarker) else { return ([], [ProjectFilament(slot: 1, name: usual)]) }
+        var filaments: [ProjectFilament] = []
+        let bodies = [("block", "#FFFFFF"), ("lid", "#FF0000")].map { label, designs in
+            let choice = settings?.bodies[label], name = choice?.filament ?? usual, colour = choice?.colour ?? designs
+            if !filaments.contains(where: { $0.name == name && $0.colour == colour }) {
+                filaments.append(ProjectFilament(slot: filaments.count + 1, name: name, colour: colour))
+            }
+            let slot = filaments.first { $0.name == name && $0.colour == colour }!.slot
+            return DesignBody(label: label, colour: colour, designColour: designs, slot: slot)
+        }
+        return (bodies, filaments)
+    }
+
+    private static func box(_ size: [Double], _ bodies: [DesignBody]) -> ViewportMesh {
+        MeshFixtures.box(size: size, bodies: bodies.map { .init(label: $0.label, colour: $0.colour) })
+    }
+
+    private func setNumber(_ name: String, to value: Double) async throws {
+        try await apply(overrides: [name: .number(value)])
+        calls.removeLast()
+    }
+
+    private func failure(for values: [Number]) -> BuildFailure? {
+        for value in values where valuesThatDoNotBuild[value.name] == value.value {
+            return BuildFailure(message: "ValueError: \(value.name) = \(Self.text(value.value)) leaves no solid")
+        }
+        return nil
+    }
+
+    /// `NAME = 12.5` at the start of a line, upper-case names only: the parameters convention.
+    static func numbers(in code: String) -> [Number] {
+        var result: [Number] = []
+        for (index, line) in code.components(separatedBy: "\n").enumerated() {
+            guard let match = line.wholeMatch(of: /([A-Z][A-Z0-9_]*) = (-?[0-9]+(?:\.[0-9]+)?)\s*(?:#.*)?/),
+                  let value = Double(match.2), !result.contains(where: { $0.name == match.1 }) else { continue }
+            result.append(Number(name: String(match.1), value: value, line: index + 1))
+        }
+        return result
+    }
+
+    static func size(from values: [Number]) -> [Double] {
+        values.count >= 3 ? values.prefix(3).map(\.value) : defaultSize
+    }
+
+    static func text(_ value: Double) -> String {
+        value == value.rounded() ? String(Int(value)) : String(value)
+    }
+}

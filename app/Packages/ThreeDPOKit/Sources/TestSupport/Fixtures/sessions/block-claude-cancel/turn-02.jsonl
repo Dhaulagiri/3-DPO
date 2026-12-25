@@ -1,0 +1,35 @@
+{"event":{"type":"toolStarted","id":"toolu_01FScznVjNh7i634bP4r6u3A","name":"Bash","input":{"command":"ls -la designs","description":"List designs folder with details"}}}
+{"event":{"type":"toolFinished","id":"toolu_01FScznVjNh7i634bP4r6u3A","ok":true,"detail":"total 0\ndrwxr-xr-x@ 3 user  staff   96 Dec 24 09:56 .\ndrwxr-xr-x@ 7 user  staff  224 Dec 24 09:56 ..\ndrwxr-xr-x@ 4 user  staff  128 Dec 24 09:57 block"}}
+{"event":{"type":"textDelta","text":"`designs` has one ent"}}
+{"event":{"type":"textDelta","text":"ry bes"}}
+{"event":{"type":"textDelta","text":"ides `"}}
+{"event":{"type":"textDelta","text":".` and `..`:"}}
+{"event":{"type":"textDelta","text":" the"}}
+{"event":{"type":"textDelta","text":" `block` direct"}}
+{"event":{"type":"textDelta","text":"ory, owned by `user"}}
+{"event":{"type":"textDelta","text":"` and last"}}
+{"event":{"type":"textDelta","text":" modified"}}
+{"event":{"type":"textDelta","text":" Dec 24 at 09"}}
+{"event":{"type":"textDelta","text":":57. Its par"}}
+{"event":{"type":"textDelta","text":"ent directory sh"}}
+{"event":{"type":"textDelta","text":"ows 09"}}
+{"event":{"type":"textDelta","text":":56."}}
+{"event":{"type":"textDelta","text":"\n\nThe slice call you"}}
+{"event":{"type":"textDelta","text":" inter"}}
+{"event":{"type":"textDelta","text":"rupted may"}}
+{"event":{"type":"textDelta","text":" have"}}
+{"event":{"type":"textDelta","text":" run"}}
+{"event":{"type":"textDelta","text":" in"}}
+{"event":{"type":"textDelta","text":" part or in"}}
+{"event":{"type":"textDelta","text":" full, so I don"}}
+{"event":{"type":"textDelta","text":"'t know"}}
+{"event":{"type":"textDelta","text":" whether it produced any output"}}
+{"event":{"type":"textDelta","text":". I haven't slicing"}}
+{"event":{"type":"textDelta","text":" results"}}
+{"event":{"type":"textDelta","text":" to"}}
+{"event":{"type":"textDelta","text":" report. I can"}}
+{"event":{"type":"textDelta","text":" re"}}
+{"event":{"type":"textDelta","text":"-run `3dpo_"}}
+{"event":{"type":"textDelta","text":"slice`"}}
+{"event":{"type":"textDelta","text":" if you want it."}}
+{"event":{"type":"turnFinished","status":"completed","inputTokens":58273,"outputTokens":205,"costUSD":0.009928}}

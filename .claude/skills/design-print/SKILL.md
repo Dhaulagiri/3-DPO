@@ -1,0 +1,115 @@
+---
+name: design-print
+description: Design a 3D-printable part from a description, check it, slice it for the Bambu Lab P2S, and hand it to Bambu Connect for printing. Use when the user asks to design, model, make or print a physical part or object.
+---
+
+# Design a part and send it to the printer
+
+This project turns a description into a print on the user's Bambu Lab P2S without opening a slicer. You write the part as build123d code; the `3dpo` command checks it, slices it, and hands the result to Bambu Connect, where the user clicks Send. Run every command from the project root with `uv run 3dpo ...`.
+
+A CAD kernel will happily report a wrong part as valid. The checks in this workflow exist to catch that before plastic is used, so do not skip or weaken them.
+
+## 1. Pin down what the part must be
+
+Work out the purpose, the dimensions that matter, and how the part is loaded or attached. If the part must fit an existing object (a cable, a screw, a shelf edge), you need measured numbers: ask for them instead of guessing. Infer everything that does not affect fit, and say what you assumed.
+
+## 2. Start the design, name its parameters and write the expectations first
+
+```
+uv run 3dpo new <name>        # creates designs/<name>/part.py
+```
+
+Before modelling, fill in the top of `part.py`, as in `designs/cable-clip/part.py`.
+
+**Parameters.** Put every value the user might want to change in the parameters block at the top of the file. Use one `UPPER_CASE = <number>` per line, at module level, before the model. Give each a trailing comment with its sensible range (`# 1.2..4`) and, when it is not mm, its unit (`# deg, 0..45` or `# count, 1..8`). Name derived values in `lower_case` and compute them from parameters; never assign a parameter from an expression. Do not hold parameters in dicts, tuple unpacking, or assignments inside `with` or `for` blocks. Do not leave dimensions as literals in the modelling code. A parameter must do what its name says: a `ROWS` parameter must make that many rows.
+
+These lines become the user's controls in the 3-DPO app, and they are what makes a later "make it 5 mm longer" a one-line change.
+
+**Expectations.** Write `EXPECT` directly below the parameters, as expressions over them:
+
+- `size`: the finished bounding box in mm, from the parameters that set the outer dimensions.
+- `volume`: your hand estimate in mm3 (add up the main solids, subtract the main holes), written as arithmetic on the parameters, with a margin: `(0.95 * v, 1.05 * v)`.
+
+Work the formulas out from the requirements, not from the model. An estimate made independently is what catches a part that is the right size but the wrong shape, such as a missing pocket or a boss that became a hole. Written over the parameters, it goes on catching that when a parameter changes. Never adjust `EXPECT` to match the model unless you have found an error in your own arithmetic.
+
+## 3. Model it for printing
+
+Model with build123d from the parameters, and assign the finished shape to `part`. The part prints in the orientation you model it, with Z up.
+
+- Give it a flat underside that rests on the bed.
+- Keep overhangs to 45 degrees or less. Under a ledge use a chamfer, not a fillet; give round profiles straight sides down to the base.
+- Walls at least 1.2 mm; 2 mm or more for anything that takes load.
+- Layers bond weakly to each other. Orient the part so hooks, clips and snap arms flex along the layers, not across them.
+- Clearances for parts that mate: about 0.2 mm per side for a sliding fit, 0.1 mm for a press fit. Small holes print slightly undersized, so add 0.2 mm to a hole's diameter.
+
+**Several colours.** Only when the request needs them. Make one body for each piece of colour, cut each out of the one it sits in so that they touch and never overlap, and gather them:
+
+```python
+eyes.label, eyes.color = "eyes", Color("black")
+part = Compound(children=[body, eyes])
+```
+
+- Write `Compound(children=[...])`; without `children=` the names and colours are lost. Cutting, joining and mirroring lose them too, so set the label and colour last.
+- At most four colours, one for each slot of the AMS, and fewer if the request allows. Bodies in the same colour share a filament.
+- Every layer with two colours in it costs a change of filament or two, each about half a gram and a minute and a half. Colour in a few layers, such as lettering let into a flat top or a band right across the part, is cheap; the same colour spread up a tall side costs hours. `designs/horned-dinosaur` prints in 38 minutes in one colour. In three it took nearly five hours with cream up most of its height, and takes an hour and a half with the cream in whole layers at the bottom and the top; read it for how.
+- Eyes, spots and lettering are inlays in a face that shows, at least 0.6 mm deep and with no line under 0.8 mm wide. Do not wrap a part in a thin shell of colour.
+- `EXPECT` is about the whole part. Leave out `solids`.
+
+When you change one copy of a repeated feature, such as one hole of four, give that copy its own parameter: either an absolute value (`CENTER_BOSS_HEIGHT = 12`) or an offset (`CENTER_BOSS_EXTRA = 4`) with a `lower_case` derived value. Do not write `BOSS_HEIGHT + 4` in the model.
+
+The installed build123d is 0.15. If you are unsure of an API, check it (`uv run python -c "from build123d import *; help(CounterSinkHole)"`) instead of guessing.
+
+## 4. Build, check and look
+
+```
+uv run 3dpo build <name>
+```
+
+This exports `designs/<name>/out/part.step` and `part.stl`, runs the checks, and draws `out/preview.png`. Then:
+
+- Read every line of the check report. Fix every `FAIL`. Fix each `WARN` or decide why it is acceptable and tell the user.
+- Open `out/preview.png` with the Read tool. It shows top, front and right views with millimetre axes, plus an isometric view. Compare it feature by feature against the request: are the holes where they should be, is anything missing, mirrored or upside down?
+
+Repeat steps 3 and 4 until the part is right.
+
+## 5. Slice
+
+```
+uv run 3dpo slice <name>
+uv run 3dpo slice <name> --filament "Bambu PETG HF" --process "0.16mm Standard"
+uv run 3dpo slice <name> --set sparse_infill_density=30% --set wall_loops=3
+uv run 3dpo slice <name> --set enable_support=1
+```
+
+The printer, nozzle, build plate and default filament come from `printer.toml`. `uv run 3dpo presets` lists the filaments and processes available. `--set` overrides any slicer setting by its Bambu Studio key; an unknown key gets suggestions. The default filament is whatever `printer.toml` names, so if the user mentions a different material, pass `--filament`.
+
+For a design in several colours the slicer also reports each filament's use, the number of changes, and how much of the filament is wasted on them. Tell the user the waste.
+
+## 6. Show the user, then hand off
+
+Tell the user what you built: key dimensions, assumptions, any accepted warnings, print time and material. Show `out/preview.png`.
+
+If the user asked for a print, hand it off:
+
+```
+uv run 3dpo send <name>
+```
+
+This opens the sliced file in Bambu Connect. The user confirms the import there, picks the filament slot, or matches each colour to the slot it is loaded in, and clicks Send. Nothing prints until they do, and this project cannot see the printer, so never say the print has started. Remind them to check that the plate is clear and the right filament is loaded.
+
+If the user only asked for a design, stop after showing it and offer the hand-off.
+
+## If your shell is sandboxed
+
+Some agents run commands in a sandbox that cannot write outside this folder. Two things then need care:
+
+- **`uv run` is refused because it cannot write its cache.** Keep the cache inside the project: `UV_CACHE_DIR=.3dpo/uv-cache uv run 3dpo ...`.
+- **Slicing fails and the message mentions a sandbox.** Bambu Studio's engine cannot finish inside a sandbox. Ask to run that one `3dpo slice` command outside it. The printer presets are not at fault, and the `T65535` line in the slicer's log is printed on successful slices too, so do not change settings to make it go away.
+
+The first build in a sandbox takes about ten seconds longer than later ones, while the preview's font cache is built under `.3dpo/`.
+
+## Limits
+
+- One part per design, in as many filaments as the AMS has slots. An imported mesh is in one.
+- Nothing in several colours has been printed yet, or sent through Bambu Connect.
+- Dimensional accuracy is unproven until a part is printed and measured. For anything that must fit, suggest a quick test print of the mating feature first.

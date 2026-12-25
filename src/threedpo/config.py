@@ -1,0 +1,124 @@
+import os
+import re
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+CONFIG_NAME = "printer.toml"
+STATE_NAME = ".3dpo"
+# The app sets this. An agent can write printer.toml, so the program that the app starts must not be
+# one that printer.toml names.
+BAMBU_STUDIO_VARIABLE = "THREEDPO_BAMBU_STUDIO"
+# `supports` under `[defaults]`. Left out, it is the first.
+SUPPORTS = ("none", "tree", "normal")
+# `ams_slots` under `[printer]`, left out: how many filaments one AMS holds. 0 is a printer without one.
+AMS_SLOTS = 4
+
+
+class ConfigError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class BodyChoice:
+    """What `[bodies]` says about one body of a design in several colours. None is the usual."""
+
+    colour: str | None = None  # "#RRGGBB"
+    filament: str | None = None
+
+
+@dataclass(frozen=True)
+class Config:
+    root: Path
+    model: str
+    nozzle: str
+    plate: str
+    process: str
+    filament: str
+    bambu_studio: Path
+    bambu_connect: Path
+    supports: str = SUPPORTS[0]
+    ams_slots: int = AMS_SLOTS
+    bodies: dict[str, BodyChoice] = field(default_factory=dict)
+
+    @property
+    def machine_preset(self) -> str:
+        return f"{self.model} {self.nozzle} nozzle"
+
+    @property
+    def slicer_binary(self) -> Path:
+        return self.bambu_studio / "Contents/MacOS/BambuStudio"
+
+    @property
+    def profiles_dir(self) -> Path:
+        return self.bambu_studio / "Contents/Resources/profiles/BBL"
+
+    @property
+    def state_dir(self) -> Path:
+        return self.root / STATE_NAME
+
+    @property
+    def designs_dir(self) -> Path:
+        return self.root / "designs"
+
+
+def find_root(start: Path) -> Path:
+    for folder in (start, *start.parents):
+        if os.path.isfile(folder / CONFIG_NAME):  # False, not an error, for a folder the sandbox hides
+            return folder
+    raise ConfigError(f"No {CONFIG_NAME} found in {start} or any parent folder.")
+
+
+def load_config(start: Path | None = None) -> Config:
+    root = find_root((start or Path.cwd()).resolve())
+    data = tomllib.loads((root / CONFIG_NAME).read_text())
+    supports = data.get("defaults", {}).get("supports", SUPPORTS[0])
+    if supports not in SUPPORTS:
+        raise ConfigError(f"{CONFIG_NAME} has supports = {supports!r}. It can be {', '.join(SUPPORTS)}.")
+    slots = data.get("printer", {}).get("ams_slots", AMS_SLOTS)
+    if type(slots) is not int or slots < 0:
+        raise ConfigError(f"{CONFIG_NAME} has ams_slots = {slots!r}. It is how many filaments the printer can change between, and 0 if it has no AMS.")
+    try:
+        return Config(
+            root=root,
+            model=data["printer"]["model"],
+            nozzle=str(data["printer"]["nozzle"]),
+            plate=data["printer"]["plate"],
+            process=data["defaults"]["process"],
+            filament=data["defaults"]["filament"],
+            bambu_studio=Path(os.environ.get(BAMBU_STUDIO_VARIABLE) or data["apps"]["bambu_studio"]),
+            bambu_connect=Path(data["apps"]["bambu_connect"]),
+            supports=supports,
+            ams_slots=slots,
+            bodies=_bodies(data.get("bodies", {})),
+        )
+    except KeyError as missing:
+        raise ConfigError(f"{CONFIG_NAME} is missing the key {missing}.") from None
+
+
+def _bodies(table) -> dict[str, BodyChoice]:
+    choices = {}
+    for label, choice in table.items() if isinstance(table, dict) else [("", table)]:
+        if not isinstance(choice, dict) or not set(choice) <= {"colour", "filament"} or not all(isinstance(v, str) for v in choice.values()):
+            raise ConfigError(f'{CONFIG_NAME} has {choice!r} under [bodies]. A body is written as eyes = {{ colour = "#1A1A1A", filament = "Bambu PLA Basic" }}.')
+        colour = choice.get("colour")
+        if colour is not None and not re.fullmatch(r"#[0-9A-Fa-f]{6}", colour):
+            raise ConfigError(f"{CONFIG_NAME} has the colour {colour!r} for {label!r}. A colour is written as #RRGGBB.")
+        choices[label] = BodyChoice(colour.upper() if colour else None, choice.get("filament"))
+    return choices
+
+
+def matplotlib_cache(start: Path | None = None) -> Path | None:
+    """Where matplotlib should keep its font cache when it cannot use the home folder, else None.
+
+    Inside an agent's sandbox the home folder cannot be written. matplotlib then builds its font
+    cache in a temporary folder on every run, which takes about ten seconds. A folder inside the
+    project can be written there, so the cache is built once.
+    """
+    usual = Path.home() / ".matplotlib"
+    if os.access(usual if usual.exists() else usual.parent, os.W_OK):
+        return None
+    try:
+        return find_root((start or Path.cwd()).resolve()) / STATE_NAME / "matplotlib"
+    except ConfigError:
+        return None

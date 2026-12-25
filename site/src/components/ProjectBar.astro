@@ -1,0 +1,50 @@
+---
+/**
+ * The breadcrumb every brianrunnells.com project site shares, so a visitor who
+ * landed on a subdomain can tell whose it is and get back to the rest. The site
+ * at jam-cache.brianrunnells.com carries the same one; keep the links alike.
+ */
+import { home, page } from '../data/site';
+---
+
+<nav class="project-bar" aria-label="Brian Runnells">
+  <ol>
+    <li><a href={home}>Brian Runnells</a></li>
+    <li><a href={`${home}#projects`}>Side projects</a></li>
+    <li><a href="/" aria-current="true">{page.name}</a></li>
+  </ol>
+</nav>
+
+<style>
+  ol {
+    display: flex;
+    flex-wrap: wrap;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+  }
+  li {
+    display: flex;
+    align-items: center;
+  }
+  li + li::before {
+    content: '/' / '';
+    padding-inline: 0.6em;
+  }
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: inherit;
+    text-decoration: none;
+  }
+  a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  a[aria-current] {
+    font-weight: 600;
+  }
+</style>

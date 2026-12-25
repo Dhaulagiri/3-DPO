@@ -1,0 +1,784 @@
+---
+/**
+ * A parts tray and a toy dinosaur, to handle as in the app. The page carries
+ * the tray's flat drawing and figures; `scripts/demo.ts` makes the sliders work
+ * and fetches the 3D view, which then takes the drawing's place. The dinosaur
+ * needs that view, so it is not mentioned before then.
+ */
+import Requests from './Requests.astro';
+import { demo, toy } from '../data/site';
+import { drawingLens, drawTray } from '../lib/drawing';
+import { HORNS, hornLengths, startingHorns, toyMeasurements } from '../lib/toy';
+import {
+  describeTray,
+  measurementNames,
+  measurements,
+  rangeOf,
+  sizeOf,
+  startingTray,
+} from '../lib/tray';
+import {
+  filamentText,
+  fromMm,
+  gridSpacing,
+  lengthNumber,
+  lengthText,
+  timeText,
+} from '../lib/units';
+
+const sizes = sizeOf(startingTray);
+const title = [
+  ['Width', lengthText(sizes[0], 'in')],
+  ['Depth', lengthText(sizes[1], 'in')],
+  ['Height', lengthText(sizes[2], 'in')],
+  ['Grid', lengthText(gridSpacing.in, 'in')],
+];
+const figures = [
+  ['Time', timeText(demo.print.seconds)],
+  ['Weight', `${demo.print.grams.toFixed(1)} g`],
+  ['Filament', filamentText(demo.print.metres, 'in')],
+];
+
+const turns = [
+  ['left', 'Turn left', 'M14 6 8 12l6 6'],
+  ['right', 'Turn right', 'm10 6 6 6-6 6'],
+  ['up', 'Tip forward', 'm6 14 6-6 6 6'],
+  ['down', 'Tip back', 'm6 10 6 6 6-6'],
+  ['out', 'Zoom out', 'M6 12h12'],
+  ['in', 'Zoom in', 'M6 12h12M12 6v12'],
+];
+const square = 'M5 5h14v14H5z';
+const views = [
+  ['top', 'Top view', square, 'M5 5h14v6H5z'],
+  ['front', 'Front view', square, 'M5 13h14v6H5z'],
+  ['right', 'Right view', square, 'M13 5h6v14h-6z'],
+  ['corner', 'Corner view', 'm12 3.5 7.5 4.2v8.6L12 20.5l-7.5-4.2V7.7zM4.5 7.7 12 12l7.5-4.3M12 12v8.5', ''],
+  ['fit', 'Fit the whole part', 'M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5', 'M9 9h6v6H9z'],
+];
+---
+
+<figure class="demo" data-demo>
+  <div class="ask">
+    <fieldset class="switch parts">
+      <legend class="visually-hidden">{demo.partsLabel}</legend>
+      {demo.parts.map(([value, label], i) => (
+        <label>
+          <input type="radio" name="part" value={value} checked={i === 0} autocomplete="off" />
+          <span>{label}</span>
+        </label>
+      ))}
+    </fieldset>
+    <p class="prompt">
+      <span class="visually-hidden">{demo.promptLabel}</span>
+      <span data-prompt>{demo.prompt}</span>
+    </p>
+  </div>
+
+  <div class="view">
+    <div class="stage" data-stage>
+      <svg
+        class="drawing"
+        viewBox={`0 0 ${drawingLens.width} ${drawingLens.height}`}
+        role="img"
+        aria-label={describeTray(startingTray, 'in')}
+        data-drawing
+      >
+        <defs>
+          <radialGradient id="fade">
+            <stop offset="0.4" stop-color="#fff"></stop>
+            <stop offset="1" stop-color="#000"></stop>
+          </radialGradient>
+          <mask id="ground-mask">
+            <rect width="100%" height="100%" fill="url(#fade)"></rect>
+          </mask>
+        </defs>
+        <g data-drawing-part set:html={drawTray(startingTray, 'in')} />
+      </svg>
+      <canvas
+        tabindex="0"
+        role="application"
+        aria-label={demo.viewLabel}
+        aria-describedby="demo-description demo-keys"
+        data-canvas></canvas>
+      <svg class="marks" aria-hidden="true" data-marks></svg>
+      <p class="visually-hidden" id="demo-description" data-description>
+        {describeTray(startingTray, 'in')}
+      </p>
+
+      <div class="buttons turns" role="group" aria-label="Turn and zoom">
+        {turns.map(([name, label, path]) => (
+          <button type="button" aria-label={label} title={label} data-turn={name}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={path} /></svg>
+          </button>
+        ))}
+      </div>
+      <div class="buttons views" role="group" aria-label="Views">
+        {views.map(([name, label, path, filled]) => (
+          <button type="button" aria-label={label} title={label} data-look={name}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d={path} />
+              <path class="filled" d={filled} />
+            </svg>
+          </button>
+        ))}
+      </div>
+      <dl class="title-block">
+        {title.map(([name, value]) => (
+          <div>
+            <dt>{name}</dt>
+            <dd data-size={name.toLowerCase()}>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+
+    <div class="selection">
+      <p data-hint>
+        <span class="for-mouse">{demo.hint}</span>
+        <span class="for-touch">{demo.touchHint}</span>
+      </p>
+      <div class="selected" data-selected hidden>
+        <svg class="scope" viewBox="0 0 24 24" aria-hidden="true">
+          <g id="scope">
+            <circle cx="12" cy="12" r="7"></circle>
+            <path d="M12 2v6M12 16v6M2 12h6M16 12h6"></path>
+          </g>
+        </svg>
+        <p>
+          <strong data-face-name></strong>
+          <span data-face-detail></span>
+        </p>
+        <button type="button" data-clear>Clear</button>
+      </div>
+    </div>
+  </div>
+
+  <Requests />
+
+  <div class="panel">
+    <section class="print" aria-labelledby="print-heading">
+      <h2 id="print-heading">Print</h2>
+      <div data-print-real>
+        <dl class="figures">
+          {figures.map(([name, value]) => (
+            <div>
+              <dt>{name}</dt>
+              <dd data-figure={name.toLowerCase()}>{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <p data-print-source>{demo.printSource}</p>
+      </div>
+      <div data-print-stale hidden>
+        <p data-stale-note>{demo.printStale}</p>
+        <button type="button" data-reset>{demo.reset}</button>
+      </div>
+    </section>
+
+    {/* Shown once the script has attached its listeners: a slider that does
+        nothing is worse than no slider. Its room is kept until then. */}
+    <form class="controls" aria-labelledby="measurements-heading" autocomplete="off" data-controls>
+      <div class="controls-head">
+        <h2 id="measurements-heading">Measurements</h2>
+        <fieldset class="switch">
+          <legend class="visually-hidden">Units</legend>
+          <label>
+            <input type="radio" name="units" value="in" checked />
+            <span>in<span class="visually-hidden">ches</span></span>
+          </label>
+          <label>
+            <input type="radio" name="units" value="mm" />
+            <span><span aria-hidden="true">mm</span><span class="visually-hidden">millimeters</span></span>
+          </label>
+        </fieldset>
+      </div>
+      <div class="sliders" data-only="tray">
+        {measurementNames.map((name) => {
+          const { min, max, step } = rangeOf(name, startingTray, 'in');
+          const isCount = name === 'compartments';
+          const value = startingTray[name];
+          return (
+            <div class="slider" data-measurement={name}>
+              <label for={`demo-${name}`}>{measurements[name].label}</label>
+              <svg class="scope" viewBox="0 0 24 24" aria-hidden="true">
+                <use href="#scope" />
+              </svg>
+              <span class="value" aria-hidden="true" data-value>
+                {isCount ? value : lengthNumber(value, 'in')}
+              </span>
+              <input
+                type="range"
+                id={`demo-${name}`}
+                name={name}
+                min={min}
+                max={max}
+                step={step}
+                value={Number((isCount ? value : fromMm(value, 'in')).toFixed(4))}
+              />
+            </div>
+          );
+        })}
+      </div>
+      <div data-only="toy" hidden>
+        <p class="note">{toy.readOnly}</p>
+        <ul class="sliders">
+          {[...toyMeasurements]
+            .sort((a, b) => Number(b.name === HORNS) - Number(a.name === HORNS))
+            .map(({ name, label, value }) => {
+              const isHorns = name === HORNS;
+              const Name = isHorns ? 'label' : 'span';
+              return (
+                <li class:list={['slider', { wide: isHorns }]} data-measurement={name}>
+                  <Name for={isHorns ? 'demo-horns' : undefined}>{label}</Name>
+                  <svg class="scope" viewBox="0 0 24 24" aria-hidden="true">
+                    <use href="#scope" />
+                  </svg>
+                  <span class="value" aria-hidden={isHorns ? 'true' : undefined} data-value>
+                    {lengthNumber(value, 'in')}
+                  </span>
+                  {isHorns && (
+                    <input
+                      type="range"
+                      id="demo-horns"
+                      name={name}
+                      min="0"
+                      max={hornLengths.length - 1}
+                      step="1"
+                      value={hornLengths.indexOf(startingHorns)}
+                    />
+                  )}
+                </li>
+              );
+            })}
+        </ul>
+      </div>
+    </form>
+  </div>
+
+  <figcaption>
+    <span
+      data-caption
+      data-live={demo.caption}
+      data-flat={demo.noWebGL}
+    >{demo.noScript}</span>
+    <span class="keys" id="demo-keys" data-keys>{demo.keys}</span>
+  </figcaption>
+  <p class="visually-hidden" role="status" data-status></p>
+</figure>
+
+<script>
+  import '../scripts/demo';
+</script>
+
+<style>
+  /* A piece of the app on the drafting table: its warm paper stays inside this
+     frame, and the page around it keeps its cool greys. */
+  .demo {
+    --panel: #f7f2e8;
+    --card: #fffdf8;
+    --rule: #cfc4ae;
+    --glow: #f8f4ea;
+    --shade: #eae3d4;
+    --marked: #2b303b;
+    display: grid;
+    margin: 0;
+    border: 1px solid var(--marked);
+    border-radius: 6px;
+    background: var(--panel);
+    overflow: clip;
+  }
+  .demo [hidden] {
+    display: none;
+  }
+  .ask {
+    display: grid;
+    gap: 12px;
+    padding: 16px;
+  }
+  .prompt {
+    justify-self: end;
+    max-width: 38ch;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: var(--marked);
+    color: #f7f4ee;
+    font-size: 0.9375rem;
+    line-height: 1.4;
+  }
+
+  .view {
+    position: relative;
+    display: grid;
+    min-width: 0;
+    container: view / inline-size;
+  }
+  .stage {
+    position: relative;
+    height: 500px;
+    overflow: hidden;
+    border-block: 1px solid var(--rule);
+    background: radial-gradient(
+      ellipse 95% 83% at 42% 46%,
+      var(--glow),
+      var(--shade)
+    );
+  }
+  .drawing,
+  .marks,
+  canvas {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .marks {
+    pointer-events: none;
+  }
+  canvas {
+    visibility: hidden;
+    /* Up and down is the page's; sideways and two fingers are the part's. */
+    touch-action: pan-y;
+    cursor: grab;
+    outline: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  canvas:active {
+    cursor: grabbing;
+  }
+  .demo[data-live] canvas {
+    visibility: visible;
+  }
+  .demo[data-live] .drawing,
+  .demo:not([data-live]) :is(.marks, .buttons, .selection, .keys, .parts) {
+    visibility: hidden;
+  }
+  /* The view's focus ring lies inside it and above everything that floats. */
+  .stage:has(canvas:focus-visible)::after {
+    content: '';
+    position: absolute;
+    inset: 3px;
+    border: 3px solid var(--orange-dark);
+    border-radius: 3px;
+    pointer-events: none;
+  }
+
+  .stage :global(.ground) {
+    fill: none;
+    stroke: #6b5c42;
+    stroke-opacity: 0.3;
+    stroke-width: 0.75;
+    mask: url(#ground-mask);
+  }
+  .drawing :global(path:not(.ground, .mark)) {
+    stroke: #262a33;
+    stroke-width: 1.4;
+    stroke-linejoin: round;
+  }
+  .drawing :global(.rim) {
+    fill: #fffdee;
+    fill-rule: evenodd;
+  }
+  .drawing :global(.front) {
+    fill: #cbc4b6;
+  }
+  .drawing :global(.round) {
+    fill: #c2bbad;
+  }
+  .drawing :global(.side) {
+    fill: #b5aea2;
+  }
+  .drawing :global(.floor) {
+    fill: #dcd5c6;
+  }
+  .drawing :global(.inner-front) {
+    fill: #c1baad;
+  }
+  .drawing :global(.inner-side) {
+    fill: #b0a99d;
+  }
+  .stage :global(.mark) {
+    fill: none;
+    stroke: #262a33;
+    stroke-linecap: round;
+    stroke-width: 1.5;
+  }
+  .stage :global(text) {
+    fill: #262a33;
+    font: 600 14px var(--sans);
+    text-anchor: middle;
+  }
+
+  .buttons {
+    position: absolute;
+    right: 14px;
+    display: flex;
+    padding: 2px 4px;
+    border: 1px solid var(--rule);
+    border-radius: 22px;
+    background: rgb(255 253 248 / 0.94);
+  }
+  .turns {
+    top: 14px;
+  }
+  .views {
+    bottom: 14px;
+  }
+  .buttons button {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 18px;
+    background: none;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .buttons button:hover {
+    background: #eee7d8;
+  }
+  .buttons button:focus-visible {
+    outline-offset: -2px;
+  }
+  .buttons svg,
+  .scope {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.6;
+  }
+  .buttons .filled {
+    fill: currentColor;
+    stroke: none;
+  }
+
+  dl,
+  dd {
+    margin: 0;
+  }
+  dt {
+    color: var(--muted);
+    font-size: 0.75rem;
+    line-height: 1.3;
+  }
+  dd {
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+  .title-block {
+    position: absolute;
+    bottom: 14px;
+    left: 14px;
+    display: flex;
+    border: 1px solid var(--marked);
+    border-radius: 3px;
+    background: rgb(255 253 248 / 0.94);
+    pointer-events: none;
+  }
+  .title-block > div {
+    padding: 4px 10px;
+  }
+  .title-block > div + div {
+    border-left: 1px solid var(--marked);
+  }
+
+  /* One line under the view on a phone, a capsule over it where there is room.
+     It is always there, so nothing moves when a face is picked. */
+  .selection {
+    display: grid;
+    align-items: center;
+    min-height: 74px;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--rule);
+    font-size: 0.875rem;
+    line-height: 1.4;
+  }
+  .selected {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .selected p {
+    flex: 1;
+  }
+  .selected strong,
+  .selected span {
+    display: block;
+  }
+  .selected strong {
+    font-weight: 600;
+    text-wrap: balance;
+  }
+  .scope {
+    flex: none;
+    color: var(--orange-dark);
+  }
+  .demo button:not(.buttons button) {
+    min-height: 34px;
+    padding: 4px 14px;
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    background: var(--card);
+    color: var(--orange-dark);
+    font: 600 0.875rem var(--sans);
+    cursor: pointer;
+  }
+  .demo button:not(.buttons button):hover {
+    border-color: var(--orange-dark);
+  }
+  @container view (width < 560px) {
+    .title-block {
+      right: 14px;
+    }
+    .title-block > div {
+      flex: 1;
+    }
+    .views {
+      bottom: 72px;
+    }
+  }
+  @container view (width >= 560px) {
+    .selection {
+      position: absolute;
+      bottom: 70px;
+      left: 50%;
+      width: max-content;
+      max-width: calc(100% - 28px);
+      min-height: 40px;
+      padding: 4px 16px;
+      border: 1px solid var(--rule);
+      border-radius: 24px;
+      background: rgb(255 253 248 / 0.94);
+      translate: -50%;
+      pointer-events: none;
+    }
+    .selection button {
+      margin-right: -6px;
+      border-radius: 17px !important;
+      pointer-events: auto;
+    }
+  }
+
+  .panel {
+    display: grid;
+    align-content: start;
+    gap: 18px;
+    padding: 16px;
+  }
+  h2 {
+    color: var(--muted);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    line-height: 1.4;
+  }
+  .print p {
+    margin-top: 6px;
+    font-size: 0.8125rem;
+    line-height: 1.45;
+  }
+  .print {
+    min-height: 116px;
+  }
+  .print button {
+    margin-top: 8px;
+  }
+  .figures {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    margin-top: 6px;
+    padding: 8px 0;
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    background: var(--card);
+  }
+  .figures > div {
+    padding-inline: 12px;
+  }
+  .figures > div + div {
+    border-left: 1px solid var(--rule);
+  }
+
+  .controls {
+    display: none;
+    visibility: hidden;
+  }
+  .demo[data-ready] .controls {
+    display: block;
+    visibility: visible;
+  }
+  .controls-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .switch {
+    display: flex;
+    margin: 0;
+    padding: 2px;
+    border: 1px solid #8c8371;
+    border-radius: 8px;
+  }
+  .switch label {
+    position: relative;
+    cursor: pointer;
+  }
+  .switch input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .switch label > span {
+    display: grid;
+    place-items: center;
+    min-width: 40px;
+    min-height: 26px;
+    border-radius: 6px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+  .switch input:checked + span {
+    background: var(--orange-dark);
+    color: #fff;
+  }
+  .switch input:focus-visible + span {
+    outline: 3px solid var(--orange-dark);
+    outline-offset: 3px;
+  }
+  .parts label {
+    flex: 1;
+  }
+  .note {
+    margin-top: 10px;
+    font-size: 0.8125rem;
+    line-height: 1.45;
+  }
+  .sliders {
+    padding: 0;
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 20px;
+    margin: 10px 0 0;
+  }
+  .wide {
+    grid-column: 1 / -1;
+  }
+  .slider {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    column-gap: 4px;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+  }
+  .slider .scope {
+    width: 14px;
+    height: 14px;
+    stroke-width: 2.4;
+    visibility: hidden;
+  }
+  .slider[data-marked] .scope {
+    visibility: visible;
+  }
+  .slider[data-marked] > :first-child {
+    color: var(--orange-dark);
+    font-weight: 650;
+  }
+  .value {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+  }
+  input[type='range'] {
+    grid-column: 1 / -1;
+    width: 100%;
+    height: 28px;
+    margin: 0;
+    accent-color: var(--orange-dark);
+    cursor: pointer;
+    touch-action: pan-y;
+  }
+
+  figcaption {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 2px 24px;
+    padding: 12px 16px;
+    border-top: 1px solid var(--rule);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+  }
+  .keys {
+    color: var(--muted);
+  }
+  .for-touch {
+    display: none;
+  }
+  /* Hidden, the keys still describe the view to a screen reader. */
+  @media (pointer: coarse) {
+    .keys,
+    .for-mouse {
+      display: none;
+    }
+    .for-touch {
+      display: inline;
+    }
+  }
+
+  @media (scripting: enabled) {
+    .controls {
+      display: block;
+    }
+  }
+  @media (scripting: none) {
+    .selection,
+    .parts {
+      display: none;
+    }
+  }
+  @media (min-width: 900px) {
+    .stage {
+      height: 600px;
+      border-block: 0;
+    }
+    @media (scripting: enabled) {
+      .demo {
+        grid-template: auto 1fr auto auto / minmax(0, 1fr) 348px;
+      }
+      .ask {
+        grid-area: 1 / 2;
+      }
+      .prompt {
+        margin-left: 8px;
+      }
+      .view {
+        grid-area: 1 / 1 / 3 / 2;
+        border-right: 1px solid var(--rule);
+      }
+      .stage {
+        height: auto;
+        min-height: 600px;
+      }
+      .panel {
+        grid-area: 2 / 2;
+        padding-top: 4px;
+      }
+      figcaption {
+        grid-column: 1 / -1;
+      }
+    }
+  }
+</style>

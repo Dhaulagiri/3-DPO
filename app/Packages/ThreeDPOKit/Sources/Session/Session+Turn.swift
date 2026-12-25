@@ -1,0 +1,307 @@
+import Core
+import DesignDocument
+import Foundation
+
+/// An agent that has been started for this design.
+struct RunningAgent {
+    var session: any AgentSession
+    var kind: AgentKind
+    /// It has no memory of this design: a conversation that is starting, not one picked up
+    /// again. Its first prompt says what it cannot know.
+    var isNew: Bool
+}
+
+/// The turn in progress.
+struct Turn {
+    var prompt: String
+    var agent: AgentKind
+    var planFirst: Bool
+    /// The assistant's message that text is being added to.
+    var streaming: TranscriptItem?
+    /// Stop was asked for before the agent had the prompt.
+    var stopAsked = false
+    /// The agent's part is over and the app is recording the result.
+    var isEnding = false
+}
+
+extension Session {
+    // MARK: DesignActions
+
+    public func send(_ prompt: Prompt) {
+        let text = prompt.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !state.isTurnRunning, !isClosed else { return }
+        commitTweakNow()
+        if package.history.isEmpty, !package.transcript.contains(where: \.isFromUser), let title = Words.title(from: text) {
+            onTitleSuggested?(title)
+        }
+        // A face that no longer exists is not described to the agent as if it did.
+        let selection = state.selection.flatMap { $0.face != nil || $0.reference.signature.isPoint ? $0.reference : nil }
+        log(.user(text: text, selection: selection?.label, attachments: prompt.attachments.map(\.lastPathComponent)))
+        turn = Turn(prompt: text, agent: state.agent, planFirst: prompt.planFirst)
+        state.isTurnRunning = true
+        state.planIsWaiting = false
+        record.planIsWaiting = false
+        state.activity = Activity(.agentWorking, "Starting \(state.agent.displayName)…")
+        Task { await begin(text, selection: selection, attachments: prompt.attachments) }
+    }
+
+    public func stop() {
+        guard state.isTurnRunning, let turn, !turn.isEnding else { return }
+        state.activity = Activity(.agentWorking, "Stopping…")
+        self.turn?.stopAsked = true
+        slicing?.cancel()
+        if let agent { Task { await agent.session.cancel() } }
+    }
+
+    public func answer(permission id: String, with answer: PermissionAnswer) {
+        guard let agent, setPermission(id, to: answer == .allow ? .allowed : .denied) else { return }
+        state.activity = Activity(.agentWorking, "\(agent.kind.displayName) is working…")
+        Task { await agent.session.answer(id, with: answer) }
+    }
+
+    public func selectAgent(_ agent: AgentKind) {
+        guard !state.isTurnRunning, agent != state.agent else { return }
+        if state.planIsWaiting {
+            // The other agent has not seen it, so it could not go ahead with it.
+            state.planIsWaiting = false
+            record.planIsWaiting = false
+            log(.note("\(state.agent.displayName)’s plan was set aside, because \(agent.displayName) has not seen it."))
+        }
+        state.agent = agent
+        state.agentModel = nil
+        record.agent = agent
+    }
+
+    // MARK: starting a turn
+
+    private func begin(_ text: String, selection: FaceReference?, attachments: [URL]) async {
+        // Behind whatever the design was doing, a parameter change included.
+        await work.add { [self] in
+            await prepare()
+            endPreview()
+            // A value that did not build was never written, and the agent is about to write the code.
+            state.pendingValues = [:]
+            state.failedValue = nil
+        }.value
+        guard let turn, isPrepared else { return abandonTurn() }
+        do {
+            let agent = try await agentSession(for: turn.agent)
+            let notes = record.notesForAgent
+            let message = compose(text, selection: selection, attachments: folder.attach(attachments), notes: notes, to: agent, planFirst: turn.planFirst)
+            try await agent.session.send(message)
+            self.agent?.isNew = false
+            record.notesForAgent.removeAll { notes.contains($0) }
+            if self.turn?.stopAsked == true { await agent.session.cancel() }
+        } catch {
+            let reason = (error as? AgentFailure)?.message ?? error.localizedDescription
+            fail(reason, status: "\(turn.agent.displayName) could not start")
+            abandonTurn()
+        }
+    }
+
+    /// Ends a turn the agent never took. The failure has been said already.
+    private func abandonTurn() {
+        turn = nil
+        state.isTurnRunning = false
+        if state.activity.phase != .failed { rest() }
+    }
+
+    /// The session for an agent: the one that is running, or a new one that picks up the
+    /// conversation this design had with that agent before.
+    private func agentSession(for kind: AgentKind) async throws -> RunningAgent {
+        if let agent, agent.kind == kind { return agent }
+        if let other = agent {
+            agent = nil
+            await other.session.close()
+            log(.note("Switched to \(kind.displayName). It starts a conversation of its own and reads the design as it is now."))
+        }
+        guard let resume = record.agentSessions[kind] else { return try await startAgent(kind, resuming: nil) }
+        do {
+            return try await startAgent(kind, resuming: resume)
+        } catch {
+            // The agent no longer has that conversation, or cannot start at all. Starting afresh
+            // settles which: the second failure is the one to report.
+            record.agentSessions[kind] = nil
+            let agent = try await startAgent(kind, resuming: nil)
+            log(.note("\(kind.displayName) could not pick up the earlier conversation, so it starts a new one."))
+            return agent
+        }
+    }
+
+    private func startAgent(_ kind: AgentKind, resuming resume: String?) async throws -> RunningAgent {
+        let launch = AgentLaunch(
+            kind: kind, workingFolder: folder.url, resumeSessionID: resume, toolRelay: toolServer?.command, tools: tools)
+        let session = try environment.agents.makeSession(launch)
+        // Set before starting: Codex says which session it is while it starts.
+        let running = RunningAgent(session: session, kind: kind, isNew: resume == nil)
+        agent = running
+        Task { [weak self] in
+            for await event in session.events { self?.handle(event, from: session) }
+            self?.streamEnded(session)
+        }
+        do {
+            try await session.start()
+        } catch {
+            if agent?.session === session { agent = nil }
+            await session.close()
+            throw error
+        }
+        return running
+    }
+
+    private func compose(
+        _ text: String, selection: FaceReference?, attachments: [String], notes: [String], to agent: RunningAgent, planFirst: Bool
+    ) -> String {
+        var parts = [text]
+        if let selection {
+            parts.append("Selected face (the user clicked it in the 3D view; “this” refers to it):\n\(selection.description)")
+        }
+        if !attachments.isEmpty {
+            parts.append("Attached files, which you can open with Read: " + attachments.joined(separator: ", "))
+        }
+        var notes = notes
+        if agent.isNew, package.head != nil {
+            notes.insert("This design already has a part. Read \(folder.design.script.path.replacing(folder.url.path + "/", with: "")) as it is now before you change anything.", at: 0)
+        }
+        if !notes.isEmpty { parts.append("Since your last turn, in the app: " + notes.joined(separator: " ")) }
+        if planFirst {
+            parts.append("Plan first: say what you would do and how, and change nothing yet. Do not edit the design or call the build tool until the user tells you to go ahead.")
+        }
+        return parts.joined(separator: "\n\n")
+    }
+
+    // MARK: what the agent does
+
+    private func handle(_ event: AgentEvent, from session: any AgentSession) {
+        guard let agent, agent.session === session else { return }
+        let name = agent.kind.displayName
+        switch event {
+        case .sessionStarted(let id, let model):
+            if !model.isEmpty { state.agentModel = model }
+            if record.agentSessions[agent.kind] != id { record.agentSessions[agent.kind] = id }
+        case .textDelta(let text), .message(let text):
+            guard turn != nil else { return }
+            append(text)
+            state.activity = Activity(.agentWorking, "\(name) is writing…")
+        case .thinking:
+            guard turn != nil else { return }
+            state.activity = Activity(.agentWorking, "\(name) is thinking…")
+        case .toolStarted(let id, let tool, let input):
+            guard turn != nil else { return }
+            turn?.streaming = nil
+            let words = Words.tool(tool, input)
+            log(.activity(ToolActivity(toolID: id, tool: tool, running: words.running, done: words.done)))
+            state.activity = Activity(.agentWorking, "\(words.running)…")
+        case .toolFinished(let id, let ok, let detail):
+            // Of a tool the user stopped, an agent says what it was told, which is not a reason.
+            setTool(id, to: ok ? .ok : .failed, because: ok || turn?.stopAsked == true ? nil : Words.reason(detail))
+        case .permission(let request):
+            guard turn != nil else { return }
+            turn?.streaming = nil
+            log(.permission(PermissionCard(id: request.id, tool: request.tool, summary: Words.shortened(request.summary))))
+            state.activity = Activity(.waitingForUser, "\(name) is waiting for you")
+        case .permissionWithdrawn(let id):
+            setPermission(id, to: .withdrawn)
+        case .turnFinished(let result):
+            turnEnded(result.status)
+        case .error(let failure):
+            turn?.streaming = nil
+            log(.error(Words.shortened(failure.message)))
+            if failure.sessionEnded { agentIsGone(session) }
+        }
+    }
+
+    /// The end of the stream is the end of the session, and of any turn that was running.
+    private func streamEnded(_ session: any AgentSession) {
+        guard let agent, agent.session === session else { return }
+        agentIsGone(session)
+    }
+
+    private func agentIsGone(_ session: any AgentSession) {
+        guard let agent, agent.session === session else { return }
+        self.agent = nil
+        Task { await session.close() }
+        turnEnded(.failed)
+    }
+
+    private func append(_ text: String) {
+        if var item = turn?.streaming, case .assistant(let before) = item.kind {
+            // Shortened as a whole: a path may arrive in two pieces.
+            item.kind = .assistant(text: Words.shortened(before + text))
+            turn?.streaming = item
+            package.update(item)
+        } else {
+            // A new message starts without the blank line that set it apart from the last one.
+            let start = String(text.drop(while: \.isWhitespace))
+            guard !start.isEmpty else { return }
+            turn?.streaming = log(.assistant(text: Words.shortened(start)))
+        }
+    }
+
+    private func setTool(_ id: String, to state: ToolActivity.State, because reason: String? = nil) {
+        for var item in package.transcript.reversed() {
+            guard case .activity(var activity) = item.kind, activity.toolID == id, activity.state == .running else { continue }
+            activity.state = state
+            activity.reason = reason
+            item.kind = .activity(activity)
+            package.update(item)
+            return
+        }
+    }
+
+    /// Says whether there was such a request still waiting.
+    @discardableResult
+    private func setPermission(_ id: String, to state: PermissionCard.State) -> Bool {
+        for var item in package.transcript.reversed() {
+            guard case .permission(var card) = item.kind, card.id == id, card.state == .pending else { continue }
+            card.state = state
+            item.kind = .permission(card)
+            package.update(item)
+            return true
+        }
+        return false
+    }
+
+    // MARK: ending a turn
+
+    private func turnEnded(_ status: TurnStatus) {
+        guard let turn, !turn.isEnding else { return }
+        self.turn?.isEnding = true
+        self.turn?.streaming = nil
+        // Whatever was still open ends with the turn, whether or not the agent said so.
+        for item in package.transcript {
+            switch item.kind {
+            case .activity(let activity) where activity.state == .running: setTool(activity.toolID, to: .failed)
+            case .permission(let card) where card.state == .pending: setPermission(card.id, to: .withdrawn)
+            default: break
+            }
+        }
+        if status == .cancelled { log(.note("Stopped.")) }
+        // A build or slice the agent asked for may still be running. The agent is not waiting for it.
+        slicing?.cancel()
+        work.add { [self] in await finishTurn(turn, status) }
+    }
+
+    /// Brings what the agent left in the working folder into the document. A turn that changed
+    /// the code becomes one iteration; one that only asked or answered a question becomes none.
+    private func finishTurn(_ turn: Turn, _ status: TurnStatus) async {
+        let code = folder.code() ?? package.code
+        let changed = code != package.code
+        if changed {
+            record.tweaked = false
+            if built?.hash != WorkingFolder.hash(code) { await build(renderPreview: false) }
+            await recordIteration(kind: .agent, agent: turn.agent, summary: turn.prompt)
+        }
+        if turn.planFirst, status == .completed, !changed {
+            state.planIsWaiting = true
+            record.planIsWaiting = true
+        }
+        self.turn = nil
+        state.isTurnRunning = false
+        if changed { startSlice() } else { rest() }
+    }
+}
+
+extension TranscriptItem {
+    var isFromUser: Bool { if case .user = kind { true } else { false } }
+}

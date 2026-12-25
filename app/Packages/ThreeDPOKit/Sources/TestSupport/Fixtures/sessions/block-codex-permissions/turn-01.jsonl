@@ -1,0 +1,31 @@
+{"event":{"type":"textDelta","text":"I"}}
+{"event":{"type":"textDelta","text":"’ll"}}
+{"event":{"type":"textDelta","text":" request"}}
+{"event":{"type":"textDelta","text":" approval"}}
+{"event":{"type":"textDelta","text":" for"}}
+{"event":{"type":"textDelta","text":" that"}}
+{"event":{"type":"textDelta","text":" exact"}}
+{"event":{"type":"textDelta","text":" command"}}
+{"event":{"type":"textDelta","text":" and"}}
+{"event":{"type":"textDelta","text":" stop"}}
+{"event":{"type":"textDelta","text":" if"}}
+{"event":{"type":"textDelta","text":" you"}}
+{"event":{"type":"textDelta","text":" decline"}}
+{"event":{"type":"textDelta","text":"."}}
+{"event":{"type":"toolStarted","id":"exec-0a367800-91fc-4382-b3a1-1d6f18299a56","name":"Bash","input":{"command":"/bin/zsh -lc 'touch ../probe/allowed.txt'"}}}
+{"event":{"type":"permission","id":"codex-1","tool":"Bash","summary":"touch ../probe/allowed.txt","input":{"command":"/bin/zsh -lc 'touch ../probe/allowed.txt'"}}}
+{"awaitPermission":{"id":"codex-1","recorded":"allow"}}
+{"event":{"type":"toolFinished","id":"exec-0a367800-91fc-4382-b3a1-1d6f18299a56","ok":true,"detail":""}}
+{"event":{"type":"textDelta","text":"\n\n"}}
+{"event":{"type":"textDelta","text":"`"}}
+{"event":{"type":"textDelta","text":"touch"}}
+{"event":{"type":"textDelta","text":" ../"}}
+{"event":{"type":"textDelta","text":"probe"}}
+{"event":{"type":"textDelta","text":"/"}}
+{"event":{"type":"textDelta","text":"allowed"}}
+{"event":{"type":"textDelta","text":".txt"}}
+{"event":{"type":"textDelta","text":"`"}}
+{"event":{"type":"textDelta","text":" completed"}}
+{"event":{"type":"textDelta","text":" successfully"}}
+{"event":{"type":"textDelta","text":"."}}
+{"event":{"type":"turnFinished","status":"completed","inputTokens":28000,"outputTokens":89}}

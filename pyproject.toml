@@ -1,0 +1,29 @@
+[project]
+name = "3dpo"
+version = "0.1.0"
+description = "Design a part in code, slice it for a Bambu Lab printer without the slicer GUI, and hand it to Bambu Connect."
+requires-python = ">=3.12"
+dependencies = [
+    "build123d>=0.15.0",
+    "manifold3d>=4",
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.5",
+    "trimesh>=5.2.6",
+]
+
+[project.scripts]
+3dpo = "threedpo.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+# Python module names cannot start with a digit, so the package is "threedpo".
+[tool.hatch.build.targets.wheel]
+packages = ["src/threedpo"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

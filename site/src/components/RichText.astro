@@ -1,0 +1,12 @@
+---
+/** A sentence from the site's data, with its links. */
+import type { Text } from '../data/site';
+
+interface Props {
+  text: Text;
+}
+---
+
+{Astro.props.text.map((piece) =>
+  typeof piece === 'string' ? piece : <a href={piece.href}>{piece.text}</a>,
+)}

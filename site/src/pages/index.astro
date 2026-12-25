@@ -1,0 +1,123 @@
+---
+import Demo from '../components/Demo.astro';
+import GetApp from '../components/GetApp.astro';
+import RichText from '../components/RichText.astro';
+import { limits, page, release, steps } from '../data/site';
+import Base from '../layouts/Base.astro';
+---
+
+<Base>
+  <main id="main" tabindex="-1" class="wrap">
+    <section class="hero">
+      <div class="hero-copy">
+        <h1>{page.heading}</h1>
+        <div>
+          <p class="introduction">{page.introduction}</p>
+          <p class="status"><RichText text={release.status} /></p>
+        </div>
+      </div>
+      <Demo />
+    </section>
+
+    <section class="steps" aria-labelledby="steps-heading">
+      <h2 id="steps-heading">{steps.heading}</h2>
+      <ol>
+        {steps.items.map((step) => (
+          <li>
+            <h3>{step.name}</h3>
+            <p>{step.body}</p>
+          </li>
+        ))}
+      </ol>
+    </section>
+
+    <GetApp />
+
+    <section class="limits" aria-labelledby="limits-heading">
+      <h2 id="limits-heading">{limits.heading}</h2>
+      <ul>
+        {limits.items.map((item) => (
+          <li>{item}</li>
+        ))}
+      </ul>
+    </section>
+  </main>
+</Base>
+
+<style>
+  main:focus {
+    outline: none;
+  }
+  .hero {
+    display: grid;
+    gap: clamp(24px, 3vw, 40px);
+    padding-block: clamp(8px, 1.5vw, 20px) clamp(56px, 8vw, 104px);
+  }
+  .hero-copy {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 6fr);
+    align-items: end;
+    gap: 16px clamp(28px, 5vw, 72px);
+  }
+  h1 {
+    font-size: clamp(2.75rem, 5.6vw, 4.25rem);
+  }
+  .introduction {
+    max-width: 54ch;
+    font-size: 1.0625rem;
+    text-wrap: pretty;
+  }
+  .status {
+    margin-top: 10px;
+    color: var(--orange-dark);
+    font-weight: 600;
+  }
+  h2 {
+    font-size: clamp(1.75rem, 3.2vw, 2.5rem);
+  }
+  .steps ol {
+    display: grid;
+    margin: 32px 0 0;
+    padding: 0;
+    border-top: 2px solid var(--ink);
+    list-style: none;
+  }
+  .steps li {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 4px clamp(28px, 5vw, 72px);
+    padding-block: 22px;
+    border-bottom: 1px solid var(--line-strong);
+  }
+  .steps h3 {
+    font-size: 1.5rem;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+  .steps p {
+    max-width: 58ch;
+  }
+  .limits {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 16px clamp(28px, 5vw, 72px);
+    padding-block: clamp(56px, 8vw, 104px) clamp(40px, 6vw, 72px);
+  }
+  .limits ul {
+    display: grid;
+    gap: 10px;
+    max-width: 58ch;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--muted);
+    font-size: 0.9375rem;
+  }
+  @media (max-width: 820px) {
+    .hero-copy,
+    .steps li,
+    .limits {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

@@ -1,0 +1,34 @@
+---
+import Base from '../layouts/Base.astro';
+---
+
+<Base
+  noindex
+  title="Page not found — 3-DPO — Brian Runnells"
+  description="There is no page at this address. Go back to 3-DPO."
+>
+  <main id="main" tabindex="-1" class="wrap">
+    <h1>Page not found</h1>
+    <p>
+      There’s no page at this address. <a href="/">Back to 3-DPO</a>
+    </p>
+  </main>
+</Base>
+
+<style>
+  main {
+    min-height: 60svh;
+    padding-block: clamp(40px, 10vw, 128px);
+  }
+  h1 {
+    max-width: 14ch;
+    font-size: clamp(2.5rem, 6vw, 4.5rem);
+  }
+  p {
+    margin-top: 24px;
+  }
+  a {
+    display: inline-block;
+    padding-block: 4px;
+  }
+</style>

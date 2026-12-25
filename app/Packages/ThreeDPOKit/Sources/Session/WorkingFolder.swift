@@ -1,0 +1,104 @@
+import Core
+import CryptoKit
+import Foundation
+
+/// The folder a design is worked on in. It belongs to the agent and the engine and is outside
+/// the document: nothing but the document writes into an open package, so a turn happens here and
+/// its result is brought into the document when the turn ends.
+///
+/// Everything in it can be made again from the document, so it may be deleted while the
+/// document is closed.
+struct WorkingFolder: Sendable {
+    let design: DesignLocation
+
+    var url: URL { design.workingFolder }
+
+    /// Both agents find their instructions under their own file name.
+    static let instructionFiles = ["AGENTS.md", "CLAUDE.md"]
+    static let attachmentsFolder = "attachments"
+
+    /// Makes the folder, or brings one that is already there into line with the document.
+    func prepare(code: String, printerSettings: String, instructions: String, sources: [String: Data]) throws {
+        try FileManager.default.createDirectory(at: design.folder, withIntermediateDirectories: true)
+        try write(printerSettings: printerSettings)
+        try write(instructions: instructions)
+        for (name, data) in sources { try write(data, to: design.folder.appending(component: name)) }
+        try write(code: code)
+    }
+
+    func write(instructions: String) throws {
+        for name in Self.instructionFiles { try write(Data(instructions.utf8), to: url.appending(component: name)) }
+    }
+
+    func write(printerSettings: String) throws {
+        try write(Data(printerSettings.utf8), to: url.appending(component: PackageLayout.printer))
+    }
+
+    func write(code: String) throws {
+        try write(Data(code.utf8), to: design.script)
+    }
+
+    /// The design's code as it is now. `nil` if the file is gone or is not text.
+    func code() -> String? {
+        try? String(contentsOf: design.script, encoding: .utf8)
+    }
+
+    /// Copies files the user attached to where the agent can read them, and returns their paths
+    /// relative to the folder.
+    func attach(_ files: [URL]) -> [String] {
+        let folder = url.appending(component: Self.attachmentsFolder)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return files.compactMap { file in
+            var name = file.lastPathComponent
+            var copy = 1
+            while FileManager.default.fileExists(atPath: folder.appending(component: name).path) {
+                copy += 1
+                let base = file.deletingPathExtension().lastPathComponent
+                name = file.pathExtension.isEmpty ? "\(base) \(copy)" : "\(base) \(copy).\(file.pathExtension)"
+            }
+            do {
+                try FileManager.default.copyItem(at: file, to: folder.appending(component: name))
+                return "./\(Self.attachmentsFolder)/\(name)"
+            } catch {
+                return nil
+            }
+        }
+    }
+
+    /// Where the app keeps the sliced file: beside the working folder, not in it. The slicer
+    /// leaves the file in the design's folder, where the design's own code and the agent can
+    /// write, so what may later go to the printer is a copy made the moment the slice ends, in a
+    /// folder that only the app writes.
+    var printFolder: URL {
+        url.deletingLastPathComponent().appending(component: url.lastPathComponent + "-print")
+    }
+
+    /// Copies a file the slicer has just written to `printFolder` and returns the copy.
+    func keep(printFile: URL) throws -> URL {
+        // Read and written as bytes, so that what is kept is a plain file whatever was there.
+        let data = try Data(contentsOf: printFile)
+        try FileManager.default.createDirectory(at: printFolder, withIntermediateDirectories: true)
+        let kept = printFolder.appending(component: printFile.lastPathComponent)
+        try data.write(to: kept, options: .atomic)
+        return kept
+    }
+
+    /// Puts an imported project where only the app writes, for the slicer to read.
+    func keep(project: Data) throws -> URL {
+        let file = printFolder.appending(component: "project.3mf")
+        try write(project, to: file)
+        return file
+    }
+
+    /// A file that already says the same is left alone, so that its date does not change.
+    private func write(_ data: Data, to file: URL) throws {
+        if (try? Data(contentsOf: file)) == data { return }
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: file, options: .atomic)
+    }
+
+    /// The same hash the document files an iteration's code under.
+    static func hash(_ code: String) -> String {
+        SHA256.hash(data: Data(code.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+}

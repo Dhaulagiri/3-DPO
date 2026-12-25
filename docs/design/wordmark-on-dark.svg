@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1890 560" role="img" aria-label="3-DPO">
+  <!-- The name, for a dark ground. The letters are drawn as lines of one width, as a nozzle would lay them, and use no font. -->
+  <defs>
+    <linearGradient id="bead" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc070"/><stop offset=".45" stop-color="#ff8f26"/><stop offset="1" stop-color="#d95f08"/></linearGradient>
+  </defs>
+  <g fill="none" stroke="#f7f4ee" stroke-width="84" stroke-linejoin="round" stroke-linecap="butt">
+    <path stroke-linejoin="miter" stroke-miterlimit="8" d="M62 92 H292 L180 242 A118 118 0 1 1 72 398"/>
+    <path stroke-linejoin="miter" d="M662 92 V468 H746 A188 188 0 0 0 746 92 Z"/>
+    <path stroke-linejoin="miter" d="M1096 510 V92 H1206 A114 114 0 0 1 1206 320 H1096"/>
+    <circle cx="1632" cy="280" r="188"/>
+  </g>
+  <g transform="translate(24 0)">
+    <path fill="url(#bead)" d="M404 236 C436 226 462 238 492 234 C520 230 552 230 552 278 C552 326 522 326 494 322 C464 318 436 332 404 322 C378 314 366 300 366 279 C366 258 380 243 404 236 Z"/>
+    <path fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="10" stroke-linecap="round" d="M404 256 C436 247 464 257 512 251"/>
+  </g>
+</svg>
