@@ -14,7 +14,7 @@ enum PinProblem: LocalizedError {
             let one = numbers.count == 1
             let which = numbers.map(String.init).formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
             return "\(one ? "Pin" : "Pins") \(which) \(one ? "is" : "are") no longer on the part, because the part has changed since. "
-                + "The request was not sent. Place \(one ? "the pin" : "the pins") again and send it again."
+                + "The request was not sent. Move \(one ? "the pin" : "the pins") onto the part and send it again."
         case .onEarlierIteration:
             return "The pins are on an earlier iteration, and only the current part can be changed. "
                 + "The request was not sent. Restore that iteration first, or put the pins on the current part."

@@ -139,6 +139,8 @@ import Testing
             #expect(Controls.words(in: window.window).contains("Bambu Connect was not found on this Mac"))
             #expect(!Controls.press("Send to Bambu Connect", in: window.window))
             #expect(links.opened.isEmpty)
+            #expect(Controls.press("Open Bambu Lab’s Page", in: window.window))
+            #expect(links.opened == [ExternalTool.bambuConnect.page])
         }
     }
 

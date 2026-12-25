@@ -98,11 +98,12 @@ public final class Session: DesignActions {
     public init(package: DesignPackage, record saved: SessionRecord? = nil, undoManager: UndoManager, environment: SessionEnvironment) {
         self.package = package
         self.environment = environment
-        var record = saved ?? SessionRecord(designName: environment.designName)
+        var record = saved ?? SessionRecord(designName: environment.designName, models: environment.models())
         if !Self.foldersInUse.insert(record.workingFolder).inserted {
             // An agent's conversation belongs to the folder it began in, so the copy starts its own.
             record.workingFolder = UUID()
             record.agentSessions = [:]
+            record.sessionModels = [:]
             Self.foldersInUse.insert(record.workingFolder)
         }
         self.record = record
@@ -111,6 +112,7 @@ public final class Session: DesignActions {
         editor = DesignEditor(package: package, undoManager: undoManager)
         state = DesignState(agent: record.agent, planIsWaiting: record.planIsWaiting, source: package.sourceAttribution, units: environment.units())
 
+        state.chosenModel = record.models[record.agent]
         if package.printerSettings == nil { package.setPrinterSettings(environment.template.printerSettings) }
         state.printer = PrinterSettings(toml: printerSettings())
         showSource()

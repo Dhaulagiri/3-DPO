@@ -15,6 +15,9 @@ public protocol DesignActions: AnyObject {
     func answer(permission id: String, with answer: PermissionAnswer)
     /// Chooses the agent the next prompt goes to. A different agent starts a new conversation.
     func selectAgent(_ agent: AgentKind)
+    /// Chooses the model the agent works with in this design, from the next prompt on and in the
+    /// same conversation. `nil` is the agent's default.
+    func selectModel(_ model: String?)
 
     // MARK: the part
 
@@ -91,6 +94,18 @@ public struct Prompt: Hashable, Sendable {
         if !written.isEmpty { return written }
         guard pins.contains(where: { !$0.line.isEmpty }) else { return nil }
         return pins.count == 1 ? "Make the change noted at the pin." : "Make the changes noted at the pins."
+    }
+}
+
+/// A prompt with pins that never reached the agent. The window puts it back in the prompt field, so
+/// that the pins and their notes do not have to be made again.
+public struct ReturnedPrompt: Hashable, Sendable, Identifiable {
+    public let id: UUID
+    public var prompt: Prompt
+
+    public init(id: UUID = UUID(), _ prompt: Prompt) {
+        self.id = id
+        self.prompt = prompt
     }
 }
 

@@ -10,7 +10,7 @@ public struct Pin: Hashable, Sendable, Identifiable {
     public static let longestNote = 300
 
     /// From 1. It is what the pin shows, and what the user and the agent call it.
-    public fileprivate(set) var number: Int
+    public let number: Int
     /// As typed, cut at `longestNote`.
     public fileprivate(set) var note: String
     /// The face it is on, in the mesh on screen when it was placed. Always 0 for a plain mesh.
@@ -27,13 +27,17 @@ public struct Pin: Hashable, Sendable, Identifiable {
     public var line: String { note.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
 }
 
-/// The pins of one request, numbered 1, 2, 3 in the order they were placed. This is the one place
-/// that keeps to the limits: it never holds more than `most` pins or a note that is too long.
+/// The pins of one request, numbered 1, 2, 3 in the order they were placed. A pin keeps its number
+/// for as long as it is there, and the number of one that was taken away is not given to another: the
+/// user may have written "pin 3" somewhere. This is the one place that keeps to the limits: it never
+/// holds more than `most` pins or a note that is too long.
 public struct PinList: Hashable, Sendable, RandomAccessCollection {
     /// The most pins a request can have.
     public static let most = 12
 
     private var pins: [Pin] = []
+    /// The highest number given so far. An empty list starts again from 1.
+    private var last = 0
 
     public init() {}
 
@@ -43,14 +47,29 @@ public struct PinList: Hashable, Sendable, RandomAccessCollection {
 
     public var isFull: Bool { pins.count >= Self.most }
 
+    /// The number the next pin gets.
+    public var nextNumber: Int { last + 1 }
+
+    /// The pin with this number, if it is there.
+    public func pin(_ number: Int) -> Pin? { index(of: number).map { pins[$0] } }
+
+    /// The pins that these words name by number, "pin 2" or "pins 2 and 3", and that were taken away.
+    public func removed(namedIn words: String) -> [Int] {
+        var named: Set<Int> = []
+        for match in words.matches(of: /(?i)\bpins?\s+(\d{1,3}(?:(?:\s*,\s*(?:and\s+|or\s+)?|\s*&\s*|\s+and\s+|\s+or\s+)\d{1,3})*)\b/) {
+            named.formUnion(match.1.matches(of: /\d+/).compactMap { Int($0.output) })
+        }
+        return named.filter { $0 >= 1 && $0 <= last && pin($0) == nil }.sorted()
+    }
+
     /// Puts a pin where the user clicked and returns its number. `nil` if there are `most`
     /// already, or if the click does not say where on the face it was.
     @discardableResult
     public mutating func add(_ pick: FacePick, note: String = "") -> Int? {
         guard !isFull, let point = pick.point, point.count == 3 else { return nil }
-        let number = pins.count + 1
-        pins.append(Pin(number: number, note: Self.cut(note), face: pick.face, point: point, normal: pick.normal))
-        return number
+        last += 1
+        pins.append(Pin(number: last, note: Self.cut(note), face: pick.face, point: point, normal: pick.normal))
+        return last
     }
 
     /// Moves a pin to another spot. It keeps its number and its note.
@@ -64,14 +83,14 @@ public struct PinList: Hashable, Sendable, RandomAccessCollection {
         pins[index].note = Self.cut(note)
     }
 
-    /// Takes a pin away. Those after it move up one number, so that there is never a gap.
+    /// Takes a pin away. The others keep their numbers.
     public mutating func remove(_ number: Int) {
         guard let index = index(of: number) else { return }
         pins.remove(at: index)
-        for later in index..<pins.count { pins[later].number = later + 1 }
+        if pins.isEmpty { last = 0 }
     }
 
-    private func index(of number: Int) -> Int? { pins.indices.contains(number - 1) ? number - 1 : nil }
+    private func index(of number: Int) -> Int? { pins.firstIndex { $0.number == number } }
 
     private static func cut(_ note: String) -> String { String(note.prefix(Pin.longestNote)) }
 }

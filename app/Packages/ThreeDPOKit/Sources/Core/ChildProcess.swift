@@ -82,9 +82,12 @@ public final class ChildProcess: Sendable {
     /// in that group. Its input is a pipe that only the app holds open, so the input ends when the
     /// app does, however that comes about. It is started before the process can be collected, so
     /// the id cannot have come to mean another process, and it is stopped with the group.
+    ///
+    /// `awayFromTerminal` has it lead a session of its own, so that nothing it starts can ask a
+    /// question in the terminal the app may have been opened from.
     public init(
         executable: URL, arguments: [String], environment: [String: String], workingFolder: URL,
-        watcher makeWatcher: ((pid_t) -> Watcher)? = nil
+        awayFromTerminal: Bool = false, watcher makeWatcher: ((pid_t) -> Watcher)? = nil
     ) throws {
         var pipes: [[Int32]] = []
         do {
@@ -96,7 +99,7 @@ public final class ChildProcess: Sendable {
             }
             pid = try Self.spawn(
                 executable.path, arguments, environment: environment.map { "\($0.key)=\($0.value)" }, in: workingFolder.path,
-                streams: [pipes[0][0], pipes[1][1], pipes[2][1]], group: 0)
+                streams: [pipes[0][0], pipes[1][1], pipes[2][1]], group: 0, ownSession: awayFromTerminal)
         } catch {
             pipes.joined().forEach { close($0) }
             throw error
@@ -216,7 +219,7 @@ public final class ChildProcess: Sendable {
     // MARK: inside
 
     private static func spawn(
-        _ path: String, _ arguments: [String], environment: [String], in folder: String, streams: [Int32], group: pid_t
+        _ path: String, _ arguments: [String], environment: [String], in folder: String, streams: [Int32], group: pid_t, ownSession: Bool = false
     ) throws -> pid_t {
         var actions: posix_spawn_file_actions_t?
         posix_spawn_file_actions_init(&actions)
@@ -238,7 +241,8 @@ public final class ChildProcess: Sendable {
         posix_spawnattr_setsigmask(&attributes, &none)
         posix_spawnattr_setsigdefault(&attributes, &all)
         posix_spawnattr_setflags(&attributes, Int16(
-            POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF))
+            // The leader of a session leads a group too, so it is stopped with what it started all the same.
+            (ownSession ? POSIX_SPAWN_SETSID : POSIX_SPAWN_SETPGROUP) | POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF))
         posix_spawnattr_setpgroup(&attributes, group)
 
         var argv = ([path] + arguments).map { strdup($0) }

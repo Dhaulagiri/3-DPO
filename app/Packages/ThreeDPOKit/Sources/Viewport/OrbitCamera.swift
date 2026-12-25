@@ -1,4 +1,5 @@
 import Core
+import CoreGraphics
 import simd
 
 /// The views CAD tools offer by name.
@@ -51,6 +52,13 @@ struct Lens: Equatable {
     }
     /// The middle of the uncovered part, in clip space.
     var centre: SIMD2<Float> { SIMD2((left - right) / width, (bottom - top) / height) }
+
+    /// Where a point of the part lands in the view, from its lower left, or `nil` if it is behind the eye.
+    func project(_ point: SIMD3<Float>, from camera: OrbitCamera) -> CGPoint? {
+        let p = projection(near: 1, far: 2) * camera.viewMatrix * SIMD4(point, 1)
+        guard p.w > 0 else { return nil }
+        return CGPoint(x: CGFloat(p.x / p.w + 1) / 2 * CGFloat(width), y: CGFloat(p.y / p.w + 1) / 2 * CGFloat(height))
+    }
 
     /// Right-handed perspective into Metal's clip space, where z runs from 0 to 1.
     func projection(near n: Float, far f: Float) -> simd_float4x4 {

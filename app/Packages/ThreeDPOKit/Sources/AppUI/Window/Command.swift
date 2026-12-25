@@ -11,6 +11,7 @@ enum Command: String, CaseIterable {
     case zoomIn, zoomOut, zoomToFit, viewTop, viewFront, viewRight, viewIsometric
     // Part
     case nextFace, previousFace, askAboutThis, clearSelection
+    case placePins, pinSelection, nextPin, previousPin, movePin, removePin
     case goBack, restoreShown, returnToCurrent, pinShown
     case importModel, preparePrintFile
     // Share, in the File menu
@@ -35,6 +36,12 @@ enum Command: String, CaseIterable {
         case .previousFace: "Select Previous Face"
         case .askAboutThis: "Ask About This"
         case .clearSelection: "Clear Selection"
+        case .placePins: "Place Pins on the Part"
+        case .pinSelection: "Put Pin on Selected Face"
+        case .nextPin: "Select Next Pin"
+        case .previousPin: "Select Previous Pin"
+        case .movePin: "Move Pin"
+        case .removePin: "Remove Pin"
         case .goBack: "Go Back One Iteration"
         case .restoreShown: "Restore Shown Iteration"
         case .returnToCurrent: "Return to Current Iteration"
@@ -62,6 +69,7 @@ enum Command: String, CaseIterable {
         case .zoomOut: "minus.magnifyingglass"
         case .zoomToFit: "arrow.up.left.and.down.right.magnifyingglass"
         case .askAboutThis: "text.bubble"
+        case .placePins: "mappin"
         case .goBack: "arrow.uturn.backward"
         case .preparePrintFile: "printer"
         case .stop: "stop.fill"
@@ -89,6 +97,12 @@ enum Command: String, CaseIterable {
         case .nextFace: ("]", [.command, .option])
         case .previousFace: ("[", [.command, .option])
         case .askAboutThis: ("a", [.command, .shift])
+        case .placePins: ("p", [.command, .shift])
+        case .pinSelection: ("p", [.command, .control])
+        case .nextPin: ("]", [.command, .control])
+        case .previousPin: ("[", [.command, .control])
+        case .movePin: ("m", [.command, .control])
+        case .removePin: ("\u{8}", [.command, .control])
         case .goBack: ("[", .command)
         case .preparePrintFile: ("p", [.command, .option])
         case .send: ("\r", .command)
@@ -123,6 +137,11 @@ extension WindowModel {
         case .zoomIn, .zoomOut, .zoomToFit, .viewTop, .viewFront, .viewRight, .viewIsometric: state.hasPart
         case .nextFace, .previousFace: state.mesh?.isCAD == true && canPick
         case .askAboutThis, .clearSelection: state.selection != nil
+        case .placePins: pins.placing != nil || canAddPin
+        case .pinSelection: canPinSelection
+        case .nextPin, .previousPin: earlierRequest != nil || !pins.list.isEmpty
+        case .movePin: pins.selected != nil && earlierRequest == nil && canPlacePins
+        case .removePin: pins.selected != nil && earlierRequest == nil
         case .goBack: !state.isTurnRunning && state.previewing == nil && hasEarlierIteration
         case .restoreShown: state.previewing.map(canRestore) ?? false
         case .returnToCurrent: state.previewing != nil
@@ -152,6 +171,7 @@ extension WindowModel {
         case .showConversation: layout.inspectorShown && layout.segment == .conversation
         case .showDesign: layout.inspectorShown && layout.segment == .design
         case .planFirst: planFirst
+        case .placePins: pins.placing == .new
         case .useClaude: state.agent == .claude
         case .useCodex: state.agent == .codex
         default: false
@@ -163,6 +183,8 @@ extension WindowModel {
         switch command {
         case .toggleSidebar where layout.sidebarShown: "Hide Iterations"
         case .toggleInspector where layout.inspectorShown: "Hide Inspector"
+        case .movePin: pins.selected.map { "Move Pin \($0)" } ?? command.title
+        case .removePin: pins.selected.map { "Remove Pin \($0)" } ?? command.title
         case .pinShown where shownIteration?.pinned == true: "Unpin Iteration"
         default: command.title
         }
@@ -185,7 +207,13 @@ extension WindowModel {
         case .previousFace: viewport.previousFace()
         case .askAboutThis: showConversation(focusingPrompt: true)
         case .clearSelection: actions.selectFace(nil)
-        case .goBack: actions.goBack()
+        case .placePins: togglePlacing()
+        case .pinSelection: pinSelection()
+        case .nextPin: stepPin(by: 1)
+        case .previousPin: stepPin(by: -1)
+        case .movePin: if let selected = pins.selected { movePin(selected) }
+        case .removePin: if let selected = pins.selected { removePin(selected) }
+        case .goBack: changePart { [actions] in actions.goBack() }
         case .restoreShown: if let id = state.previewing { restore(id) }
         case .returnToCurrent: if let head = state.head { show(head) }
         case .pinShown: if let shown = shownIteration { actions.setPinned(!shown.pinned, for: shown.id) }

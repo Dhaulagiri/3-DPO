@@ -212,6 +212,7 @@ public final class ScriptedAgentLauncher: AgentLauncher {
         var waiting: [ScriptedSession]
         var launches: [AgentLaunch] = []
         var sessions: [ScriptedAgent] = []
+        var models: [AgentKind: [AgentModel]] = [:]
     }
 
     private let state: Mutex<State>
@@ -234,6 +235,10 @@ public final class ScriptedAgentLauncher: AgentLauncher {
     public var launches: [AgentLaunch] { state.withLock { $0.launches } }
     /// The sessions made so far, in order.
     public var sessions: [ScriptedAgent] { state.withLock { $0.sessions } }
+
+    /// What the agents say they can work with.
+    public func offer(_ models: [AgentModel], for agent: AgentKind) { state.withLock { $0.models[agent] = models } }
+    public func models(of agent: AgentKind) async throws -> [AgentModel] { state.withLock { $0.models[agent] ?? [] } }
 
     public func makeSession(_ launch: AgentLaunch) throws -> any AgentSession {
         try state.withLock { state in

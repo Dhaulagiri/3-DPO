@@ -27,6 +27,7 @@ struct PartArea: View {
                 controller: model.viewport,
                 summary: summary,
                 marks: (state.size ?? []).map { state.units.lengthText(millimetres: $0) },
+                pins: model.viewportPins,
                 faceName: name,
                 onPick: { model.pick($0) },
                 menu: { GeometryMenu(model: model, pick: $0) })
@@ -34,7 +35,14 @@ struct PartArea: View {
         }
         .onChange(of: [state.size ?? [], [Double(state.pendingValues.count)]], initial: true) { model.partChanged() }
         .overlay { if !state.hasPart { NoPart(model: model).allowsHitTesting(state.buildError != nil) } }
-        .overlay(alignment: .top) { if let id = state.previewing { PreviewBanner(model: model, iteration: id).padding(12) } }
+        .overlay(alignment: .top) {
+            VStack(spacing: 8) {
+                if let id = state.previewing { PreviewBanner(model: model, iteration: id) }
+                if let request = model.earlierRequest { EarlierPinsCard(model: model, request: request) }
+                if let placing = model.pins.placing { PlacingBanner(model: model, placing: placing) }
+            }
+            .padding(12)
+        }
         .overlay(alignment: .bottom) {
             PartFooter(model: model, width: width)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
@@ -50,7 +58,7 @@ struct PartArea: View {
     /// the bottom, and room for the sizes beside the part.
     private func margins(_ panes: EdgeInsets) -> EdgeInsets {
         let marks = look.space.marks
-        return EdgeInsets(top: panes.top + 8, leading: panes.leading + marks,
+        return EdgeInsets(top: panes.top + 8 + (model.earlierRequest == nil ? 0 : EarlierPinsCard.height), leading: panes.leading + marks,
                           bottom: panes.bottom + look.space.floating + footerHeight + marks, trailing: panes.trailing + look.space.markWords)
     }
 
@@ -59,8 +67,13 @@ struct PartArea: View {
         guard state.hasPart else { return "No part yet" }
         let faces = state.mesh.map { $0.isCAD ? "\($0.faces.count) faces" : "an imported model" }
         let colours = model.pieces.count > 1 ? model.pieces.map { "\($0.name) in \($0.colourName.lowercased())" }.joined(separator: ", ") : nil
-        return [state.size.map { state.units.spokenSizeText(millimetres: $0) }, faces, colours, state.previewing == nil ? nil : "an earlier iteration"]
+        return [state.size.map { state.units.spokenSizeText(millimetres: $0) }, faces, colours, state.previewing == nil ? nil : "an earlier iteration", pins]
             .compactMap { $0 }.joined(separator: ", ")
+    }
+
+    private var pins: String? {
+        let count = model.viewportPins.pins.count
+        return count == 0 ? nil : count == 1 ? "1 pin" : "\(count) pins"
     }
 
     /// What VoiceOver calls a face. The selected one has the engine's fuller description.
@@ -100,9 +113,14 @@ struct GeometryMenu: View {
     var body: some View {
         if let pick, model.canPick {
             Button(Command.askAboutThis.title) { model.ask(about: pick) }
+            Button("Put Pin \(model.pins.list.nextNumber) Here") { model.placePin(at: pick) }.disabled(!model.canAddPin)
+        }
+        if pick == nil, model.isEnabled(.removePin) {
+            button(.movePin)
+            button(.removePin)
         }
         if model.isEnabled(.clearSelection) { button(.clearSelection) }
-        if pick != nil && model.canPick || model.isEnabled(.clearSelection) { Divider() }
+        if pick != nil && model.canPick || model.isEnabled(.clearSelection) || model.isEnabled(.removePin) { Divider() }
         ForEach([Command.zoomToFit, .viewTop, .viewFront, .viewRight, .viewIsometric], id: \.self) { button($0) }
         Divider()
         button(.preparePrintFile)
