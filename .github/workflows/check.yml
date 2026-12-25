@@ -32,7 +32,9 @@ jobs:
         with:
           install_args: python uv
       - uses: ./.github/actions/bambu-studio
-      - run: uv run pytest -q -rs
+      # -rs lists what skipped, and a test still running after five minutes has every thread's
+      # stack printed, so a hang says where it is before the job's time runs out.
+      - run: uv run pytest -q -rs -o faulthandler_timeout=300
 
   # The app needs macOS 27, which only the xcode-27 machines have. Its own tests start the real
   # engine and slicer too, so this is the whole of scripts/check.sh, the toolkit's tests included.
