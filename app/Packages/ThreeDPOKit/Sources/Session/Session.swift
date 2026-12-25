@@ -47,6 +47,10 @@ public final class Session: DesignActions {
     var agent: RunningAgent?
     var turn: Turn?
 
+    /// Counts `restoreVersion`, which moves the head at once, past the work that is waiting. What
+    /// was asked for before it is not recorded on top of what the user went back to.
+    var restorations = 0
+
     // The part. See Session+Build.
     /// The last full build of the code in the working folder.
     var built: Built?

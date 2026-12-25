@@ -125,6 +125,7 @@ extension Session {
         commitTimer = nil
         if state.isTurnRunning { stop() }
         withdrawPrintFile()
+        restorations += 1
         editor.restoreVersion(version)
         work.add { [self] in
             await prepare()

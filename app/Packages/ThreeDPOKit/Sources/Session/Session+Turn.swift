@@ -16,6 +16,8 @@ struct Turn {
     var prompt: String
     var agent: AgentKind
     var planFirst: Bool
+    /// `Session.restorations` when the prompt was sent.
+    var restorations: Int
     /// The assistant's message that text is being added to.
     var streaming: TranscriptItem?
     /// Stop was asked for before the agent had the prompt.
@@ -37,7 +39,7 @@ extension Session {
         // A face that no longer exists is not described to the agent as if it did.
         let selection = state.selection.flatMap { $0.face != nil || $0.reference.signature.isPoint ? $0.reference : nil }
         log(.user(text: text, selection: selection?.label, attachments: prompt.attachments.map(\.lastPathComponent)))
-        turn = Turn(prompt: text, agent: state.agent, planFirst: prompt.planFirst)
+        turn = Turn(prompt: text, agent: state.agent, planFirst: prompt.planFirst, restorations: restorations)
         state.isTurnRunning = true
         state.planIsWaiting = false
         record.planIsWaiting = false
@@ -299,13 +301,15 @@ extension Session {
     /// the code becomes one iteration; one that only asked or answered a question becomes none.
     private func finishTurn(_ turn: Turn, _ status: TurnStatus) async {
         let code = folder.code() ?? package.code
-        let changed = code != package.code
-        if changed {
+        var changed = code != package.code
+        if changed, turn.restorations == restorations {
             record.tweaked = false
             if !isBuilt(code) { await build(renderPreview: false) }
-            await recordIteration(kind: .agent, agent: turn.agent, summary: turn.prompt)
-        } else if built != nil, !isBuilt(code) {
-            // It tried something, or wrote among the generated files, and put the code back.
+            changed = await recordIteration(kind: .agent, agent: turn.agent, summary: turn.prompt, asked: turn.restorations)
+        } else if changed || (built != nil && !isBuilt(code)) {
+            // It tried something, or wrote among the generated files, and put the code back. Or the
+            // user went back to an old version of the file meanwhile, and what it left is dropped.
+            changed = false
             await adoptHead(tellingAgent: false)
         }
         if turn.planFirst, status == .completed, !changed {

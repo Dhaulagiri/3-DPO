@@ -105,6 +105,78 @@ import Testing
         #expect(bench.session.record.notesForAgent.isEmpty)
     }
 
+    // MARK: an old version of the file
+
+    /// The document as it is now, read as the system hands an old version of its file over.
+    private func version(of bench: Bench) throws -> DesignPackage {
+        try DesignPackage(fileWrapper: bench.package.fileWrapper())
+    }
+
+    /// Restores `version` while `change` is behind other work, or already being built.
+    private func expectRestored(
+        _ version: DesignPackage, in bench: Bench, past change: () async throws -> Void, _ location: SourceLocation = #_sourceLocation
+    ) async throws {
+        let (count, other) = (bench.iterations.count, Gate())
+        bench.session.work.add { await other.wait() }
+        try await change()
+        bench.session.restoreVersion(version)
+        let restored = try #require(bench.head)
+        await other.open()
+        try await bench.settle()
+
+        #expect(bench.iterations.count == count + 1, sourceLocation: location)
+        #expect(bench.package.head == restored.id, "the design is where the user went back to", sourceLocation: location)
+        #expect(bench.package.code == version.code, sourceLocation: location)
+        #expect(bench.codeInWorkingFolder == version.code, sourceLocation: location)
+        #expect(bench.session.built?.hash == restored.codeHash, sourceLocation: location)
+        #expect(bench.state.size == restored.metrics?.size, sourceLocation: location)
+        #expect(bench.state.pendingValues.isEmpty, sourceLocation: location)
+        #expect(!bench.state.isTurnRunning, sourceLocation: location)
+    }
+
+    @Test func aParameterChangeThatWasWaitingIsNotPutOnTopOfARestoredVersion() async throws {
+        let bench = try await twoTurns()
+        let old = try version(of: bench)
+        try await bench.set("HEIGHT", to: 14)
+        try await expectRestored(old, in: bench) {
+            bench.session.setParameter("HEIGHT", to: .number(16))
+            try await bench.wait("the control to be still") { bench.session.commitTimer == nil }
+        }
+        #expect(!bench.session.record.notesForAgent.contains { $0.contains("to 16") })
+    }
+
+    @Test func aTurnThatWasEndingIsNotPutOnTopOfARestoredVersion() async throws {
+        let script = try Script.session(turns: [
+            [Script.started("s"), Script.write(Script.block()), Script.build, Script.ended()],
+            [Script.say("Working."), Script.write(Script.block(50)), Script.ended()],
+        ])
+        let bench = try Bench(scripts: [script], pace: .milliseconds(30))
+        try await bench.turn("A block")
+        let old = try version(of: bench)
+        try await bench.set("HEIGHT", to: 14)
+
+        bench.session.send(Prompt("Longer"))
+        try await bench.wait("the agent to be working") { bench.texts.last == "assistant: Working." }
+        try await expectRestored(old, in: bench) {
+            try await bench.wait("the turn to be ending") { bench.session.turn?.isEnding == true }
+        }
+    }
+
+    @Test func aTurnThatEndsAfterAVersionWasRestoredLeavesItAlone() async throws {
+        let script = try Script.session(turns: [
+            [Script.started("s"), Script.write(Script.block()), Script.build, Script.ended()],
+            [Script.say("Working."), .step(.awaitCancel), Script.write(Script.block(50)), Script.ended(.cancelled)],
+        ])
+        let bench = try Bench(scripts: [script], pace: .milliseconds(30))
+        try await bench.turn("A block")
+        let old = try version(of: bench)
+        try await bench.set("HEIGHT", to: 14)
+
+        bench.session.send(Prompt("Longer"))
+        try await bench.wait("the agent to be working") { bench.texts.last == "assistant: Working." }
+        try await expectRestored(old, in: bench) {}
+    }
+
     // MARK: undo and redo
 
     @Test func undoAndRedoOfAnAgentTurn() async throws {
