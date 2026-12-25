@@ -217,9 +217,9 @@ extension String {
 /// for its children or a folder for its contents, which a damaged package could provoke.
 extension FileWrapper {
     var children: [String: FileWrapper] { isDirectory ? fileWrappers ?? [:] : [:] }
-    var fileContents: Data? { isRegularFile ? regularFileContents : nil }
+    package var fileContents: Data? { isRegularFile ? regularFileContents : nil }
 
-    func child(_ path: String) -> FileWrapper? {
+    package func child(_ path: String) -> FileWrapper? {
         path.split(separator: "/").reduce(self) { $0?.children[String($1)] }
     }
 

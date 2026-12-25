@@ -172,6 +172,25 @@ import Testing
         }
     }
 
+    @Test func aFolderWhereTheRecordShouldBeIsReplacedByTheRecord() async throws {
+        let desk = try desk("block-claude")
+        desk.session.start()
+        try await desk.turn(firstPrompt)
+        try await desk.document.save(to: desk.file, for: .saveAsOperation)
+        await desk.session.close()
+        let record = desk.file.appending(component: PackageLayout.session)
+        try FileManager.default.removeItem(at: record)
+        try FileManager.default.createDirectory(at: record, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: record.appending(component: "x"))
+
+        let again = try await opened(desk.file, in: desk.folder)
+        #expect(again.package.history == desk.package.history, "the design itself is not damaged")
+        #expect(again.session.record.agentSessions.isEmpty)
+        again.session.setPinned(true, for: again.package.history[0].id)
+        try await again.document.autosaveNow()
+        #expect(try JSONDecoder().decode(SessionRecord.self, from: Data(contentsOf: record)) == again.session.record)
+    }
+
     @Test func nothingWritesIntoTheOpenPackageButTheDocument() async throws {
         let desk = try desk("block-claude")
         desk.session.start()
