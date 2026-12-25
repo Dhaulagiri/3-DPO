@@ -114,6 +114,15 @@ def assign(bodies, printing: Printing) -> tuple[list[dict], list[dict]]:
     return listed, [{"slot": slot, "name": name, "colour": colour} for (name, colour), slot in slots.items()]
 
 
+def too_many(filaments: list[dict], printing: Printing) -> str:
+    """What is wrong if the printer cannot change between that many filaments, or ""."""
+    if len(filaments) > 1 >= printing.slots:
+        return f"{len(filaments)} filaments, and the printer has no AMS to change between them; use one colour"
+    if len(filaments) > printing.slots > 0:
+        return f"{len(filaments)} filaments, and the printer can change between {printing.slots}; use fewer colours"
+    return ""
+
+
 # ---------------------------------------------------------------- the part as a whole
 
 
@@ -173,10 +182,8 @@ def _held(bodies: list[Body], whole: Compound) -> Check:
 def _colours(bodies: list[Body], printing: Printing) -> Check:
     name = "colours"
     listed, filaments = assign(bodies, printing)
-    if len(filaments) > 1 >= printing.slots:
-        return Check(name, "fail", f"{len(filaments)} filaments, and the printer has no AMS to change between them; use one colour")
-    if len(filaments) > printing.slots > 0:
-        return Check(name, "fail", f"{len(filaments)} filaments, and the printer can change between {printing.slots}; use fewer colours")
+    if problem := too_many(filaments, printing):
+        return Check(name, "fail", problem)
     if plain := [body["label"] for body in listed if body["colour"] is None]:
         return Check(name, "warn", f"{_some([f'“{label}” has no colour' for label in dict.fromkeys(plain)])}; give it one")
     by_label: dict[str, set] = {}

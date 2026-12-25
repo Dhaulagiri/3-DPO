@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 
 from . import headless
-from .bodies import Printing, SavedBody, assign
+from .bodies import Printing, SavedBody, assign, too_many
 from .config import Config
 from .design import bed_size
 from .headless import TIMEOUT_SECONDS
@@ -86,7 +86,10 @@ def slice_model(
     presets = {kind: library.flatten(kind, preset) for kind, preset in names.items()}
     presets["process"]["curr_bed_type"] = config.plate
     use_supports(presets["process"], config.supports)
-    listed, wanted = assign(bodies or [], Printing.of(config, filament=filament))
+    printing = Printing.of(config, filament=filament)
+    listed, wanted = assign(bodies or [], printing)
+    if problem := too_many(wanted, printing):  # the build checked this too, but printer.toml may have changed since
+        raise SliceError(f"The design needs {problem}.")
     if auto_orient and listed:
         raise SliceError("A design in several colours is printed the way up it was modelled. Turn it in the design instead.")
     filaments = [library.flatten("filament", library.resolve("filament", slot["name"], machine)) for slot in wanted]
