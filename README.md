@@ -36,7 +36,7 @@ The first time it opens, it checks for Bambu Studio, Bambu Connect and Claude Co
 ## Making a part
 
 1. Choose File > New.
-2. Describe the part with its measurements, for example "A small-parts tray, 4 × 2.5 × 1 in, with three compartments", and press Return.
+2. Describe the part with its measurements, for example "A small-parts tray, 4 × 2.5 × 1 in, with three compartments", and press Return. Or drop a picture on the window or on the app's Dock icon and say what to make from it: a logo or a drawing to trace, a photo of an object to copy, or a sketch with its sizes written on it.
 3. Turn the part to look at it. Click a face to ask for a change to it, or change a measurement in the Design tab.
 4. Click Prepare Print File to see the print time and filament.
 5. Click Send to Bambu Connect, then click Send there to start the print.

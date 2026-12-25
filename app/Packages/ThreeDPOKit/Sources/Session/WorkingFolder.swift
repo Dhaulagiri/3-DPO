@@ -47,20 +47,23 @@ struct WorkingFolder: Sendable {
     }
 
     /// Copies files the user attached to where the agent can read them, and returns their paths
-    /// relative to the folder.
+    /// relative to the folder. A picture in a form it could not read is copied in one that it can.
     func attach(_ files: [URL]) -> [String] {
         let folder = url.appending(component: Self.attachmentsFolder)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return files.compactMap { file in
-            var name = file.lastPathComponent
+            let picture = ReadablePicture(copyOf: file)
+            let base = file.deletingPathExtension().lastPathComponent
+            let ending = picture?.fileExtension ?? file.pathExtension
+            var name = ending.isEmpty ? base : "\(base).\(ending)"
             var copy = 1
             while FileManager.default.fileExists(atPath: folder.appending(component: name).path) {
                 copy += 1
-                let base = file.deletingPathExtension().lastPathComponent
-                name = file.pathExtension.isEmpty ? "\(base) \(copy)" : "\(base) \(copy).\(file.pathExtension)"
+                name = ending.isEmpty ? "\(base) \(copy)" : "\(base) \(copy).\(ending)"
             }
+            let place = folder.appending(component: name)
             do {
-                try FileManager.default.copyItem(at: file, to: folder.appending(component: name))
+                if let picture { try picture.data.write(to: place) } else { try FileManager.default.copyItem(at: file, to: place) }
                 return "./\(Self.attachmentsFolder)/\(name)"
             } catch {
                 return nil

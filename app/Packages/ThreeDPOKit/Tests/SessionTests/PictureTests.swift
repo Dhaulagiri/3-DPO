@@ -1,6 +1,8 @@
+import AppKit
 import Core
 import DesignDocument
 import Foundation
+import ImageIO
 import TestSupport
 import Testing
 
@@ -68,6 +70,36 @@ import Testing
         bench.session.send(Prompt("Read this", attachments: [try picture("sizes.pdf", in: bench)]))
         try await bench.settle()
         #expect(await sent(bench) == "Read this\n\nAttached files, which you can open with Read: ./attachments/sizes.pdf")
+    }
+
+    @Test func aPhonePhotoIsCopiedAsAJPEGTheRightWayUp() async throws {
+        let bench = try Bench(scripts: [try Script.session(turns: [[Script.started("s"), Script.ended()]])])
+        let context = try #require(CGContext(data: nil, width: 80, height: 40, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        let photo = bench.folder.appending(component: "IMG_1.HEIC")
+        let file = try #require(CGImageDestinationCreateWithURL(photo as CFURL, "public.heic" as CFString, 1, nil))
+        // Held upright: the sensor's rows are the photo's columns.
+        CGImageDestinationAddImage(file, try #require(context.makeImage()), [kCGImagePropertyOrientation: 6] as CFDictionary)
+        #expect(CGImageDestinationFinalize(file))
+
+        bench.session.send(Prompt("A new one of these", attachments: [photo]))
+        try await bench.settle()
+        #expect(try #require(await sent(bench)).contains("Attached picture: ./attachments/IMG_1.jpg."))
+        let copy = try #require(NSBitmapImageRep(data: try Data(contentsOf: bench.session.folder.url.appending(path: "attachments/IMG_1.jpg"))))
+        #expect((copy.pixelsWide, copy.pixelsHigh) == (40, 80))
+    }
+
+    @Test func aDrawingInSVGIsCopiedAsAPNGOnAClearBackground() async throws {
+        let bench = try Bench(scripts: [try Script.session(turns: [[Script.started("s"), Script.ended()]])])
+        let logo = bench.folder.appending(component: "logo.svg")
+        try Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect x="5" width="10" height="10"/></svg>"#.utf8).write(to: logo)
+        bench.session.send(Prompt("A keychain of this", attachments: [logo]))
+        try await bench.settle()
+        #expect(try #require(await sent(bench)).contains("Attached picture: ./attachments/logo.png."))
+        let copy = try #require(NSBitmapImageRep(data: try Data(contentsOf: bench.session.folder.url.appending(path: "attachments/logo.png"))))
+        #expect((copy.pixelsWide, copy.pixelsHigh) == (2048, 1024))
+        #expect(copy.colorAt(x: 100, y: 500)?.alphaComponent == 0)
+        #expect(copy.colorAt(x: 1024, y: 500)?.alphaComponent == 1)
     }
 
     // MARK: tracing
