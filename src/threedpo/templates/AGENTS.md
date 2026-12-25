@@ -72,6 +72,8 @@ part = Compound(children=[body, eyes])
 - At most four colours, and fewer if the request allows. Each layer in two of them costs about
   two minutes and up to a gram, so put colour in few layers: choose a subject and a pose whose own
   markings stack as bands, and do not cut bands across features that run up the height.
+- A small feature in another colour, such as an eye, costs a change on every layer it passes
+  through: its height sets the cost, not its size. Keep it short, or show it by shape alone.
 - After a build read the check `colour changes`. If it warns, rework the layout before you reply, or
   if the request needs it, tell the user what it costs and offer a cheaper layout.
 - Eyes and lettering are inlays in a face that shows, at least 0.6 mm deep and 0.8 mm wide. Do not

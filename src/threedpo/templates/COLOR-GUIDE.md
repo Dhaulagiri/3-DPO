@@ -25,6 +25,21 @@ stripes round an upright body, a mushroom's cap, a lighthouse, a sign lying on i
 a shape whose features run up its height and cut flat bands across them. It prints cheaply and looks
 wrong. If the natural colouring is costly, say so and offer another pose, another subject or one colour.
 
+## Small features that run through many layers
+
+An eye, a button or a nose in another colour costs a change on every layer it passes through, however
+small it is. **Its height sets its cost, not its size.** Two black eyes 4.8 mm tall in a yellow head
+are in 24 layers: 24 changes, about 40 minutes and 14 g of filament purged, for eyes that weigh a
+fraction of a gram. One eye costs the same as two, and so do eyes half as wide. Eyes 2.4 mm tall cost
+half. Before you add such a feature, divide its height by 0.2 mm. Then do one of these:
+
+- Put it at a height where its colour is already printed beside the colour round it: eyes level with
+  a black stripe across the back cost nothing more. A stripe all the way round would swallow them.
+- Keep it short: wide, low eyes, or sleepy ones that are a line 0.8 mm tall, which is 4 changes.
+- Make it the colour of what surrounds it, and show it by its shape, raised or sunk 0.8 mm. It is free.
+- If the user wants it tall and in its own colour, build it, and say plainly what it adds in time and
+  filament and what the cheaper way would look like. Let them choose.
+
 ## Patterns
 
 Each is a whole part. Give a real one parameters and `EXPECT` as usual.
