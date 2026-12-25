@@ -387,22 +387,6 @@ import Testing
         await session.answer("nothing", with: .allow)
     }
 
-    /// Closing while the agent is busy does not wait for the turn: an agent finishes its turn
-    /// before it notices that its input has ended.
-    @Test func closingInTheMiddleOfATurnStopsTheAgentAtOnce() async throws {
-        let standIn = try StandInAgent(.claude, cases: ["start", "cancel"], behaviour: .init(staysWhenClosed: true))
-        let session = try Self.launcher(standIn).makeSession(Self.launch(standIn))
-        try await session.start()
-        try await session.send("Slice the part.")
-        var events = session.events.makeAsyncIterator()
-        _ = await events.next()
-        let began = ContinuousClock.now
-        await session.close()
-        #expect(ContinuousClock.now - began < .seconds(1.5))
-        #expect(try !standIn.isRunning())
-        while await events.next() != nil {}
-    }
-
     /// An idle agent that does not leave when its input ends is stopped after a short wait.
     @Test func anIdleAgentThatWillNotLeaveIsStopped() async throws {
         let standIn = try StandInAgent(.claude, cases: ["start", "build"], behaviour: .init(staysWhenClosed: true))
@@ -450,5 +434,25 @@ import Testing
         // the same versions the recordings say they were made with
         #expect(try Fixtures.scriptedSession("block-claude").manifest.recordedWith.hasSuffix(" 2.1.352"))
         #expect(try Fixtures.scriptedSession("block-codex").manifest.recordedWith == "codex-cli 0.180.0")
+    }
+}
+
+/// `scripts/check.sh` runs the suites called `…TimedTests` by themselves once the rest has finished,
+/// because what they measure means nothing on a busy Mac.
+@Suite(.timeLimit(.minutes(2))) struct LiveAgentSessionTimedTests {
+    /// Closing while the agent is busy does not wait for the turn: an agent finishes its turn
+    /// before it notices that its input has ended.
+    @Test func closingInTheMiddleOfATurnStopsTheAgentAtOnce() async throws {
+        let standIn = try StandInAgent(.claude, cases: ["start", "cancel"], behaviour: .init(staysWhenClosed: true))
+        let session = try LiveAgentSessionTests.launcher(standIn).makeSession(LiveAgentSessionTests.launch(standIn))
+        try await session.start()
+        try await session.send("Slice the part.")
+        var events = session.events.makeAsyncIterator()
+        _ = await events.next()
+        let began = ContinuousClock.now
+        await session.close()
+        #expect(ContinuousClock.now - began < .seconds(1.5))
+        #expect(try !standIn.isRunning())
+        while await events.next() != nil {}
     }
 }

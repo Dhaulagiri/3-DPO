@@ -55,7 +55,7 @@ One package with a target per module keeps almost all code testable with `swift 
 
 `scripts/check.sh` is the one command that says a commit is good. It runs the toolkit's tests, the Swift package's tests and the app's build, and builds the UI tests without running them.
 
-Its steps run side by side: the toolkit's tests while the package is built, then the app's build beside the package's tests, where each test target and each suite of the window's tests has a process of its own. It prints one line for each with how long it took, goes on after a failure, and prints the output of whatever failed at the end. A test that measures time is marked `timed` in pytest and runs by itself once the rest has finished, because it fails on a busy Mac. `uv run pytest` alone still runs every toolkit test, one after another.
+Its steps run side by side: the toolkit's tests while the package is built, then the app's build beside the package's tests, where each test target and each suite of the window's tests has a process of its own. It prints one line for each with how long it took, goes on after a failure, and prints the output of whatever failed at the end. A test that measures time is marked `timed` in pytest, or is in a suite called `…TimedTests` in the package, and runs by itself once the rest has finished, because it fails on a busy Mac. `uv run pytest` alone still runs every toolkit test, one after another.
 
 `Tests/ArchitectureTests` also reads the package's sources for mistakes that have been made more than once, such as starting a process without `ChildProcess` or reading a file as a mapping. `AGENTS.md` lists each of these rules with the check that enforces it.
 
