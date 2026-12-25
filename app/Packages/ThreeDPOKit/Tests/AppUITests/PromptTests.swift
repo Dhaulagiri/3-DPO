@@ -56,6 +56,17 @@ import Testing
         #expect(text.rangeForUserCompletion.location != 2)
     }
 
+    @Test func aDesignStartedWithPicturesHasThemAttachedAndThePromptReady() async throws {
+        let window = await TestWindow(DesignFixtures.empty(), layout: WindowLayout(inspectorShown: false))
+        let pictures = [URL(filePath: "/tmp/logo.png"), URL(filePath: "/tmp/sketch.jpg")]
+        window.controller.startPrompt(attaching: pictures)
+        await window.settle()
+        #expect(window.model.attachments == pictures)
+        #expect(window.model.layout.inspectorShown && window.model.layout.segment == .conversation)
+        #expect(window.window.firstResponder is PromptNSTextView)
+        #expect(window.actions.calls.isEmpty)
+    }
+
     @Test func filesPutIntoTheTextAreAttached() async throws {
         let window = await TestWindow(DesignFixtures.tray())
         let text = try prompt(window)

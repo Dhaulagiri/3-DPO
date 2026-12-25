@@ -72,6 +72,12 @@ public final class DesignWindowController: NSWindowController, NSToolbarDelegate
     /// Puts words in the prompt, ready to be changed and sent.
     public func startPrompt(with text: String) { model.startPrompt(with: text) }
 
+    /// Attaches files to the message, ready for the user to say what to make of them.
+    public func startPrompt(attaching files: [URL]) {
+        model.attach(files)
+        model.showConversation(focusingPrompt: true)
+    }
+
     /// Keeps the parts of the window that are not SwiftUI in step with the state.
     private func follow() {
         withObservationTracking { refresh() } onChange: { [weak self] in

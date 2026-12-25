@@ -63,6 +63,12 @@ targets:
             LSItemContentTypes: [local.3dpo.design]
             LSTypeIsPackage: true
             NSDocumentClass: $(PRODUCT_MODULE_NAME).Document
+          # So that the Dock icon takes a picture. It has no document class: the app delegate
+          # starts a design with it. Alternate never makes this the app that opens pictures.
+          - CFBundleTypeName: Picture
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.image]
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: local.3dpo.design
             UTTypeDescription: 3-DPO Design
