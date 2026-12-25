@@ -21,6 +21,10 @@ struct Sliced {
 struct SessionTools: AgentToolHandler {
     /// The answer to a call that comes, or is still waiting, when the design has been closed.
     static let closed = ToolResult(isError: true, text: "This design has been closed.")
+    /// The answer to a call that comes, or was still waiting, after the user went back to another
+    /// version during the turn. What the turn wrote is not recorded, so nothing more is done for it.
+    static let restored = ToolResult(
+        isError: true, text: "The user went back to an earlier version during this turn, so nothing was done. Stop and tell them.")
 
     var run: @Sendable (String, JSONValue) async -> ToolResult
 
@@ -240,7 +244,10 @@ extension Session {
                     return ToolResult(isError: true, text: "supports can be \(Supports.allCases.map(\.rawValue).joined(separator: ", ")). Nothing was changed.")
                 }
             }
-            let job = work.add { [self, supports] _ in await buildForAgent(slicing: tool == AgentTools.slice.name, supports: supports) }
+            let job = work.add { [self, supports, asked = turn?.ticket] _ in
+                guard asked?.isCurrent ?? true else { return SessionTools.restored }
+                return await buildForAgent(slicing: tool == AgentTools.slice.name, supports: supports)
+            }
             // The agent stops waiting when its turn is stopped, and the slice it asked for stops too.
             return await withTaskCancellationHandler {
                 await job.value ?? SessionTools.closed
@@ -248,7 +255,10 @@ extension Session {
                 Task { @MainActor [weak self] in self?.slicing?.cancel() }
             }
         case AgentTools.measure.name, AgentTools.scale.name, AgentTools.addBase.name, AgentTools.fitTo.name:
-            return await work.add { [self] _ in await changeModelForAgent(tool, arguments) }.value ?? SessionTools.closed
+            return await work.add { [self, asked = turn?.ticket] _ in
+                guard asked?.isCurrent ?? true else { return SessionTools.restored }
+                return await changeModelForAgent(tool, arguments)
+            }.value ?? SessionTools.closed
         case AgentTools.help.name:
             guard let engine else { return ToolResult(isError: true, text: "The design is not ready yet.") }
             do {
