@@ -59,12 +59,26 @@ final class TestWindow {
     func picture() throws -> Picture {
         // Scroll bars fade out over time and depend on the user's settings.
         for scroll in views(NSScrollView.self) { scroll.hasVerticalScroller = false }
+        Self.stopSpinners(in: window)
         return try Self.picture(controller.picture(of: window), of: window)
     }
 
     /// The same for any window, such as Settings.
     static func picture(of window: NSWindow) throws -> Picture {
-        try picture(DesignWindowController.drawing(of: window), of: window)
+        stopSpinners(in: window)
+        return try picture(DesignWindowController.drawing(of: window), of: window)
+    }
+
+    /// Every `ProgressView` that spins, in the toolbar too. A stopped one always stands the same way
+    /// round; a turning one is drawn wherever it has got to.
+    static func spinners(in window: NSWindow) -> [NSProgressIndicator] {
+        func search(_ view: NSView) -> [NSProgressIndicator] { ((view as? NSProgressIndicator).map { [$0] } ?? []) + view.subviews.flatMap(search) }
+        return (window.contentView?.superview).map(search)?.filter(\.isIndeterminate) ?? []
+    }
+
+    /// Before each picture, because SwiftUI may have made a new one since the last.
+    private static func stopSpinners(in window: NSWindow) {
+        for spinner in spinners(in: window) { spinner.stopAnimation(nil) }
     }
 
     private static func picture(_ image: CGImage, of window: NSWindow) throws -> Picture {

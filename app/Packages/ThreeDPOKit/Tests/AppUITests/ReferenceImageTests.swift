@@ -263,6 +263,24 @@ import Testing
         }
     }
 
+    /// However far a spinner has turned, a picture shows it the same way round, and it is there.
+    @Test(arguments: [Scene.colorsEstimate, .agentMessage])
+    func aSpinnerIsDrawnTheSameEachTime(scene: Scene) async throws {
+        let window = await scene.window(dark: false)
+        let still = try window.picture()
+        for turned in [10, 130, 290] {
+            let spinners = TestWindow.spinners(in: window.window)
+            try #require(!spinners.isEmpty)
+            for spinner in spinners { spinner.startAnimation(nil) }
+            try await Task.sleep(for: .milliseconds(turned))
+            await window.settle()
+            #expect(try window.picture().pixelsDiffering(from: still, by: Self.threshold) == 0)
+        }
+        for spinner in TestWindow.spinners(in: window.window) { spinner.isHidden = true }
+        await window.settle()
+        #expect(try window.picture().pixelsDiffering(from: still, by: Self.threshold) > 0)
+    }
+
     /// The smallest a design's window can be.
     enum SmallScene: String, CaseIterable { case smallEmpty, smallColors, smallColorsFace }
 
