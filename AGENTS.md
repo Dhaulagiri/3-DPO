@@ -26,7 +26,7 @@ How the code is laid out and checked is in `docs/architecture.md`. Every commit 
 
 `site/` is the public page at https://3dpo.brianrunnells.com, an Astro static site with its own exact-pinned `package.json`.
 
-- Check it with `cd site && npm ci && npm run check && npm test && npm run build`; output goes to `site/dist`.
+- Check it with `cd site && pnpm install --frozen-lockfile && pnpm check && pnpm test && pnpm build`; output goes to `site/dist`.
 - Vercel hosts it: Root Directory `site`, Node from `site/.node-version`. Nothing deploys from a local machine.
 - It has its own design, but keeps the breadcrumb to brianrunnells.com, meets WCAG 2.2 AA, and is complete without JavaScript.
 - Describe only what already works.
