@@ -83,6 +83,13 @@ def test_the_apps_instructions_name_controls_by_their_labels():
     assert "never by its name in the code" in text
 
 
+def test_the_apps_instructions_say_when_to_mark_a_front():
+    text = " ".join(app_instructions("tray").split())
+
+    assert 'If the part has a front, such as a creature, a sign or a stand, add `FRONT = "-Y"`' in text
+    assert "Else leave it out" in text
+
+
 def test_the_apps_instructions_say_when_to_read_the_guide_to_colours():
     text = app_instructions("tray")
 

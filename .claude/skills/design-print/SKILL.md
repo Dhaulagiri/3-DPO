@@ -38,6 +38,7 @@ Model with build123d from the parameters, and assign the finished shape to `part
 
 - Give it a flat underside that rests on the bed.
 - Keep overhangs to 45 degrees or less. Under a ledge use a chamfer, not a fillet; give round profiles straight sides down to the base.
+- If the part has a front, such as a creature, a sign or a stand, say which side it faces with `FRONT = "-Y"` below `EXPECT`: `"+X"`, `"-X"`, `"+Y"` or `"-Y"`. The app and the preview then show it from there. Otherwise leave the line out.
 - Walls at least 1.2 mm; 2 mm or more for anything that takes load.
 - Layers bond weakly to each other. Orient the part so hooks, clips and snap arms flex along the layers, not across them.
 - Clearances for parts that mate: about 0.2 mm per side for a sliding fit, 0.1 mm for a press fit. Small holes print slightly undersized, so add 0.2 mm to a hole's diameter.
@@ -69,7 +70,7 @@ uv run 3dpo build <name>
 This exports `designs/<name>/out/part.step` and `part.stl`, runs the checks, and draws `out/preview.png`. Then:
 
 - Read every line of the check report. Fix every `FAIL`. Fix each `WARN` or decide why it is acceptable and tell the user.
-- Open `out/preview.png` with the Read tool. It shows top, front and right views with millimetre axes, plus an isometric view. Compare it feature by feature against the request: are the holes where they should be, is anything missing, mirrored or upside down?
+- Open `out/preview.png` with the Read tool. It shows top, front and right views with millimetre axes, plus an isometric view, or one from the front if the design marks it. Compare it feature by feature against the request: are the holes where they should be, is anything missing, mirrored or upside down?
 
 Repeat steps 3 and 4 until the part is right.
 

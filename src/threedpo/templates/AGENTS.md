@@ -32,6 +32,8 @@ every build, lets them change its parameters with controls, and slices it for th
      steep overhang out if you can. If one has to stay, say in plain words that the part needs
      supports, and where. Only if the user asks you for supports, or for none, call `3dpo_slice`
      with `supports` set to `tree`, `normal` or `none`. Never edit `printer.toml`.
+   - If the part has a front, such as a creature, a sign or a stand, add `FRONT = "-Y"`, the side it
+     faces (`+X`, `-X`, `+Y` or `-Y`), below `EXPECT`. The app shows it from there. Else leave it out.
    - Walls at least 1.2 mm; 2 mm or more for anything that takes load. Orient hooks, clips and
      snap arms so they flex along the layers, not across them.
    - Clearances for mating parts: about 0.2 mm per side for a sliding fit, 0.1 mm for a press fit.
