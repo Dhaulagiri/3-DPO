@@ -93,6 +93,15 @@ final class WindowModel {
 
     // MARK: conversation
 
+    /// What the empty prompt says. With a picture attached it asks what the picture is for: a
+    /// picture is not sent without words.
+    var placeholder: String {
+        let pictures = attachments.filter(Self.isPicture).count
+        guard pictures > 0 else { return state.hasPart ? "Ask for a change…" : "Describe a part…" }
+        let them = pictures == 1 ? "the picture" : "the pictures"
+        return state.hasPart ? "Say what to do with \(them)…" : "Say what to make from \(them)…"
+    }
+
     var canSend: Bool { !state.isTurnRunning && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     func send() {

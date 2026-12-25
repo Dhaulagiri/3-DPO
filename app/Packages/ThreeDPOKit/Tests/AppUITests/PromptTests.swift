@@ -127,6 +127,22 @@ import Testing
         #expect(window.model.attachments == [logo])
     }
 
+    @Test func thePromptAsksWhatAPictureIsFor() async {
+        let empty = await TestWindow(DesignFixtures.empty())
+        #expect(empty.model.placeholder == "Describe a part…")
+        empty.model.attach([URL(filePath: "/notes.txt")])
+        #expect(empty.model.placeholder == "Describe a part…", "only a picture changes it")
+        empty.model.attach([URL(filePath: "/logo.png")])
+        #expect(empty.model.placeholder == "Say what to make from the picture…")
+        empty.model.attach([URL(filePath: "/logo.svg")])
+        #expect(empty.model.placeholder == "Say what to make from the pictures…")
+
+        let tray = await TestWindow(DesignFixtures.tray())
+        #expect(tray.model.placeholder == "Ask for a change…")
+        tray.model.attach([URL(filePath: "/photo.jpeg")])
+        #expect(tray.model.placeholder == "Say what to do with the picture…")
+    }
+
     @Test func askAboutThisPutsTheCursorInThePrompt() async throws {
         let window = await TestWindow(DesignFixtures.trayWithSelection(), layout: WindowLayout(inspectorShown: false, segment: .design))
         window.model.perform(.askAboutThis)
