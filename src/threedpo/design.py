@@ -14,6 +14,7 @@ from build123d import Pos, export_step, export_stl
 from . import viewport
 from .bodies import Printing, assign, bodies_of, check_bodies, joined, save, saved
 from .checks import Check, DesignError, passed
+from .colourcost import check_cost, colour_cost
 from .params import apply_overrides
 
 OVERHANG_LIMIT_DEG = 45
@@ -38,6 +39,7 @@ class BuildResult:
     viewport_triangles: int
     bodies: list[dict] = field(default_factory=list)  # of a design in several colours, and the
     filaments: list[dict] = field(default_factory=list)  # filaments, both as `bodies.assign` has them
+    colour_cost: dict | None = None  # of a design in several colours, as `colourcost.ColourCost` has it
     seconds: dict[str, float] = field(default_factory=dict)
 
     @property
@@ -114,6 +116,7 @@ def build(
     seconds["exec"] = time.perf_counter() - started
     bodies = [] if is_mesh(part) else bodies_of(part)
     listed, filaments = assign(bodies, printing)
+    cost = colour_cost(bodies, listed, printing.layer, out_dir)
     expect = namespace.get("EXPECT", {})
     out_dir.mkdir(parents=True, exist_ok=True)
     stl = out_dir / "part.stl"
@@ -153,7 +156,7 @@ def build(
         checks[0] = _bodies_check(bodies)
         checks[1] = _solids_check(solids, expect["solids"]) if "solids" in expect else Check("solid count", "ok", in_parts)
         checks = [_closed_check(out_dir) if check.name == "watertight mesh" else check for check in checks]
-        checks[2:2] = check_bodies(bodies, whole, printing)
+        checks[2:2] = [*check_bodies(bodies, whole, printing), check_cost(cost)]
     seconds["checks"] = time.perf_counter() - started
 
     result = BuildResult(
@@ -169,6 +172,7 @@ def build(
         viewport_triangles=viewport_triangles,
         bodies=listed,
         filaments=filaments,
+        colour_cost=cost.as_json() if cost else None,
         seconds=seconds,
     )
     report = asdict(result) | {"stl": str(stl), "step": str(step) if step else None}

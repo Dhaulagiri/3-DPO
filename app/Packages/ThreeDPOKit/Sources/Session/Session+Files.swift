@@ -13,9 +13,9 @@ extension Session {
     /// `state.printFile` is for the part on screen and is taken away the moment that is no longer
     /// so: see `withdrawPrintFile`.
     public func preparePrintFile() {
-        guard !state.isTurnRunning, !isClosed, state.hasPart else { return }
+        guard !state.isTurnRunning, state.hasPart else { return }
         commitTweakNow()
-        work.add { [self] in
+        work.add { [self] _ in
             endPreview()
             guard let built, let report = built.report else {
                 return fail("The part does not build, so there is nothing to slice.", status: "The part did not build")
@@ -61,8 +61,13 @@ extension Session {
     public func setPrinter(_ settings: PrinterSettings) {
         guard !state.isTurnRunning, !isClosed, settings != printer else { return }
         commitTweakNow()
+        adopt(settings)
+    }
+
+    /// Saves the settings, and builds and slices with them.
+    func adopt(_ settings: PrinterSettings) {
         keep(settings)
-        work.add { [self] in
+        work.add { [self] _ in
             await prepare()
             await stopSlicing()
             withdrawPrintFile()
@@ -75,6 +80,7 @@ extension Session {
             guard package.head != nil else { return rest() }
             await build(renderPreview: false, sameCode: true)
             if let built { attach(nil, to: built.hash) }
+            await refreshColours()
             if state.sliceIsCurrent { rest() } else { startSlice() }
         }
     }
@@ -118,15 +124,15 @@ extension Session {
     /// engine's worker only ever reads it. What it made of it is kept in the document, so that
     /// the design can be rebuilt without the original file.
     public func importModel(from file: URL) {
-        guard !state.isTurnRunning, !isClosed else { return }
+        guard !state.isTurnRunning else { return }
         commitTweakNow()
-        work.add { [self, asked = restorations] in
+        work.add { [self] ticket in
             await prepare()
             endPreview()
-            guard let engine, asked == restorations else { return }
+            guard let engine, ticket.isCurrent else { return }
             // The design's code loads its model by a fixed name. A second model under that name
             // would change what the earlier iterations build.
-            guard package.sourceFileNames.isEmpty else {
+            guard !package.sourceFileNames.contains(where: ImportedFiles.models.contains) else {
                 log(.note("This design already has an imported model, and nothing was changed. To work on another one, choose New in the File menu and drop it there."))
                 return
             }
@@ -143,17 +149,10 @@ extension Session {
                 try? folder.write(code: package.code)
                 return fail("\(name) could not be imported: \(error.localizedDescription)", status: "The model could not be imported")
             }
-            guard asked == restorations else { return }
-            for stored in [ImportedFiles.mesh, ImportedFiles.project] {
-                let written = folder.design.folder.appending(path: ImportedFiles.path(of: stored))
-                if let data = try? Data(contentsOf: written) { package.setSourceFile(data, named: stored) }
-            }
-            let source = ModelSource.attribution(for: imported)
-            package.setSourceAttribution(source)
-            showSource()
+            guard let source = keepModel(imported, ticket: ticket) else { return }
             record.tweaked = false
-            await build(renderPreview: false)
-            guard await recordIteration(kind: .imported, summary: name, asked: asked) else { return }
+            await build(renderPreview: false, showingWhole: true)
+            guard await recordIteration(kind: .imported, summary: name, ticket: ticket) else { return }
             if isFirst {
                 // It may become the document's file name, which cannot have a slash in it.
                 let title = (source.title ?? file.deletingPathExtension().lastPathComponent).replacing("/", with: "-").prefix(80)
@@ -169,6 +168,20 @@ extension Session {
             tellAgent("The user imported a model file, \(name). The design’s code now loads it as a mesh: see “Imported models” in AGENTS.md.")
             startSlice()
         }
+    }
+
+    /// Puts the files of the model that was just read into the document, and where it came from.
+    /// `nil` if the ticket is no longer current, and then nothing is kept.
+    private func keepModel(_ imported: MeshImport, ticket: SerialWork.Ticket) -> SourceAttribution? {
+        guard ticket.isCurrent else { return nil }
+        for stored in [ImportedFiles.mesh, ImportedFiles.project] {
+            let written = folder.design.folder.appending(path: ImportedFiles.path(of: stored))
+            if let data = try? Data(contentsOf: written) { package.setSourceFile(data, named: stored) }
+        }
+        let source = ModelSource.attribution(for: imported)
+        package.setSourceAttribution(source)
+        showSource()
+        return source
     }
 
     public func setSourcePageLink(_ link: String?) {
@@ -226,7 +239,7 @@ extension Session {
         showProjectPrint()
         withdrawPrintFile()
         state.sliceIsCurrent = false
-        work.add { [self] in
+        work.add { [self] _ in
             await stopSlicing()
             sliced = nil
             startSlice()

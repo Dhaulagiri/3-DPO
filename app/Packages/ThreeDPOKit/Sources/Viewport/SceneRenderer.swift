@@ -40,6 +40,8 @@ final class SceneRenderer: Sendable {
         var scale: Float
         var theme: ViewportTheme
         var highlight: Int?
+        /// The filament colours of the mesh's bodies, where they are not the mesh's own any more.
+        var bodyColours: [String?]?
         var showsBed: Bool
         /// The part is being turned, and need not be lit as finely as when it is looked at.
         var isMoving = false
@@ -58,6 +60,8 @@ final class SceneRenderer: Sendable {
         var lightBounds: SIMD4<Float> = .zero
         /// The middle of the grid and how far it reaches; 0 for lines that do not fade.
         var fade: SIMD4<Float> = .zero
+        var hatch: SIMD4<Float> = .zero
+        var hatchWidth: Float = 0
         var lightStep: UInt32 = 1
     }
 
@@ -172,13 +176,23 @@ final class SceneRenderer: Sendable {
         encoder.setDepthStencilState(nearest)
         encoder.setVertexBuffer(geometry.positions, offset: 0, index: 0)
         encoder.setVertexBuffer(geometry.normals, offset: 0, index: 2)
-        let total = geometry.mesh.triangleCount
-        var runs = [(0..<total, colours.part)]
-        if let highlight = shot.highlight, let face = geometry.mesh.face(highlight) {
-            let end = face.triStart + face.triCount
-            runs = [(0..<face.triStart, colours.part), (face.triStart..<end, colours.highlight), (end..<total, colours.part)]
+        let selected = shot.highlight.flatMap(geometry.mesh.face).map { $0.triStart..<$0.triStart + $0.triCount }
+        let isColoured = !geometry.mesh.bodies.isEmpty
+        let bodies = (shot.bodyColours ?? geometry.mesh.bodies.map(\.colour)).map { style.body($0) ?? colours.part }
+        func color(of body: Int?) -> SIMD4<Float> { body.flatMap { bodies.indices.contains($0) ? bodies[$0] : nil } ?? colours.part }
+        var runs: [(Range<Int>, SIMD4<Float>, isSelected: Bool)] = []
+        for (triangles, body) in geometry.bodyRuns {
+            guard let selected, selected.overlaps(triangles) else {
+                runs.append((triangles, color(of: body), false))
+                continue
+            }
+            runs += [(triangles.lowerBound..<selected.lowerBound, color(of: body), false), (selected, colours.highlight, true),
+                     (selected.upperBound..<triangles.upperBound, color(of: body), false)]
         }
-        for (triangles, color) in runs where !triangles.isEmpty {
+        for (triangles, color, isSelected) in runs where !triangles.isEmpty {
+            let mark = style.selection
+            uniforms.hatch = isColoured && isSelected ? SIMD4(colours.edge.x, colours.edge.y, colours.edge.z, mark.pitch * shot.scale) : .zero
+            uniforms.hatchWidth = mark.hatch * shot.scale
             set(color)
             encoder.drawIndexedPrimitives(type: .triangle, indexCount: triangles.count * 3, indexType: .uint32,
                                           indexBuffer: geometry.indices, indexBufferOffset: triangles.lowerBound * 12)
@@ -187,6 +201,13 @@ final class SceneRenderer: Sendable {
         // Round caps on translucent lines would show as dots where segments overlap.
         draw(geometry.edges, color: colours.hiddenEdge, depth: behind)
         draw(geometry.edges, color: colours.edge, depth: unhidden, roundCaps: true)
+        if isColoured, let highlight = shot.highlight {
+            let round = geometry.lines(round: highlight, device: device)
+            for (width, color) in [(style.selection.ground, SIMD4<Float>(1, 1, 1, 1)), (style.selection.line, colours.edge)] {
+                uniforms.lineWidth = shot.scale * width
+                draw(round, color: color, depth: unhidden, roundCaps: true)
+            }
+        }
     }
 
     /// The view's background, where there is no part as well as behind one.

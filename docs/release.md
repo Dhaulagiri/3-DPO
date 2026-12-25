@@ -17,6 +17,87 @@ A released app looks for Python only inside itself, unless `THREEDPO_PYTHON` or 
 
 The argument is the identity: `scripts/release-build.sh "Developer ID Application: …"`. Everything is signed from the inside out with the hardened runtime. With an identity the interpreter gets no entitlement, because every library has the same team. Signed ad hoc there is no team, so the interpreter alone gets `com.apple.security.cs.disable-library-validation`; without it Python can load none of its packages, which was tried. Nothing needs an exception for generated code.
 
+## Programs the app installs for a person
+
+The setup window and Settings offer to install Bambu Studio, Claude Code and Codex when they are missing. None of them is in the app. Each is fetched from its maker after the person agrees to that one install, with the address and, for an agent, the command in front of them. The addresses, commands and team identifiers are in `EngineBridge/Install/MakerDownloads.swift`. **Read the pages below again before each release.**
+
+All read on 2026-12-24:
+
+| Program | Fetched from | Where that was found |
+|---|---|---|
+| Bambu Studio | The one Mac disk image in the newest release, from `https://api.github.com/repos/bambulab/BambuStudio/releases/latest`. On that day v02.09.02.65, 255,390,572 bytes | Bambu Lab's own GitHub releases. Its download page refuses automatic reading (403), and that was not worked around. |
+| Claude Code | `https://claude.ai/install.sh`, run as `/bin/bash install.sh` | `https://code.claude.com/docs/en/setup` |
+| Codex | `https://chatgpt.com/codex/install.sh`, run as `CODEX_NON_INTERACTIVE=1 /bin/sh install.sh` | `https://learn.chatgpt.com/docs/config-file/environment-variables` |
+
+The makers' pages pipe the script straight into the shell; the app saves the same script first and runs it unchanged.
+
+**Bambu Connect is not downloaded.** Bambu Lab gives no lasting address for the newest version, so a button opens its page, `https://wiki.bambulab.com/en/software/bambu-connect`, in the person's browser, and they install it from there. When they come back to 3-DPO it looks whether anything that was missing is there now. It does not check who signed a program the person installed. That page refused automatic reading (402), so open it by hand before a release and see that it still offers the Mac version.
+
+### Who signed them
+
+| Maker | Apple team | Identifiers | Where that was found |
+|---|---|---|---|
+| Bambu Lab (Shanghai Lunkuo Technology Co., Ltd) | `T3UBR9Y3B2` | `com.bambulab.bambu-studio` | Read from the signature of a genuine installed copy |
+| Anthropic PBC | `Q6L2SF6YDW` | `com.anthropic.claude-code` | Stated on Anthropic's setup page, and the same in a genuine copy |
+| OpenAI OpCo, LLC | `2DC432GLL2` | `codex` | Read from a genuine copy; OpenAI's pages do not state it |
+
+### What is checked
+
+- Only HTTPS, and only from the hosts listed for that program, each time a server passes the download on. Each download has a new, empty folder of its own, deleted afterwards.
+- Bambu Studio is also compared with the SHA-256 sum GitHub gives for the file.
+- An app's signature must be whole, from that team and identifier, and notarised by Apple. This is checked in the disk image before anything is copied, and again on the copy before it appears under its name. If it fails, nothing is copied and the download is deleted.
+- An agent's installer is a script, which carries no signature, so what vouches for it is that it came over HTTPS from its maker's address. It runs as the person, with no administrator rights, no terminal to ask for a password in, and none of the app's own environment. The program it leaves is checked like an app before 3-DPO uses it, and is removed if it fails. Until it has passed, 3-DPO will not use it, even after a restart.
+- **What that does not cover:** the script fetches the program by itself, and Anthropic's also runs it once to finish the install. That happens before 3-DPO can check the signature. Anthropic's script compares the program with a sum Anthropic publishes.
+- Something already at that place is never replaced, moved or stopped.
+
+No real download or install has been made with this code. The tests and `THREEDPO_SCRIPTED_INSTALL` use files made on the spot. The signature check has been tried on genuine copies of the three programs, which pass, and on a program signed by nobody in particular, which does not. Before a release, install each program on a Mac or a new user account that has none of them.
+
+## How the app uses an agent
+
+It runs the person's own installed and unmodified program, under the account they signed in to with that program. It has no sign-in of its own and never opens the file a sign-in is kept in.
+
+### The Codex folder
+
+The app keeps Codex's settings and conversations apart from the person's own, in `~/Library/Application Support/3-DPO/Codex`, by setting `CODEX_HOME`, which OpenAI documents (`https://learn.chatgpt.com/docs/config-file/environment-variables`, read 2026-12-24). The app used to put a link there to the sign-in in `~/.codex/auth.json`. No page of OpenAI's describes such a link, and its page on signing in for automation warns against sharing one `auth.json` between jobs that run at once. So the link is gone, and one left by an earlier version is removed without touching the file it led to.
+
+Codex documents a sign-in as belonging to its `CODEX_HOME`, so a person signs in once for 3-DPO, with Codex's own command, which Settings shows:
+
+    CODEX_HOME="$HOME/Library/Application Support/3-DPO/Codex" codex login
+
+The app only looks whether an `auth.json` is there. It does not open it.
+
+### A person's own API key
+
+A key is kept in the login Keychain, one item for each agent, not synchronised. It is read when an agent starts and handed to that one process, as its maker documents (read 2026-12-24):
+
+- **Claude Code**: `ANTHROPIC_API_KEY` in its environment, which it always uses when run with `-p` (`https://code.claude.com/docs/en/authentication`). `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` tells it to keep the key from the commands and tool servers it starts, so from the app's tool relay too (`https://code.claude.com/docs/en/env-vars`). macOS can let other programs run by the same person read a process’s environment. The sandbox that designs are built in does not.
+- **Codex**: over its input, with `account/login/start` of type `apiKey` (`https://learn.chatgpt.com/docs/app-server`). `cli_auth_credentials_store = "ephemeral"` keeps it in that process's memory (`https://learn.chatgpt.com/docs/auth`). These sessions have a folder of their own, `3-DPO/Codex with API key`.
+
+If a key is chosen and none is saved, the agent does not start. It does not fall back to the sign-in, which would spend something the person did not choose.
+
+The key is not written anywhere else. Tests look for a made-up one in the saved document, the session's record, the working folder, the traffic recording, the arguments and the environment of the workers that build and slice. Another test holds the places where the code can read the key to three: the Keychain and the two agents. What an agent prints has the key taken out before anything else sees it, unless the agent spells it out over several messages.
+
+No real key has been used, and the Keychain code has not been run: tests keep keys in memory.
+
+### Which model an agent uses
+
+The app names no model itself. Each agent's program is asked which there are, once in a run of the app, when a window or Settings first shows the choice. That starts the program and closes it again. It is sent no prompt. "Default" asks for no model, as before there was a choice. All read on 2026-12-24:
+
+| | Claude Code | Codex |
+|---|---|---|
+| The list | `models` in its answer to `initialize`, documented as `supportedModels()` (`https://code.claude.com/docs/en/agent-sdk/typescript`) | `model/list` (`https://learn.chatgpt.com/docs/app-server`) |
+| Choosing | `--model` (`https://code.claude.com/docs/en/model-config`) | `model` in `thread/start` and `thread/resume` |
+| Changing in the middle | "To resume on a model you choose, pass `--model`" | Resuming with another model "emits a warning and applies a one-time model-switch instruction on the next turn" |
+| Back to the default | `--model default`, because a resumed session keeps the model it was saved on | The entry `model/list` marks `isDefault` |
+| A model it cannot use | `CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK=1` makes the request fail and not move to another model. The error is `model_not_found`. | The app looks for the model in `model/list`, hidden ones included, before it starts the conversation |
+| Another model answers anyway | `model_refusal_fallback`, when a safety check moves the request | `model/rerouted` |
+
+So a change applies from the next request and the conversation goes on, with both. The app ends the agent's program and starts it again with the same conversation. In the last case of the table the conversation says which model answered.
+
+Two things are less certain. Anthropic documents the list for its SDK, and the app reads the same message without the SDK, as it does everything else Claude Code says. OpenAI documents no error of its own for a model turned down in the middle of a request, so the app takes an error that names the chosen model for one.
+
+None of this has been tried with the real services: stand-ins answer as the pages say.
+
 ## Trying it
 
 `THREEDPO_SCRIPTED=1` with `THREEDPO_SCRIPTED_ENGINE=1` plays the recorded agent and builds and slices for real. The other variables are in `app/App/ScriptedRun.swift` and `ScriptedHandoff.swift`. Copy the app out of the repository first, and take the copy off this Mac's lists afterwards with `scripts/unregister.sh <app>`.

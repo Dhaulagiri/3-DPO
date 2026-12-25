@@ -190,7 +190,7 @@ private struct SelectionCapsule: View {
 extension View {
     /// Paper laid over the part. It covers a little of what is under it, and all of it for
     /// someone who asked the Mac for less transparency or more contrast.
-    fileprivate func onPaper() -> some View { modifier(Paper()) }
+    func onPaper() -> some View { modifier(Paper()) }
 
     /// A capsule of controls that floats over the part. The system makes the glass opaque where
     /// it is asked for less transparency.

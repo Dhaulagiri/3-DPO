@@ -21,7 +21,7 @@ public struct DesignLocation: Hashable, Sendable {
 }
 
 /// Builds, measures and slices one design. An engine belongs to one design and keeps the last
-/// thing it built, which `describeFace` and `resolve` refer to. Calls are answered in order.
+/// thing it built, which `describeFace`, `describeSpot` and `resolve` refer to. Calls are answered in order.
 ///
 /// A method throws `EngineError` when the engine itself could not do the work. A design that
 /// does not build is not an error: it comes back as a result, and the next call works.
@@ -45,6 +45,10 @@ public protocol Engine: Sendable {
     /// Describes a clicked face of the last build.
     func describeFace(_ pick: FacePick) async throws -> FaceReference
 
+    /// Describes a spot on a face of the last build, for a pin. `nil` if the point is not on that
+    /// face, which means that the part has been built again since it was picked.
+    func describeSpot(_ pick: FacePick) async throws -> SpotReference?
+
     /// Finds a face again in the last build. Returns its index, or `nil` if nothing matches.
     func resolve(_ signature: FaceSignature) async throws -> Int?
 
@@ -54,6 +58,9 @@ public protocol Engine: Sendable {
 
     /// Measures or changes a mesh design.
     func meshOperation(_ operation: MeshOperation) async throws -> MeshOperationResult
+
+    /// Traces a picture in the working folder into an outline file beside the design's code.
+    func trace(_ request: TraceRequest) async throws -> TraceResult
 
     func slice(_ request: SliceRequest) async throws -> SliceResult
 
@@ -118,13 +125,16 @@ public struct LiveMesh: Sendable {
     public var bodies: [DesignBody]
     /// What the part is to be printed in, by slot. One filament has no colour.
     public var filaments: [ProjectFilament]
+    /// What the colours will cost. `nil` for one filament.
+    public var colourCost: ColourCost?
 
-    public init(mesh: ViewportMesh, size: [Double], seconds: Double, bodies: [DesignBody] = [], filaments: [ProjectFilament] = []) {
+    public init(mesh: ViewportMesh, size: [Double], seconds: Double, bodies: [DesignBody] = [], filaments: [ProjectFilament] = [], colourCost: ColourCost? = nil) {
         self.mesh = mesh
         self.size = size
         self.seconds = seconds
         self.bodies = bodies
         self.filaments = filaments
+        self.colourCost = colourCost
     }
 }
 
@@ -155,11 +165,13 @@ public struct BuildReport: Sendable {
     public var bodies: [DesignBody]
     /// What the part is to be printed in, by slot. One filament has no colour.
     public var filaments: [ProjectFilament]
+    /// What the colours will cost. `nil` for one filament.
+    public var colourCost: ColourCost?
 
     public init(
         size: [Double], volume: Double, triangles: Int, checks: [Check], mesh: ViewportMesh, stl: URL,
         step: URL? = nil, preview: URL? = nil, parameterEffects: [ParameterEffect] = [], faces: [NamedFace] = [],
-        bodies: [DesignBody] = [], filaments: [ProjectFilament] = []
+        bodies: [DesignBody] = [], filaments: [ProjectFilament] = [], colourCost: ColourCost? = nil
     ) {
         self.size = size
         self.volume = volume
@@ -173,6 +185,7 @@ public struct BuildReport: Sendable {
         self.faces = faces
         self.bodies = bodies
         self.filaments = filaments
+        self.colourCost = colourCost
     }
 
     public var checksFailed: Bool { checks.contains { $0.status == .fail } }
@@ -336,6 +349,53 @@ public struct MeshOperationResult: Sendable {
         self.changedDesign = changedDesign
         self.measurement = measurement
     }
+}
+
+// MARK: pictures
+
+/// A picture to trace into outlines, which the design's code reads from a file of its own.
+public struct TraceRequest: Hashable, Sendable {
+    public enum Size: Hashable, Sendable {
+        case width(Double)
+        case height(Double)
+    }
+
+    /// What is taken as the shape: what is opaque, if the picture has a clear background.
+    public enum Transparency: String, Hashable, Sendable, CaseIterable {
+        case auto, shape, ignore
+    }
+
+    /// Relative to the working folder, such as `./attachments/logo.png`.
+    public var picture: String
+    /// In millimetres.
+    public var size: Size
+    /// Between dark and light, 0 to 1. `nil` lets the toolkit find it.
+    public var threshold: Double?
+    public var invert: Bool
+    public var transparency: Transparency
+
+    public init(picture: String, size: Size, threshold: Double? = nil, invert: Bool = false, transparency: Transparency = .auto) {
+        self.picture = picture
+        self.size = size
+        self.threshold = threshold
+        self.invert = invert
+        self.transparency = transparency
+    }
+}
+
+public struct TraceResult: Hashable, Sendable {
+    /// The outline file's name in the design's folder, such as `logo.outline.json`.
+    public var file: String
+    /// One line on what was traced, in millimetres.
+    public var summary: String
+
+    public init(file: String, summary: String) {
+        self.file = file
+        self.summary = summary
+    }
+
+    /// What an outline file is called. The document keeps every one the agent leaves beside the code.
+    public static let fileSuffix = ".outline.json"
 }
 
 public struct MeshMeasurement: Codable, Hashable, Sendable {

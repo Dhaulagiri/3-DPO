@@ -83,6 +83,12 @@ Made from the same recordings, by the event mapping the adapters in AgentKit use
 | `block-<agent>-permissions` | Asks to run a shell command twice; the first was allowed, the second refused. |
 | `block-<agent>-cancel` | Stopped while slicing, and stopped while a permission request was waiting. Claude's has an ordinary turn between the two. |
 
+One pair was written by hand, because no agent has been sent pins in a recording yet:
+
+| Session | Turns |
+| --- | --- |
+| `block-<agent>-pins` | Makes a plain block, then answers the three pins of `PinFixtures`: does two and asks about the third. It shows what the app does with such a request, and says nothing about what a live agent would make of it. |
+
 Things a scripted session shows that are the adapter's doing rather than the agent's:
 
 - Paths under the working folder begin `./`.
@@ -105,6 +111,12 @@ the app, or anything else that uses `LiveAgentLauncher`, is started. Each agent 
 writes one file there: every line that passes either way, with the time and who sent it, and how
 the agent was started. It is refused for a folder inside a checkout, because what it holds is
 unscrubbed. `TrafficLog` in AgentKit says what the file looks like.
+
+## Meshes
+
+`meshes/` holds the toolkit's own `part.pkvm` of the small designs in several colours that its tests
+build, `DOT`, `NAME_TAG` and `POST` in `tests/coloured_designs.py`. The header's `source`, which is a path, has
+been replaced by the design's name.
 
 ## Scrubbing
 

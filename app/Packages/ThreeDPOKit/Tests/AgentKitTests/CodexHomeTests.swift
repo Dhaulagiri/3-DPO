@@ -5,53 +5,87 @@ import Testing
 
 /// Codex's own home for the app, made in a temporary folder with a stand-in for the login file.
 @Suite struct CodexHomeTests {
-    /// A temporary folder with a file standing in for the user's login, removed afterwards.
     final class Place {
         let root = FileManager.default.temporaryDirectory.appending(path: "codex-home-\(UUID().uuidString)")
-        var login: URL { root.appending(path: "theirs/auth.json") }
-        var home: CodexHome { CodexHome(folder: root.appending(path: "ours/Codex"), login: login) }
-        var link: String { home.folder.appending(path: "auth.json").path }
+        var home: CodexHome { CodexHome(folder: root.appending(path: "ours/Codex")) }
+        var keyHome: CodexHome { CodexHome(folder: root.appending(path: "ours/Key"), access: .apiKey) }
 
-        init(signedIn: Bool = true) throws {
-            try FileManager.default.createDirectory(at: login.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if signedIn { try Data("stand-in for a login".utf8).write(to: login) }
+        /// What `codex login` does for a home.
+        func signIn(_ home: CodexHome, saying text: String = "stand-in for a login") throws {
+            try FileManager.default.createDirectory(at: home.folder, withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: home.folder.appending(path: "auth.json"))
         }
 
         deinit { try? FileManager.default.removeItem(at: root) }
     }
 
-    @Test func theLoginIsALinkAndNotACopy() throws {
+    private func settings(_ home: CodexHome) throws -> String {
+        try String(contentsOf: home.folder.appending(path: "config.toml"), encoding: .utf8)
+    }
+
+    /// Earlier versions made a link to the user's own login file. It goes, and what it led to stays.
+    @Test func aLinkToTheUsersOwnLoginIsRemovedAndTheLoginIsLeftAlone() throws {
         let place = try Place()
+        let theirs = place.root.appending(path: "theirs.json"), link = place.home.folder.appending(path: "auth.json")
+        try FileManager.default.createDirectory(at: place.home.folder, withIntermediateDirectories: true)
+        try Data("theirs".utf8).write(to: theirs)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: theirs)
+        #expect(!place.home.isSignedIn)
         try place.home.prepare()
-        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: place.link) == place.login.path)
-        #expect(try FileManager.default.attributesOfItem(atPath: place.link)[.type] as? FileAttributeType == .typeSymbolicLink)
-        // what Codex reads through it is the user's own file, as it is now
-        try Data("signed in again".utf8).write(to: place.login)
-        #expect(try String(contentsOfFile: place.link, encoding: .utf8) == "signed in again")
-        // and nothing else in the folder holds it
-        let names = try FileManager.default.contentsOfDirectory(atPath: place.home.folder.path).sorted()
-        #expect(names == ["auth.json", "config.toml"])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: place.home.folder.path) == ["config.toml"])
+        #expect(try String(contentsOf: theirs, encoding: .utf8) == "theirs")
+    }
+
+    @Test func aSignInMadeForThisHomeIsKept() throws {
+        let place = try Place()
+        try place.signIn(place.home)
+        try place.home.prepareToStart()
+        #expect(place.home.isSignedIn)
+        #expect(try String(contentsOf: place.home.folder.appending(path: "auth.json"), encoding: .utf8) == "stand-in for a login")
+    }
+
+    /// The folder is there all the same, because `codex login` needs it to be.
+    @Test func withoutASignInCodexIsNotStartedAndTheMessageSaysWhereToLook() throws {
+        let place = try Place()
+        #expect(throws: AgentFailure(message: "Codex is not signed in for 3-DPO. Open Settings and choose Agents to see how to sign in, then try again.", sessionEnded: true)) {
+            try place.home.prepareToStart()
+        }
+        #expect(FileManager.default.fileExists(atPath: place.home.folder.path))
+        #expect(AgentKind.codex.signInCommand.contains(AgentKind.codexHome) && AgentKind.codex.signInCommand.hasSuffix("codex login"))
+    }
+
+    @Test func withAnApiKeyCodexKeepsItInMemoryAndNoLoginIsLeft() throws {
+        let place = try Place()
+        #expect(try { try place.keyHome.prepareToStart(); return try settings(place.keyHome) }().contains("\ncli_auth_credentials_store = \"ephemeral\"\n"))
+        #expect(try { try place.home.prepare(); return try settings(place.home) }().contains("credentials_store") == false)
+        try place.signIn(place.keyHome)
+        place.keyHome.removeLogin()
+        #expect(!place.keyHome.isSignedIn)
+        try place.signIn(place.home)
+        place.home.removeLogin()
+        #expect(place.home.isSignedIn, "a sign-in is the user's and stays")
     }
 
     @Test func theSettingsSwitchOffWhatComesFromTheAccount() throws {
         let place = try Place()
-        try place.home.prepare()
-        let settings = try String(contentsOf: place.home.folder.appending(path: "config.toml"), encoding: .utf8)
-        #expect(settings == CodexHome.settings)
-        #expect(settings.contains("web_search = \"disabled\""))
-        for feature in ["apps", "plugins", "remote_plugin", "browser_use", "computer_use", "image_generation", "memories"] {
-            #expect(settings.contains("\n\(feature) = false\n"), "\(feature) is not switched off")
+        for home in [place.home, place.keyHome] {
+            try home.prepare()
+            let settings = try settings(home)
+            #expect(settings == CodexHome.settings(for: home.access))
+            #expect(settings.contains("web_search = \"disabled\""))
+            for feature in ["apps", "plugins", "remote_plugin", "browser_use", "computer_use", "image_generation", "memories"] {
+                #expect(settings.contains("\n\(feature) = false\n"), "\(feature) is not switched off")
+            }
+            #expect(!settings.contains("mcp_servers"), "the tool server is given when a thread starts, not here")
         }
-        #expect(!settings.contains("mcp_servers"), "the tool server is given when a thread starts, not here")
     }
 
     @Test func settingsSomebodyEditedAreWrittenAgain() throws {
         let place = try Place()
         try place.home.prepare()
-        let settings = place.home.folder.appending(path: "config.toml")
-        try Data("web_search = \"live\"\n".utf8).write(to: settings)
+        try Data("web_search = \"live\"\n".utf8).write(to: place.home.folder.appending(path: "config.toml"))
         try place.home.prepare()
-        #expect(try String(contentsOf: settings, encoding: .utf8) == CodexHome.settings)
+        #expect(try settings(place.home) == CodexHome.settings(for: .signIn))
     }
 
     @Test func whatCodexKeepsInTheFolderStays() throws {
@@ -62,23 +96,6 @@ import Testing
         try Data("a thread".utf8).write(to: thread)
         try place.home.prepare()
         #expect(FileManager.default.fileExists(atPath: thread.path))
-        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: place.link) == place.login.path)
-    }
-
-    @Test func aLinkToSomewhereElseIsPointedBack() throws {
-        let place = try Place()
-        try FileManager.default.createDirectory(at: place.home.folder, withIntermediateDirectories: true)
-        try FileManager.default.createSymbolicLink(atPath: place.link, withDestinationPath: "/nowhere/auth.json")
-        try place.home.prepare()
-        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: place.link) == place.login.path)
-    }
-
-    @Test func withoutALoginThereIsNoHomeAndAMessageSayingWhy() throws {
-        let place = try Place(signedIn: false)
-        #expect(throws: AgentFailure(message: "Codex is not signed in. Run “codex login” in Terminal, then try again.", sessionEnded: true)) {
-            try place.home.prepare()
-        }
-        #expect(!FileManager.default.fileExists(atPath: place.home.folder.path))
     }
 
     @Test func theFolderIsTheUsersAlone() throws {

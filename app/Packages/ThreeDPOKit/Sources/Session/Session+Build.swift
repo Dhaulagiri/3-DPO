@@ -19,6 +19,13 @@ struct Sliced {
 /// The app's tools as an agent calls them: through the relay for a live agent, directly for a
 /// scripted one.
 struct SessionTools: AgentToolHandler {
+    /// The answer to a call that comes, or is still waiting, when the design has been closed.
+    static let closed = ToolResult(isError: true, text: "This design has been closed.")
+    /// The answer to a call that comes, or was still waiting, after the user went back to another
+    /// version during the turn. What the turn wrote is not recorded, so nothing more is done for it.
+    static let restored = ToolResult(
+        isError: true, text: "The user went back to an earlier version during this turn, so nothing was done. Stop and tell them.")
+
     var run: @Sendable (String, JSONValue) async -> ToolResult
 
     func call(tool: String, arguments: JSONValue) async -> ToolResult { await run(tool, arguments) }
@@ -36,7 +43,7 @@ extension Session {
     /// - Parameter sameCode: Only numbers have changed since the last build, so every face is
     ///   still there, if moved. See `refindSelection`.
     @discardableResult
-    func build(renderPreview: Bool, sameCode: Bool = false) async -> FullBuild? {
+    func build(renderPreview: Bool, sameCode: Bool = false, showingWhole: Bool = false) async -> FullBuild? {
         guard let engine else { return nil }
         // A build rewrites the file a slice is reading.
         await stopSlicing()
@@ -60,7 +67,8 @@ extension Session {
             parameterEffects = report.parameterEffects
             state.faces = report.faces
             state.bodies = report.bodies
-            show(report.mesh, size: report.size)
+            state.colourCost = report.colourCost
+            show(report.mesh, size: report.size, whole: showingWhole)
             state.checks = report.checks
             state.buildError = nil
             state.failedValue = nil
@@ -78,9 +86,11 @@ extension Session {
 
     /// Puts a part on screen as the current one. While an earlier iteration is being looked at
     /// it stays behind it.
-    func show(_ mesh: ViewportMesh, size: [Double]) {
+    /// - Parameter whole: The mesh is a new shape, to be shown whole: see `DesignState.meshShownWhole`.
+    func show(_ mesh: ViewportMesh, size: [Double], whole: Bool = false) {
         current = (mesh, size)
         guard state.previewing == nil else { return }
+        if whole { state.meshShownWhole = mesh }
         state.mesh = mesh
         state.size = size
     }
@@ -186,12 +196,12 @@ extension Session {
     /// Records the code in the working folder as one iteration and one undo step. Runs inside a
     /// job, after the build.
     ///
-    /// - Parameter asked: `restorations` when the change was asked for. If an old version of the
+    /// - Parameter ticket: Of the job in which the change was asked for. If an old version of the
     ///   file has been restored since, nothing is recorded: that is where the user wants to be, and
     ///   the job that follows brings the working folder there.
     /// - Returns: Whether it was recorded.
     func recordIteration(
-        kind: IterationKind, agent: AgentKind? = nil, summary: String, actionName: String? = nil, asked: Int
+        kind: IterationKind, agent: AgentKind? = nil, summary: String, actionName: String? = nil, ticket: SerialWork.Ticket
     ) async -> Bool {
         let code = folder.code() ?? package.code
         let hash = WorkingFolder.hash(code)
@@ -207,9 +217,7 @@ extension Session {
             kind: kind, agent: agent, summary: summary, code: code, parameters: parameters, metrics: metrics,
             preview: preview, cachedFiles: report.map(cachedFiles) ?? [:])
         // The picture was waited for, so this is asked last.
-        guard asked == restorations else { return false }
-        editor.record(new, actionName: actionName)
-        return true
+        return addIteration(new, actionName: actionName, ticket: ticket)
     }
 
     /// The generated files an iteration keeps while it is recent: what the 3D view draws, and
@@ -225,7 +233,7 @@ extension Session {
 
     var tools: SessionTools {
         SessionTools { [weak self] tool, arguments in
-            await self?.callTool(tool, arguments) ?? ToolResult(isError: true, text: "This design has been closed.")
+            await self?.callTool(tool, arguments) ?? SessionTools.closed
         }
     }
 
@@ -239,15 +247,26 @@ extension Session {
                     return ToolResult(isError: true, text: "supports can be \(Supports.allCases.map(\.rawValue).joined(separator: ", ")). Nothing was changed.")
                 }
             }
-            let job = work.add { [self, supports] in await buildForAgent(slicing: tool == AgentTools.slice.name, supports: supports) }
+            let job = work.add { [self, supports, asked = turn?.ticket] _ in
+                guard asked?.isCurrent ?? true else { return SessionTools.restored }
+                return await buildForAgent(slicing: tool == AgentTools.slice.name, supports: supports)
+            }
             // The agent stops waiting when its turn is stopped, and the slice it asked for stops too.
             return await withTaskCancellationHandler {
-                await job.value
+                await job.value ?? SessionTools.closed
             } onCancel: {
                 Task { @MainActor [weak self] in self?.slicing?.cancel() }
             }
         case AgentTools.measure.name, AgentTools.scale.name, AgentTools.addBase.name, AgentTools.fitTo.name:
-            return await work.add { [self] in await changeModelForAgent(tool, arguments) }.value
+            return await work.add { [self, asked = turn?.ticket] _ in
+                guard asked?.isCurrent ?? true else { return SessionTools.restored }
+                return await changeModelForAgent(tool, arguments)
+            }.value ?? SessionTools.closed
+        case AgentTools.trace.name:
+            return await work.add { [self, asked = turn?.ticket] _ in
+                guard asked?.isCurrent ?? true else { return SessionTools.restored }
+                return await traceForAgent(arguments)
+            }.value ?? SessionTools.closed
         case AgentTools.help.name:
             guard let engine else { return ToolResult(isError: true, text: "The design is not ready yet.") }
             do {

@@ -2,6 +2,7 @@
 
 import Core
 import Foundation
+import Synchronization
 
 /// Starts real agents: Claude Code and Codex as child processes of the app.
 ///
@@ -15,8 +16,10 @@ public struct LiveAgentLauncher: AgentLauncher {
         /// Codex's home for the app, kept apart from the user's own. It must last between runs:
         /// Codex keeps its threads there.
         public var codexHome: URL
-        /// The user's Codex login file. The app's Codex home links to it and never copies it.
-        public var codexLogin: URL
+        /// The same for sessions with an API key. See `CodexHome`.
+        public var codexKeyHome: URL
+        /// The key to hand to an agent that starts now, or `nil` for the user's own sign-in.
+        public var key: @Sendable (AgentKind) throws -> APIKey? = { _ in nil }
         /// How long an agent waits for one of the app's tools. Longer than the app's own limit on
         /// a slice, so that the app's message is the one the user sees. Codex's own limit is 60
         /// seconds, which a slice can pass.
@@ -31,14 +34,8 @@ public struct LiveAgentLauncher: AgentLauncher {
             self.claude = claude
             self.codex = codex
             self.environment = environment
-            let files = FileManager.default
-            let support = files.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-                ?? files.homeDirectoryForCurrentUser.appending(path: "Library/Application Support")
-            codexHome = support.appending(path: "3-DPO/Codex")
-            // Where the user's own Codex keeps its login: its home, which a variable can move.
-            let theirs = environment["CODEX_HOME"].flatMap { $0.isEmpty ? nil : URL(filePath: ($0 as NSString).expandingTildeInPath) }
-                ?? files.homeDirectoryForCurrentUser.appending(path: ".codex")
-            codexLogin = theirs.appending(path: CodexHome.loginName)
+            codexHome = FileManager.default.homeDirectoryForCurrentUser.appending(path: AgentKind.codexHome)
+            codexKeyHome = codexHome.deletingLastPathComponent().appending(path: "Codex with API key")
         }
     }
 
@@ -52,13 +49,34 @@ public struct LiveAgentLauncher: AgentLauncher {
     }
 
     public func makeSession(_ launch: AgentLaunch) throws -> any AgentSession {
+        try session(launch)
+    }
+
+    private func session(_ launch: AgentLaunch, onModels: (@Sendable ([AgentModel]) -> Void)? = nil) throws -> LiveAgentSession {
         switch launch.kind {
-        case .claude: try claude(launch)
-        case .codex: try codex(launch)
+        case .claude: try claude(launch, onModels)
+        case .codex: try codex(launch, onModels)
         }
     }
 
-    private func claude(_ launch: AgentLaunch) throws -> LiveAgentSession {
+    /// Starts the agent's program, which lists its models as it starts or when asked, and closes it
+    /// again. It gets no prompt, so nothing is sent to a model.
+    public func models(of agent: AgentKind) async throws -> [AgentModel] {
+        // An empty folder: there is no design to work on.
+        let folder = FileManager.default.temporaryDirectory.appending(path: "3dpo-models-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let found = Mutex<[AgentModel]>([])
+        let session = try session(AgentLaunch(kind: agent, workingFolder: folder)) { models in found.withLock { $0 = models } }
+        do { try await session.start() } catch {
+            await session.close()
+            throw error
+        }
+        await session.close()
+        return found.withLock { $0 }
+    }
+
+    private func claude(_ launch: AgentLaunch, _ onModels: (@Sendable ([AgentModel]) -> Void)?) throws -> LiveAgentSession {
         guard let program = configuration.claude else {
             throw AgentFailure(message: "Claude Code is not installed on this Mac.", sessionEnded: true)
         }
@@ -68,6 +86,14 @@ public struct LiveAgentLauncher: AgentLauncher {
         var added = [String: String]()
         // Claude's own limit is far longer; said outright so that it does not depend on a default.
         if launch.toolRelay != nil { added["MCP_TOOL_TIMEOUT"] = String(configuration.toolTimeLimit.components.seconds * 1000) }
+        // With a model the account cannot use, the request fails and does not go to another one.
+        if launch.model != nil { added["CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK"] = "1" }
+        let key = try configuration.key(.claude)
+        if let key {
+            added["ANTHROPIC_API_KEY"] = key.reveal()
+            // Claude Code then keeps it from what it starts itself: its shell and the app's tool relay.
+            added["CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"] = "1"
+        }
         let instructions = launch.workingFolder.appending(path: "CLAUDE.md")
         let settings = launch.workingFolder.appending(path: ClaudeWire.settingsFolder)
         let command = LiveAgentSession.Command(
@@ -76,9 +102,10 @@ public struct LiveAgentLauncher: AgentLauncher {
                 workingFolder: launch.workingFolder,
                 instructions: FileManager.default.fileExists(atPath: instructions.path) ? instructions : nil,
                 mcpConfig: tools?.file, toolNames: tools == nil ? [] : AgentTools.all.map(AgentTools.qualifiedName),
-                resume: launch.resumeSessionID, model: launch.model),
+                resume: launch.resumeSessionID, model: launch.model ?? (launch.returnsToDefaultModel ? ClaudeWire.defaultModel : nil)),
             environment: AgentEnvironment.child(of: configuration.environment, program: program, adding: added),
             workingFolder: launch.workingFolder,
+            key: key,
             prepare: {
                 // Nothing of the app's is kept there. Claude is told to load no settings, and this
                 // way there are none left by an earlier session either.
@@ -90,25 +117,28 @@ public struct LiveAgentLauncher: AgentLauncher {
             started: launch.agentStarted,
             cleanUp: { try? FileManager.default.removeItem(at: folder) })
         return LiveAgentSession(
-            wire: ClaudeWire(workingFolder: launch.workingFolder, resume: launch.resumeSessionID),
+            wire: ClaudeWire(workingFolder: launch.workingFolder, resume: launch.resumeSessionID, model: launch.model, onModels: onModels),
             command: command, startTimeLimit: configuration.startTimeLimit, traffic: traffic(of: "claude", command))
     }
 
-    private func codex(_ launch: AgentLaunch) throws -> LiveAgentSession {
+    private func codex(_ launch: AgentLaunch, _ onModels: (@Sendable ([AgentModel]) -> Void)?) throws -> LiveAgentSession {
         guard let program = configuration.codex else {
             throw AgentFailure(message: "Codex is not installed on this Mac.", sessionEnded: true)
         }
-        let home = CodexHome(folder: configuration.codexHome, login: configuration.codexLogin)
+        let key = try configuration.key(.codex)
+        let home = key == nil ? CodexHome(folder: configuration.codexHome) : CodexHome(folder: configuration.codexKeyHome, access: .apiKey)
         let command = LiveAgentSession.Command(
             executable: program,
             arguments: ["app-server"],
             environment: AgentEnvironment.child(of: configuration.environment, program: program, adding: ["CODEX_HOME": home.folder.path]),
             workingFolder: launch.workingFolder,
-            prepare: { try home.prepare() },
-            started: launch.agentStarted)
+            key: key,
+            prepare: { try home.prepareToStart() },
+            started: launch.agentStarted,
+            cleanUp: { home.removeLogin() })
         let wire = CodexWire(.init(
             workingFolder: launch.workingFolder, resumeThreadID: launch.resumeSessionID, model: launch.model,
-            toolRelay: launch.toolRelay, toolTimeLimit: configuration.toolTimeLimit))
+            returnsToDefaultModel: launch.returnsToDefaultModel, onModels: onModels, toolRelay: launch.toolRelay, toolTimeLimit: configuration.toolTimeLimit, apiKey: key))
         return LiveAgentSession(
             wire: wire, command: command, startTimeLimit: configuration.startTimeLimit, traffic: traffic(of: "codex", command))
     }

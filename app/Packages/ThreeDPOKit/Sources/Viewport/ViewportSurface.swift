@@ -44,6 +44,8 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
             needsDisplay = true
         }
     }
+    /// The filament colours of the mesh's bodies, in its order, once they are no longer the mesh's own.
+    var bodyColours: [String?]? { didSet { if bodyColours != oldValue { needsDisplay = true } } }
     /// Where next and previous face step from: the highlight, or a face picked since, whose
     /// highlight may still be on its way.
     private var current: Int?
@@ -68,6 +70,28 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
     var markLabels: [String] = [] { didSet { if markLabels != oldValue { needsDisplay = true } } }
     private var marks: MarksLayer?
 
+    /// The pins on the part, and what is done with them.
+    var pins = ViewportPins() {
+        didSet {
+            if pins.pins != oldValue.pins {
+                needsDisplay = true
+                hiddenPinsAreOf = nil
+                if pins.pins.map(\.number) != oldValue.pins.map(\.number) { pinElements = nil }
+            }
+            if pins.placing != oldValue.placing { placingChanged() }
+        }
+    }
+    private var pinsLayer: PinsLayer?
+    /// The pins behind the part, and what they were worked out for.
+    private var hiddenPins: Set<Int> = []
+    private var hiddenPinsAreOf: Sight?
+    private struct Sight: Equatable { var camera: OrbitCamera; var lens: Lens }
+    /// Where the keyboard would put a pin, in the view, while it is being used for that.
+    private(set) var aim: CGPoint? { didSet { if aim != oldValue { placeCrosshair() } } }
+    /// The spot that was aimed at by stepping to a face, which may be out of sight.
+    private var aimedFace: FacePick?
+    private var crosshair: CrosshairLayer?
+
     init(renderer: SceneRenderer) {
         self.renderer = renderer
         theme = ViewportTheme(.light)
@@ -83,14 +107,18 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel("3D view")
-        setAccessibilityHelp("The arrow keys turn the part, plus and minus zoom, the bracket keys select the next and the previous face, and Escape clears the selection.")
+        setAccessibilityHelp(Self.usualHelp)
     }
 
     required init(coder: NSCoder) { fatalError("not used from a nib") }
 
+    static let usualHelp = "The arrow keys turn the part, plus and minus zoom, the bracket keys select the next and the previous face, and Escape clears the selection."
+    static let placingHelp = "The arrow keys move the crosshair, with Shift in small steps, and Return puts the pin there. The bracket keys go to the middle of the next and the previous face. With Option the arrow keys turn the part. Escape stops."
+
     private func updateTheme() {
         theme = ViewportTheme(look, style: style, isHighContrast: isHighContrast)
         clearColor = theme.clearColor
+        placeCrosshair()
     }
 
     private func moved() {
@@ -112,6 +140,8 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
         geometry = try mesh.map(geometry(of:))
         current = highlight
         faceElements = nil
+        hiddenPinsAreOf = nil
+        aimedFace = nil
         if mesh != nil, isFirst || fits { fit() }
         if mesh == nil { camera = OrbitCamera(); framed = nil }
         needsDisplay = true
@@ -125,6 +155,7 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
     func fit() {
         guard let mesh else { return }
         framed = mesh.box
+        aimedFace = nil
         camera.frame(mesh.box, lens: lens)
     }
 
@@ -136,19 +167,19 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
 
     func zoom(_ factor: Float) {
         guard let mesh, factor > 0 else { return }
-        framed = nil
+        (framed, aimedFace) = (nil, nil)
         camera.zoom(factor, radius: mesh.box.radius)
     }
 
     private func orbit(dx: CGFloat, dy: CGFloat) {
         guard mesh != nil else { return }
-        framed = nil
+        (framed, aimedFace) = (nil, nil)
         camera.orbit(dx: Float(dx), dy: Float(dy))
     }
 
     private func pan(dx: CGFloat, dy: CGFloat) {
         guard mesh != nil else { return }
-        framed = nil
+        (framed, aimedFace) = (nil, nil)
         camera.pan(dx: Float(dx), dy: Float(dy), lens: lens)
     }
 
@@ -175,6 +206,7 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
 
     func draw(in view: MTKView) {
         placeMarks(scale: window?.backingScaleFactor ?? 2)
+        placePins(scale: window?.backingScaleFactor ?? 2)
         if let geometry { geometry.light.prepare(geometry, renderer: renderer) }
         guard let pass = currentRenderPassDescriptor, let drawable = currentDrawable,
               let commands = renderer.queue.makeCommandBuffer(),
@@ -182,7 +214,7 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
         if let geometry {
             let pixels = SIMD2(Float(drawableSize.width), Float(drawableSize.height))
             let shot = SceneRenderer.Shot(camera: camera, lens: lens, scale: pixels.x / lens.width, theme: theme,
-                                          highlight: highlight, showsBed: true, isMoving: isMoving)
+                                          highlight: highlight, bodyColours: bodyColours, showsBed: true, isMoving: isMoving)
             renderer.encode(geometry, shot, pixels: pixels, into: encoder)
         } else {
             renderer.drawBackdrop(theme, pixels: SIMD2(Float(drawableSize.width), Float(drawableSize.height)), into: encoder)
@@ -212,6 +244,138 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
         CATransaction.commit()
     }
 
+    // MARK: pins
+
+    /// Puts the pins on the part, where the camera now has it. Those behind the part are faint, which
+    /// takes a look at the part for each and so waits until it is still.
+    func placePins(scale: CGFloat) {
+        guard let geometry, let layer, !pins.pins.isEmpty else {
+            pinsLayer?.removeFromSuperlayer()
+            pinsLayer = nil
+            return
+        }
+        let shown = pinsLayer ?? PinsLayer()
+        if shown.superlayer == nil { layer.addSublayer(shown) }
+        pinsLayer = shown
+        let sight = Sight(camera: camera, lens: lens)
+        if hiddenPinsAreOf != sight, !isMoving || hiddenPinsAreOf == nil {
+            hiddenPins = Set(pins.pins.filter { renderer.isHidden($0, geometry, camera: camera, lens: lens) }.map(\.number))
+            hiddenPinsAreOf = sight
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        shown.frame = layer.bounds
+        shown.show(pinsFromTheBack.compactMap { pin in
+            guard let tip = project(pin.point) else { return nil }
+            let isHidden = hiddenPins.contains(pin.number) || SceneRenderer.facesAway(pin, from: camera)
+            return (PinMark(number: pin.number, isSelected: pin.isSelected, isSent: pin.isSent, isHidden: isHidden,
+                            ink: theme.palette.marks, ground: theme.palette.glow), tip)
+        }, scale: scale)
+        CATransaction.commit()
+    }
+
+    /// The farthest first, and the selected one over all the others.
+    private var pinsFromTheBack: [ViewportPin] {
+        pins.pins.sorted { ($0.isSelected ? 1 : 0, -simd_distance($0.point, camera.eye)) < ($1.isSelected ? 1 : 0, -simd_distance($1.point, camera.eye)) }
+    }
+
+    /// The pin drawn at a point of the view.
+    func pin(at point: CGPoint) -> ViewportPin? {
+        pinsFromTheBack.last { pin in
+            guard let tip = project(pin.point) else { return false }
+            return PinMark(number: pin.number, isSelected: pin.isSelected, ink: .zero, ground: .zero).contains(CGPoint(x: point.x - tip.x, y: point.y - tip.y))
+        }
+    }
+
+    func turnToSee(_ pin: ViewportPin) {
+        guard let geometry, renderer.isHidden(pin, geometry, camera: camera, lens: lens), let normal = pin.normal else { return }
+        lookFrom(normal)
+    }
+
+    /// Turns the part so that what faces this way is seen, a little from the side.
+    private func lookFrom(_ normal: SIMD3<Float>) {
+        if hypot(normal.x, normal.y) > 0.1 { camera.azimuth = atan2(normal.y, normal.x) - 0.35 }
+        camera.elevation = min(max(asin(min(max(normal.z, -1), 1)) + (normal.z > 0.9 ? -0.5 : normal.z < -0.9 ? 0.5 : 0.35), -.pi / 2), .pi / 2)
+        if let framed { camera.frame(framed, lens: lens) }
+    }
+
+    private func placingChanged() {
+        aim = nil
+        aimedFace = nil
+        setAccessibilityHelp(pins.placing == nil ? Self.usualHelp : Self.placingHelp)
+        window?.invalidateCursorRects(for: self)
+    }
+
+    override func resetCursorRects() {
+        if pins.placing != nil { addCursorRect(bounds, cursor: .crosshair) }
+    }
+
+    func focusToPlace() {
+        window?.makeFirstResponder(self)
+        if NSApp.currentEvent?.type == .keyDown || NSWorkspace.shared.isVoiceOverEnabled { startAiming() }
+    }
+
+    /// The crosshair begins at the pin that is being moved, on the selected face, or in the middle.
+    func startAiming() {
+        guard aim == nil, let placing = pins.placing, let mesh else { return }
+        if case .moving(let number) = placing, let pin = pins.pins.first(where: { $0.number == number }), let at = project(pin.point) {
+            aim = at
+        } else if let current, mesh.isCAD, let face = mesh.face(current), face.triCount > 0 {
+            aim(at: mesh.middlePick(of: face))
+        } else {
+            aim = CGPoint(x: obscured.left + (bounds.width - obscured.left - obscured.right) / 2,
+                          y: obscured.bottom + (bounds.height - obscured.top - obscured.bottom) / 2)
+        }
+    }
+
+    private func aim(at pick: FacePick) {
+        guard let point = pick.point.map({ SIMD3($0.map(Float.init)) }) else { return }
+        if let pin = ViewportPin(number: 0, point: pick.point ?? [], normal: pick.normal) { turnToSee(pin) }
+        aim = project(point)
+        aimedFace = pick
+    }
+
+    private var aimedPick: FacePick? { aimedFace ?? aim.flatMap(pick(at:)) }
+
+    private func moveAim(dx: CGFloat, dy: CGFloat) {
+        startAiming()
+        guard let from = aim else { return }
+        aimedFace = nil
+        aim = CGPoint(x: min(max(from.x + dx, obscured.left + 1), bounds.width - obscured.right - 1),
+                      y: min(max(from.y + dy, obscured.bottom + 1), bounds.height - obscured.top - 1))
+        pins.onAim(aimedPick)
+    }
+
+    private func stepAim(by step: Int) {
+        guard let mesh, mesh.isCAD else { return }
+        let faces = mesh.pickableFaces
+        guard !faces.isEmpty else { return }
+        let from = aimedPick?.face ?? current
+        let at = faces.firstIndex { $0.index == from }.map { ($0 + step + faces.count) % faces.count } ?? (step > 0 ? 0 : faces.count - 1)
+        aim(at: mesh.middlePick(of: faces[at]))
+        pins.onAim(aimedPick)
+    }
+
+    /// Puts the pin where the crosshair is.
+    private func placeAtAim() {
+        startAiming()
+        if let pick = aimedPick { pins.onPlace(pick) } else { pins.onAim(nil) }
+    }
+
+    private func placeCrosshair() {
+        guard let aim, let layer else {
+            crosshair?.removeFromSuperlayer()
+            crosshair = nil
+            return
+        }
+        let shown = crosshair ?? CrosshairLayer()
+        if shown.superlayer == nil { layer.addSublayer(shown) }
+        crosshair = shown
+        func colour(_ c: SIMD4<Float>) -> CGColor { CGColor(srgbRed: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: 1) }
+        shown.dress(ink: colour(theme.palette.marks), ground: colour(theme.palette.glow))
+        shown.position = aim
+    }
+
     // MARK: picking
 
     /// What is drawn under a point of the view.
@@ -226,9 +390,7 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
 
     /// Where a point of the part lands in the view, or `nil` if it is behind the eye.
     func project(_ point: SIMD3<Float>) -> CGPoint? {
-        let p = lens.projection(near: 1, far: 2) * camera.viewMatrix * SIMD4(point, 1)
-        guard p.w > 0 else { return nil }
-        return CGPoint(x: CGFloat(p.x / p.w + 1) / 2 * bounds.width, y: CGFloat(p.y / p.w + 1) / 2 * bounds.height)
+        lens.project(point, from: camera)
     }
 
     private func report(_ pick: FacePick?) {
@@ -238,11 +400,18 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
 
     func click(at point: CGPoint) {
         guard mesh != nil else { return }
-        report(pick(at: point))
+        if case .moving = pins.placing {} else if let pin = pin(at: point) { return pins.onSelect(pin.number) }
+        guard pins.placing != nil else { return report(pick(at: point)) }
+        // The mouse says where, so the crosshair is done with.
+        aim = nil
+        if let pick = pick(at: point) { pins.onPlace(pick) }
     }
 
+    /// Picks a face without a click. While a pin is being placed it goes in the middle of the face,
+    /// or on an imported model, which is all one face, where the crosshair is.
     func choose(_ face: ViewportMesh.Face) {
         guard let mesh else { return }
+        if pins.placing != nil { return mesh.isCAD ? pins.onPlace(mesh.middlePick(of: face)) : placeAtAim() }
         report(mesh.representativePick(of: face))
     }
 
@@ -259,20 +428,32 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
 
     private var press: NSPoint?
     private var isDragging = false
+    /// The pin that was pressed, and where on it.
+    private var held: (number: Int, offset: CGVector)?
 
     override func mouseDown(with event: NSEvent) {
         if event.modifierFlags.contains(.control) { return rightMouseDown(with: event) }
         window?.makeFirstResponder(self)
-        press = convert(event.locationInWindow, from: nil)
+        let point = convert(event.locationInWindow, from: nil)
+        press = point
         isDragging = false
+        held = nil
+        if case .moving = pins.placing { return }
+        if let pin = pin(at: point), !pin.isSent, let tip = project(pin.point) {
+            held = (pin.number, CGVector(dx: tip.x - point.x, dy: tip.y - point.y))
+        }
     }
 
-    /// Dragging orbits; with Shift it pans. A press that wanders less than 3 points is a click.
+    /// Dragging a pin moves it. Dragging anything else orbits; with Shift it pans. A press that wanders less than 3 points is a click.
     override func mouseDragged(with event: NSEvent) {
         guard let press else { return }
         let point = convert(event.locationInWindow, from: nil)
         if !isDragging, hypot(point.x - press.x, point.y - press.y) < 3 { return }
         isDragging = true
+        if let held {
+            if let pick = pick(at: CGPoint(x: point.x + held.offset.dx, y: point.y + held.offset.dy)) { pins.onMove(held.number, pick) }
+            return
+        }
         if event.modifierFlags.contains(.shift) { pan(dx: event.deltaX, dy: event.deltaY) }
         else { orbit(dx: event.deltaX, dy: event.deltaY) }
     }
@@ -280,6 +461,7 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
     override func mouseUp(with event: NSEvent) {
         if press != nil, !isDragging { click(at: convert(event.locationInWindow, from: nil)) }
         press = nil
+        held = nil
     }
 
     /// The middle button pans, as in most CAD programs.
@@ -298,7 +480,13 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
     override func magnify(with event: NSEvent) { zoom(Float(1 / max(1 + event.magnification, 0.1))) }
 
     override func menu(for event: NSEvent) -> NSMenu? {
-        contextMenu(pick(at: convert(event.locationInWindow, from: nil)))
+        let point = convert(event.locationInWindow, from: nil)
+        // The menu has the commands for the selected pin.
+        if let pin = pin(at: point), !pin.isSent {
+            pins.onSelect(pin.number)
+            return contextMenu(nil)
+        }
+        return contextMenu(pick(at: point))
     }
 
     // MARK: keyboard
@@ -341,8 +529,29 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
         focusRing.frame = free.insetBy(dx: 2, dy: 2)
     }
 
+    /// While a pin is being placed the arrows move the crosshair, ] and [ take it from face to face,
+    /// and Return puts the pin there. Everything else is as it always is, the arrows with Option.
+    private func placingKeyDown(_ event: NSEvent) -> Bool {
+        let isFine = event.modifierFlags.contains(.shift), step: CGFloat = isFine ? 1 : 12
+        let arrows: [NSEvent.SpecialKey: (CGFloat, CGFloat)] = [.leftArrow: (-1, 0), .rightArrow: (1, 0), .upArrow: (0, 1), .downArrow: (0, -1)]
+        if let key = event.specialKey, let arrow = arrows[key] {
+            guard !event.modifierFlags.contains(.option) else { return false }
+            moveAim(dx: arrow.0 * step, dy: arrow.1 * step)
+            return true
+        }
+        switch event.charactersIgnoringModifiers {
+        case "\r", "\u{3}", " ": placeAtAim()
+        case "]": stepAim(by: 1)
+        case "[": stepAim(by: -1)
+        case "\u{1b}": pins.onCancel()
+        default: return false
+        }
+        return true
+    }
+
     /// Arrows turn the part, + and − zoom, ] and [ step through the faces, Escape clears.
     override func keyDown(with event: NSEvent) {
+        if pins.placing != nil, placingKeyDown(event) { return }
         switch event.specialKey {
         case .leftArrow?: orbit(dx: 15, dy: 0)
         case .rightArrow?: orbit(dx: -15, dy: 0)
@@ -363,9 +572,17 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
     // MARK: accessibility: the part as a group of faces, each pressed like a click
     //
     // AppKit declares these methods without an actor but calls them on the main thread.
-    // The elements themselves are in FaceElement.swift.
+    // The elements themselves are in FaceElement.swift. The pins come before the faces.
 
     private var faceElements: [FaceElement]?
+    private var pinElements: [PinElement]?
+
+    private var currentPinElements: [PinElement] {
+        if let pinElements { return pinElements }
+        let elements = pins.pins.map { PinElement(number: $0.number, surface: self) }
+        pinElements = elements
+        return elements
+    }
 
     private var currentFaceElements: [FaceElement] {
         if let faceElements { return faceElements }
@@ -376,15 +593,18 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
 
     nonisolated override func accessibilityChildren() -> [Any]? {
         // AppKit's elements are marked as not Sendable, but these never leave the main thread.
-        nonisolated(unsafe) var elements: [FaceElement] = []
-        MainActor.assumeIsolated { elements = currentFaceElements }
+        nonisolated(unsafe) var elements: [NSAccessibilityElement] = []
+        MainActor.assumeIsolated { elements = currentPinElements + currentFaceElements }
         return elements
     }
 
     nonisolated override func accessibilityHitTest(_ point: NSPoint) -> Any? {
-        nonisolated(unsafe) var element: FaceElement?
+        nonisolated(unsafe) var element: NSAccessibilityElement?
         MainActor.assumeIsolated {
-            guard let window, let face = pick(at: convert(window.convertPoint(fromScreen: point), from: nil))?.face else { return }
+            guard let window else { return }
+            let point = convert(window.convertPoint(fromScreen: point), from: nil)
+            if let pin = pin(at: point) { return element = currentPinElements.first { $0.target.number == pin.number } }
+            guard let face = pick(at: point)?.face else { return }
             element = currentFaceElements.first { $0.target.face.index == face }
         }
         return element ?? self

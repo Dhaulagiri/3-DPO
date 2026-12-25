@@ -13,17 +13,20 @@ import TestSupport
 /// from the package folder, look at every changed picture, and commit them.
 @Suite struct Images {
     enum Sample: String, CaseIterable {
-        case clip, plate, plainBox = "plain-box"
+        case clip, plate, plainBox = "plain-box", nameTag = "name-tag", dot
 
         var mesh: ViewportMesh {
             switch self {
             case .clip: Part.clip
             case .plate: Part.plate
+            case .nameTag: MeshFixtures.nameTag
+            case .dot: MeshFixtures.dottedBlock
             case .plainBox: MeshFixtures.plainBox(size: [40, 20, 10])
             }
         }
-        /// The clip shows the bed and a coloured face, the others the plain picture for a preview.
-        var highlight: Int? { self == .clip ? 8 : nil }
+        /// The clip shows the bed and a coloured face, and the dotted block a face selected on a part
+        /// in several colours. The others are the plain picture for a preview.
+        var highlight: Int? { [.clip, .dot].contains(self) ? 8 : nil }
     }
 
     /// The same GPU draws the same bytes every time, but another Mac's may round differently, so
@@ -136,5 +139,60 @@ import TestSupport
         #expect(MeshFixtures.box(size: [1, 1, 1]).edgeSegments.count == 24)
         #expect(MeshFixtures.plainBox(size: [1, 1, 1]).edgeSegments.isEmpty)
         #expect(Part.clip.edges.contains { $0.seam })
+    }
+}
+
+/// A part in several colours.
+@Suite struct BodyColours {
+    /// The box's top is on the second body, and in the view from above it is all there is.
+    private static func box(top: String?, sides: String? = "#F7F3E8") -> ViewportMesh {
+        MeshFixtures.box(size: [40, 40, 40], bodies: [.init(label: "block", colour: sides), .init(label: "lid", colour: top)])
+    }
+
+    private static func draw(_ mesh: ViewportMesh, _ appearance: ViewportAppearance = .light, highlight: Int? = nil, colours: [String?]? = nil) throws -> Pixels {
+        let renderer = try SceneRenderer.shared.get()
+        var camera = OrbitCamera()
+        let lens = Lens(width: 200, height: 200)
+        camera.look(.top)
+        camera.frame(mesh.box, lens: lens)
+        let shot = SceneRenderer.Shot(camera: camera, lens: lens, scale: 1, theme: ViewportTheme(appearance), highlight: highlight,
+                                      bodyColours: colours, showsBed: false)
+        return Pixels(try renderer.image(MeshGeometry(mesh, device: renderer.device), shot, width: 200, height: 200))
+    }
+
+    @Test func eachBodyIsDrawnInItsOwnColour() throws {
+        let runs = Self.box(top: "#00AE42").bodyRuns
+        #expect(runs.map(\.triangles) == [0..<10, 10..<12] && runs.map(\.body) == [0, 1])
+        #expect(MeshFixtures.box(size: [1, 1, 1]).bodyRuns.count == 1)
+        let green = try Self.draw(Self.box(top: "#00AE42")), blue = try Self.draw(Self.box(top: "#0A2CA5"))
+        #expect(green.difference(blue, x: 100, y: 100) > 60)
+        // Changed since the mesh was made, before it is made again.
+        #expect(try Self.draw(Self.box(top: "#00AE42"), colours: ["#F7F3E8", "#0A2CA5"]).shareDiffering(from: blue, tolerance: 0) == 0)
+    }
+
+    @Test(arguments: ViewportAppearance.allCases)
+    func aBodyWithoutAColourLooksAsAPartInOneFilamentDoes(appearance: ViewportAppearance) throws {
+        let plain = try Self.draw(MeshFixtures.box(size: [40, 40, 40]), appearance)
+        #expect(plain.shareDiffering(from: try Self.draw(Self.box(top: nil, sides: nil), appearance), tolerance: 0) == 0)
+    }
+
+    /// The edges are ink, so a body as dark has to be drawn lighter than it is.
+    @Test func edgesShowOnABlackBody() {
+        for palette in [ViewportLook.standard.light, ViewportLook.standard.dark] {
+            #expect(ViewportLook.standard.body("#000000")!.min() == ViewportLook.standard.darkestBody)
+            #expect(ViewportLook.standard.darkestBody > [palette.edge.x, palette.edge.y, palette.edge.z].max()! + 0.05)
+        }
+        #expect(ViewportLook.standard.body("#FF6A13")!.x == 1)
+        for wrong in [nil, "", "orange", "#FF", "#GG0000"] { #expect(ViewportLook.standard.body(wrong) == nil) }
+    }
+
+    /// On a body of the very orange a selected face is filled with, and on the lightest and darkest.
+    @Test(arguments: ["#FF8F29", "#FF8A21", "#FFFFFF", "#000000", "#B84A00"], ViewportAppearance.allCases)
+    func aSelectedFaceShowsOnAnyColour(colour: String, appearance: ViewportAppearance) throws {
+        let before = try Self.draw(Self.box(top: colour), appearance), after = try Self.draw(Self.box(top: colour), appearance, highlight: 5)
+        #expect(after.shareDiffering(from: before, tolerance: 60) > 0.15)
+        // The face itself is hatched: along a line through it, light and dark take turns.
+        let row = (60..<140).map { after.brightness(x: $0, y: 100) }
+        #expect(row.max()! - row.min()! > 60)
     }
 }

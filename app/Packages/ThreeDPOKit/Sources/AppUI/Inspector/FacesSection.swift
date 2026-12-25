@@ -35,13 +35,15 @@ private struct FaceRow: View {
     let model: WindowModel
     let face: NamedFace
     let number: Int
+    /// The piece it is on, in a part in several colours.
+    private var piece: String? { model.pieceName(ofFace: number) }
     private var isSelected: Bool { model.state.selection?.face == number }
 
     var body: some View {
         Button { model.viewport.pick(face: number) } label: {
             HStack {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(model.shown(face.label))
+                    Text((piece.map { "\($0) · " } ?? "") + model.shown(face.label))
                     Text(model.shown(face.place)).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
@@ -53,7 +55,7 @@ private struct FaceRow: View {
         .buttonStyle(.plain)
         // While a control is being moved the faces are still those of the last full build.
         .disabled(!model.state.pendingValues.isEmpty)
-        .accessibilityLabel(model.spoken("\(face.label); \(face.place)"))
+        .accessibilityLabel(model.spoken("\(face.label); \(face.place)") + (piece.map { "; on \($0)" } ?? ""))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("face-\(number)")
     }

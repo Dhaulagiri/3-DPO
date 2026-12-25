@@ -98,6 +98,13 @@ def supports_in(process: dict) -> str:
     return "normal" if str(process.get("support_type", "")).startswith("normal") else "tree"
 
 
+def purge_into_infill(process: dict) -> None:
+    """Set a flattened process preset to print part of what is purged at each change of filament as the
+    part's infill, where it cannot be seen. Bambu Studio calls this "Flush into objects' infill". It is off
+    unless it is set, and none of its presets has it. How much is purged stays as it was."""
+    process["flush_into_infill"] = "1"
+
+
 def apply_overrides(presets: dict[str, dict], overrides: dict[str, str]) -> None:
     """Set each key on whichever preset defines it, keeping the value's shape."""
     for key, value in overrides.items():

@@ -52,7 +52,7 @@ enum ScriptedIntents {
             intent.design = design
             return try await intent.perform().value ?? ""
         }
-        for format in [PartFormatChoice.stl, .step] {
+        for format in [PartFormatChoice.stl, .threeMF, .step] {
             await attempt("export \(format.rawValue)") {
                 let intent = ExportPart()
                 (intent.design, intent.format) = (design, format)

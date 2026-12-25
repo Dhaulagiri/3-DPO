@@ -49,6 +49,11 @@ struct FakeWorker {
                   {"label": "left eye", "colour": "#00FF00", "design_colour": None, "slot": 2}]
         FILAMENTS = [{"slot": 1, "name": "PLA", "colour": "#FFFFFF"}, {"slot": 2, "name": "PLA", "colour": "#00FF00"}]
 
+        COST = {"changes": 4, "minutes": 6.0, "grams": 2.0, "main": "block",
+                "bodies": [{"label": "block", "layers": 25, "low": 0, "high": 5, "changes": 0},
+                           {"label": "left eye", "layers": 4, "low": 4.2, "high": 5, "changes": 4}],
+                "shared": {"labels": ["left eye", "right eye"], "changes": 4}}
+
         def fail(kind, message):
             return {"ok": False, "error": message, "trace": "Traceback: part.py, line 1", "kind": kind}
 
@@ -86,7 +91,7 @@ struct FakeWorker {
                 built = True
             if op == "live":
                 return {"faces": 6, "triangles": 12, "size": [40, 20, 10], "volume": None,
-                        "bodies": BODIES, "filaments": FILAMENTS,
+                        "bodies": BODIES, "filaments": FILAMENTS, "colour_cost": COST,
                         "seconds": {"exec": 0.01, "total": 0.02}}
             if op == "full":
                 out = os.path.join(r["workdir"], "designs", r["name"], "out")
@@ -94,7 +99,7 @@ struct FakeWorker {
                         "checks": [{"name": "size", "status": "stale" if r["tweaked"] else "ok", "detail": "as expected"}],
                         "failed": False, "stl": out + "/part.stl", "step": out + "/part.step",
                         "preview": out + "/preview.png" if r["render"] else None, "faces": 6, "viewport_triangles": 12,
-                        "bodies": BODIES, "filaments": FILAMENTS,
+                        "bodies": BODIES, "filaments": FILAMENTS, "colour_cost": COST,
                         "param_faces": [{"parameter": "WALL", "faces": [4, 5], "note": None}],
                         "face_list": [{"label": "Flat face facing -X", "place": "area 200.0 mm2"}] * 6, "seconds": {"total": 0.5}}
             if op == "params":
@@ -112,8 +117,12 @@ struct FakeWorker {
             if op in ("describe", "resolve") and not built:
                 return fail("request", "nothing has been built")
             if op == "describe":
-                return {"label": "Flat face facing +Z", "text": "A flat face.", "signature": {"type": "plane", "vec": [0, 0, 10]},
-                        "body": BODIES[1]}
+                reply = {"label": "Flat face facing +Z", "text": "A flat face.", "signature": {"type": "plane", "vec": [0, 0, 10]},
+                         "body": BODIES[1]}
+                if r.get("spot"):
+                    on_it = r["point"][2] == 10
+                    reply["spot"] = {"point": r["point"], "normal": [0, 0, 1], "text": "- a spot"} if on_it else None
+                return reply
             if op == "resolve":
                 return {"face": 5 if r["signature"]["type"] == "plane" else None, "distance": 0.1}
             if op == "help":
@@ -142,7 +151,7 @@ struct FakeWorker {
                 return {"file": out, "seconds": 780, "grams": 2.1, "metres": 0.68, "layers": 65, "machine": "P2S", "process": "0.20mm",
                         "plate": "Textured PEI Plate", "warning": "", "supports": "tree", "wall_seconds": 3,
                         "filaments": [{"slot": 1, "name": "PLA", "grams": 2.1, "metres": 0.68, "colour": None, "wasted_grams": 0.4}],
-                        "filament_changes": 6, "wasted_grams": 0.4, "bodies": BODIES}
+                        "filament_changes": 6, "wasted_grams": 0.4, "change_seconds": 550.5, "bodies": BODIES}
             return fail("request", "no such operation")
 
         print(open(os.path.join(HERE, "ready.json")).read().strip(), flush=True)

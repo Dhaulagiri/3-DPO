@@ -49,14 +49,16 @@ from pathlib import Path
 
 import build123d
 
-from . import faces, viewport
+from . import faces, spots, viewport
 from .bodies import Printing, assign, bodies_of, saved
+from .colourcost import colour_cost
 from .config import ConfigError, load_config
 from .design import bed_size, build, is_mesh, run_design
 from .params import apply_overrides, as_json, expect_is_parametric, extract
-from .presets import PresetLibrary, layer_height
+from .presets import PresetError, PresetLibrary, layer_height
 from .render import render
 from .slicer import SliceError, slice_model
+from .outlines import save, trace
 
 IMPORT_SECONDS = time.perf_counter() - STARTED
 
@@ -82,6 +84,7 @@ class Last:
     part = None  # a build123d part, or a trimesh mesh for a mesh design
     bodies = []  # of a design in several colours
     listed = []  # the same, as the replies have them
+    param_faces = None  # which faces each parameter moves, known after a full build only
 
 
 # ---------------------------------------------------------------- building
@@ -94,7 +97,8 @@ def op_live(request: dict) -> dict:
     part, _ = run_design(script, _overrides(request))
     ran = time.perf_counter() - started
     bodies = [] if is_mesh(part) else bodies_of(part)
-    listed, filaments = assign(bodies, _printing(script.parent))
+    printing = _printing(script.parent)
+    listed, filaments = assign(bodies, printing)
     if is_mesh(part):
         faces_written, triangles = viewport.write_mesh(part, mesh_out, str(script))
         size, volume = part.extents.tolist(), float(part.volume)
@@ -102,9 +106,10 @@ def op_live(request: dict) -> dict:
         faces_written, triangles = viewport.write_cad(part, mesh_out, str(script), bodies, listed)
         box = part.bounding_box()
         size, volume = [box.size.X, box.size.Y, box.size.Z], None  # the full build measures the volume
-    Last.part, Last.bodies, Last.listed = part, bodies, listed
+    cost = colour_cost(bodies, listed, printing.layer, script.parent / "out")
+    Last.part, Last.bodies, Last.listed, Last.param_faces = part, bodies, listed, None
     return {
-        "bodies": listed, "filaments": filaments,
+        "bodies": listed, "filaments": filaments, "colour_cost": cost.as_json() if cost else None,
         "faces": faces_written, "triangles": triangles, "size": [round(v, 3) for v in size], "volume": volume,
         "seconds": {"exec": ran, "total": time.perf_counter() - started},
     }
@@ -118,7 +123,7 @@ def op_full(request: dict) -> dict:
     mesh_out = Path(_need(request, "mesh_out"))
     config, (bed, layer) = load_config(workdir), _printer(workdir)
     result, part = build(script, folder / "out", bed, mesh_out=mesh_out, supports=config.supports, printing=Printing.of(config, layer))
-    Last.part, Last.listed = part, result.bodies
+    Last.part, Last.listed, Last.param_faces = part, result.bodies, None
     Last.bodies = bodies_of(part) if result.bodies else []
     seconds = dict(result.seconds)
 
@@ -139,6 +144,7 @@ def op_full(request: dict) -> dict:
 
     at = time.perf_counter()
     param_faces = [] if is_mesh(part) else faces.parameter_faces(script, part)
+    Last.param_faces = param_faces
     seconds["param_faces"] = time.perf_counter() - at
     at = time.perf_counter()
     face_list = [] if is_mesh(part) else faces.listing(part)
@@ -148,7 +154,7 @@ def op_full(request: dict) -> dict:
         "name": result.name, "size": list(result.size), "volume_mm3": result.volume_mm3, "solids": result.solids,
         "triangles": result.triangles, "checks": checks, "failed": any(check["status"] == "fail" for check in checks),
         "stl": str(result.stl), "step": str(result.step) if result.step else None, "preview": str(preview) if preview else None,
-        "bodies": result.bodies, "filaments": result.filaments,
+        "bodies": result.bodies, "filaments": result.filaments, "colour_cost": result.colour_cost,
         "faces": result.faces, "viewport_triangles": result.viewport_triangles, "param_faces": param_faces,
         "face_list": face_list, "seconds": seconds,
     }
@@ -171,10 +177,13 @@ def op_apply(request: dict) -> dict:
 
 def op_describe(request: dict) -> dict:
     part = _last()
-    point, normal = request.get("point"), request.get("normal")
+    point, normal, wants_spot = request.get("point"), request.get("normal"), request.get("spot")
+    if wants_spot and not point:
+        raise RequestError("A `spot` needs a `point`.")
     if is_mesh(part):
         text, label = faces.describe_point(part, point, normal)
-        return {"label": label, "text": text, "signature": {"type": "point", "vec": list(point or [0, 0, 0])}, "body": None}
+        reply = {"label": label, "text": text, "signature": {"type": "point", "vec": list(point or [0, 0, 0])}, "body": None}
+        return reply | ({"spot": spots.describe_on_mesh(part, point, normal)} if wants_spot else {})
     number = _need(request, "face")
     all_faces = part.faces()
     if not isinstance(number, int) or not 0 <= number < len(all_faces):
@@ -182,15 +191,22 @@ def op_describe(request: dict) -> dict:
     text = faces.describe(part, number)
     face = all_faces[number]
     owner = next((i for i, body in enumerate(Last.bodies) if face in body.shape.faces()), None)
+    body = None
     if owner is not None:
         colour = Last.listed[owner]["colour"]
-        text += f"\nIt belongs to the body “{Last.listed[owner]['label']}”" + (f", printed in {colour}." if colour else ".")
+        body = f"to the body “{Last.listed[owner]['label']}”" + (f", printed in {colour}" if colour else "")
+        text += f"\nIt belongs {body}."
     if point:
         text += f"\nThe user clicked at ({', '.join(f'{c:.2f}' for c in point)}) mm on this face."
-    return {
+    reply = {
         "label": faces.label(part, number), "text": text, "body": None if owner is None else Last.listed[owner],
         "signature": {"type": faces.kind_of(face), "vec": faces.signature(face).tolist()},
     }
+    if wants_spot:
+        effects = Last.param_faces
+        moved_by = None if effects is None else [effect["parameter"] for effect in effects if number in effect["faces"]]
+        reply["spot"] = spots.describe(part, number, point, body and f"belongs {body}", moved_by)
+    return reply
 
 
 def op_resolve(request: dict) -> dict:
@@ -219,6 +235,24 @@ def op_help(request: dict) -> dict:
     return {"text": pydoc.render_doc(found, renderer=pydoc.plaintext)[:HELP_LIMIT]}
 
 
+# ---------------------------------------------------------------- pictures
+
+
+def op_trace(request: dict) -> dict:
+    workdir = Path(_need(request, "workdir"))
+    folder = workdir / "designs" / _need(request, "name")
+    picture = (workdir / str(_need(request, "picture"))).resolve()
+    if not picture.is_relative_to(workdir.resolve()):
+        raise RequestError("The picture has to be in the working folder, such as ./attachments/logo.png.")
+    options = {key: request[key] for key in ("width", "height", "threshold", "invert", "transparency") if request.get(key) is not None}
+    outline, summary = trace(picture, **options)
+    file = save(outline, folder, picture.stem)
+    return {
+        "file": file.name, "summary": summary, "width": outline.width, "height": outline.height,
+        "area": outline.area, "pieces": len(outline.shapes), "holes": outline.holes,
+    }
+
+
 # ---------------------------------------------------------------- slicing
 
 
@@ -239,14 +273,15 @@ def op_slice(request: dict) -> dict:
         "file": str(sliced.file), "seconds": sliced.seconds, "grams": sliced.grams, "metres": sliced.metres,
         "layers": sliced.layers, "machine": sliced.machine, "process": sliced.process, "plate": sliced.plate,
         "warning": sliced.warning, "supports": sliced.supports, "filaments": filaments,
-        "filament_changes": sliced.filament_changes, "wasted_grams": sliced.wasted_grams, "bodies": sliced.bodies,
+        "filament_changes": sliced.filament_changes, "wasted_grams": sliced.wasted_grams,
+        "change_seconds": sliced.change_seconds, "bodies": sliced.bodies,
         "wall_seconds": time.perf_counter() - started,
     }
 
 
 OPS: dict[str, Callable[[dict], dict]] = {
     "live": op_live, "full": op_full, "params": op_params, "apply": op_apply,
-    "describe": op_describe, "resolve": op_resolve, "help": op_help, "slice": op_slice,
+    "describe": op_describe, "resolve": op_resolve, "help": op_help, "slice": op_slice, "trace": op_trace,
 }
 
 
@@ -295,8 +330,9 @@ def _printer(workdir: Path) -> tuple[tuple[float, float, float], float]:
 def _printing(folder: Path) -> Printing:
     """What the settings say about colours. A design can be shown without any."""
     try:
-        return Printing.of(load_config(folder))
-    except ConfigError:
+        config = load_config(folder)
+        return Printing.of(config, _printer(folder)[1])
+    except (ConfigError, PresetError):
         return Printing()
 
 

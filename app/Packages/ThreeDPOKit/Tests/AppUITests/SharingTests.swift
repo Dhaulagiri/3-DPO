@@ -214,6 +214,10 @@ final class FakeDesignFiles: DesignFiles {
         #expect(DesignPreview.facts(nil, .imperial).isEmpty)
     }
 
+    @Test func thePreviewOfAPartInSeveralColoursSaysWhatTheyCost() {
+        #expect(DesignPreview.facts(DesignFixtures.nameTag().iterations[0], .metric) == ["25 min · 7.4 g · 2.45 m", "3 colors · 6 color changes · 3.9 g purged", "Checks passed"])
+    }
+
     @Test func thePreviewIsReadInWords() async {
         let iteration = DesignFixtures.tray().iterations[2]
         let window = await TestWindow(DesignFixtures.tray())
@@ -226,8 +230,17 @@ final class FakeDesignFiles: DesignFiles {
 
     @Test(arguments: [false, true])
     func thePreviewMatchesItsReference(dark: Bool) async throws {
-        let iteration = DesignFixtures.tray().iterations[2]
-        let mesh = try #require(DesignFixtures.tray().mesh)
+        try await expectPreview("documentPreview", of: DesignFixtures.tray(), dark: dark)
+    }
+
+    @Test(arguments: [false, true])
+    func thePreviewInColourMatchesItsReference(dark: Bool) async throws {
+        try await expectPreview("documentPreviewColors", of: DesignFixtures.nameTag(), dark: dark)
+    }
+
+    private func expectPreview(_ name: String, of state: DesignState, dark: Bool) async throws {
+        let iteration = state.iterations.last
+        let mesh = try #require(state.mesh)
         func picture(_ appearance: ViewportAppearance) throws -> Data? {
             try NSBitmapImageRep(cgImage: ViewportImage.render(mesh, width: 512, height: 512, appearance: appearance)).representation(using: .png, properties: [:])
         }
@@ -236,6 +249,6 @@ final class FakeDesignFiles: DesignFiles {
         window.contentView = NSHostingView(rootView: DesignPreview(picture: try picture(.light), darkPicture: try picture(.dark), iteration: iteration, units: .imperial))
         window.setContentSize(NSSize(width: 560, height: 640))
         let panel = await TestPanel(NSWindowController(window: window), dark: dark)
-        try await expectReference("documentPreview-\(dark ? "dark" : "light")", settle: panel.settle, picture: panel.picture)
+        try await expectReference("\(name)-\(dark ? "dark" : "light")", settle: panel.settle, picture: panel.picture)
     }
 }

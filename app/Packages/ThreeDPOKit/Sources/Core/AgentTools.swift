@@ -24,7 +24,8 @@ public enum AgentTools {
     public static let build = AgentTool(
         name: "3dpo_build",
         description: "Build the design in this folder through the app: export STEP and STL, run 3-DPO's checks, "
-            + "draw out/preview.png, and show the part to the user. Returns the check report and the preview path.",
+            + "draw out/preview.png, and show the part to the user. Returns the check report and the preview path, "
+            + "and for a design in several colours which body causes how many changes of filament.",
         inputSchema: ["type": "object", "properties": [:]])
 
     public static let slice = AgentTool(
@@ -70,7 +71,25 @@ public enum AgentTools {
         inputSchema: ["type": "object", "properties": ["opening": ["type": "integer"], "clearance_mm": ["type": "number"]],
                       "required": ["opening"]])
 
-    public static let all = [build, slice, help, measure, scale, addBase, fitTo]
+    public static let trace = AgentTool(
+        name: "3dpo_trace",
+        description: "Trace a picture the user attached, such as a logo or a drawing, into outlines with their holes, "
+            + "width_mm or height_mm across (give one). Writes designs/<name>/<picture>.outline.json beside part.py, "
+            + "which part.py reads with threedpo.outlines, and the app keeps it with the design. It traces what differs from "
+            + "the picture's background, or what is opaque on a clear one; invert traces the other part, threshold (0 black "
+            + "to 1 white) moves the line between dark and light, and transparency is auto, shape or ignore.",
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "picture": ["type": "string", "description": "Its path in the working folder, such as ./attachments/logo.png"],
+                "width_mm": ["type": "number"], "height_mm": ["type": "number"], "threshold": ["type": "number"],
+                "invert": ["type": "boolean"],
+                "transparency": ["type": "string", "enum": .array(TraceRequest.Transparency.allCases.map { .string($0.rawValue) })],
+            ],
+            "required": ["picture"],
+        ])
+
+    public static let all = [build, slice, help, measure, scale, addBase, fitTo, trace]
 
     /// A tool's name as an agent reports it in its events: `mcp__3dpo__3dpo_build`.
     public static func qualifiedName(_ tool: AgentTool) -> String { "mcp__\(serverName)__\(tool.name)" }

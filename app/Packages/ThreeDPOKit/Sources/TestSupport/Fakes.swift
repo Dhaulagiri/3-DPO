@@ -26,6 +26,7 @@ public final class RecordingDesignActions: DesignActions {
         case stop
         case answer(permission: String, PermissionAnswer)
         case selectAgent(AgentKind)
+        case selectModel(String?)
         case setParameter(String, ParameterValue)
         case selectFace(FacePick?)
         case goBack
@@ -37,6 +38,7 @@ public final class RecordingDesignActions: DesignActions {
         case changeModel(MeshOperation)
         case chooseProjectSettings(ProjectSettings)
         case setSupports(Supports)
+        case setBody(String, BodyChoice)
         case preparePrintFile
     }
 
@@ -48,6 +50,7 @@ public final class RecordingDesignActions: DesignActions {
     public func stop() { calls.append(.stop) }
     public func answer(permission id: String, with answer: PermissionAnswer) { calls.append(.answer(permission: id, answer)) }
     public func selectAgent(_ agent: AgentKind) { calls.append(.selectAgent(agent)) }
+    public func selectModel(_ model: String?) { calls.append(.selectModel(model)) }
     public func setParameter(_ name: String, to value: ParameterValue) { calls.append(.setParameter(name, value)) }
     public func selectFace(_ pick: FacePick?) { calls.append(.selectFace(pick)) }
     public func goBack() { calls.append(.goBack) }
@@ -59,6 +62,7 @@ public final class RecordingDesignActions: DesignActions {
     public func changeModel(_ operation: MeshOperation) { calls.append(.changeModel(operation)) }
     public func chooseProjectSettings(_ settings: ProjectSettings) { calls.append(.chooseProjectSettings(settings)) }
     public func setSupports(_ supports: Supports) { calls.append(.setSupports(supports)) }
+    public func setBody(_ label: String, to choice: BodyChoice) { calls.append(.setBody(label, choice)) }
     public func preparePrintFile() { calls.append(.preparePrintFile) }
 }
 

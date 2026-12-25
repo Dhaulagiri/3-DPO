@@ -14,10 +14,10 @@ export const page = {
   name: '3-DPO',
   title: '3-DPO — Brian Runnells',
   description:
-    'A Mac app Brian Runnells is building for his 3D printer: describe a part to an AI agent, adjust it in 3D, and send it to print without opening the slicer.',
+    'A Mac app Brian Runnells is building for his 3D printer: describe a part to an AI agent or drop in a picture, adjust it in 3D, and send it to print without opening the slicer.',
   heading: 'Describe a part, then print it.',
   introduction:
-    '3-DPO is a Mac app I’m building for my Bambu Lab printer. You describe the part you need to Claude or Codex, see it in 3D, adjust it, and send it to the printer without opening the slicer.',
+    '3-DPO is a Mac app I’m building for my Bambu Lab printer. You describe the part you need to Claude or Codex, or start from a picture. Then you see it in 3D, adjust it, and send it to the printer without opening the slicer.',
 };
 
 export const demo = {
@@ -47,30 +47,30 @@ export const demo = {
 };
 
 /**
- * Whether the app can print in several colors. Leave it off until its screens
- * for them are done. The bumblebee, which is in three colors, its requests and
- * figures, and the line about filaments under "Limits" all follow it.
+ * Whether the app can print in several colors. The bumblebee, which is in three
+ * colors, its requests and figures, and the line about filaments under "Limits"
+ * all follow it.
  */
-export const printsInColour: boolean = false;
+export const printsInColour: boolean = true;
 
 /**
  * From a real slice, not an estimate: `designs/bumblebee/part.py` as it stands
  * (46.7 × 42.2 × 60 mm, 3 stripes), `3dpo slice` on 24 December 2026. Bambu Lab
  * P2S, 0.4 mm nozzle, "0.20mm Standard", Bambu PLA Basic in every color, no
- * supports. Slice again if the design changes.
+ * supports, purging into the infill. Slice again if the design changes.
  */
 const beePrint = {
-  seconds: 5335,
-  grams: 37.6,
-  metres: 12.42,
+  seconds: 5328,
+  grams: 37.3,
+  metres: 12.32,
   /** What each filament uses, the waste included. */
   filaments: [
-    { colour: 'yellow', grams: 19.6 },
+    { colour: 'yellow', grams: 19.3 },
     { colour: 'black', grams: 11.1 },
     { colour: 'cream', grams: 7.0 },
   ],
   changes: 23,
-  wasted: 19.1,
+  wasted: 18.8,
 };
 const [yellow, black, cream] = beePrint.filaments.map(
   ({ colour, grams }) => `${grams.toFixed(1)}\u00a0g of ${colour}`,
@@ -174,12 +174,44 @@ export const colourCopy = (inColour: boolean) => {
 };
 export const shown = colourCopy(printsInColour);
 
+/**
+ * What can be made from a picture. The figures are from a real slice, not an
+ * estimate: `designs/fox-keychain/part.py` as it stands (49.8 × 47.6 × 3.6 mm),
+ * `3dpo slice` on 24 December 2026, with the settings the bee was sliced with.
+ * It took 1110 seconds. Slice again if the design changes, and draw it again
+ * with `site/scripts/draw_keychain.py`.
+ */
+export const pictures = {
+  heading: 'Start from a picture',
+  body: 'Drag a picture onto the window or the app’s Dock icon, and say what you want made from it.',
+  drawingLabel: 'The picture',
+  drawingAlt: 'A black drawing of a fox’s face',
+  partLabel: 'The part',
+  partAlt: 'A keychain in the shape of the same fox’s face, raised in orange on a cream plate with a ring hole between the ears',
+  caption:
+    'This keychain is about 2 in wide and was built from the drawing with the same tools the app uses. It takes 19 minutes and 5.3\u00a0g of PLA in two colors, from a real slice for a Bambu Lab P2S.',
+  kinds: [
+    {
+      name: 'A logo or a drawing',
+      body: 'The app traces its outline, so the part has the shape you drew. Ask for a keychain, a sign, a stamp or a cookie cutter.',
+    },
+    {
+      name: 'A photo of an object',
+      body: 'Claude or Codex uses the photo to model a similar part. Give it the measurements that have to fit, because sizes read from a photo are rough.',
+    },
+    {
+      name: 'A sketch with sizes on it',
+      body: 'Write the measurements on a drawing by hand, and Claude or Codex works from those.',
+    },
+  ],
+};
+
 export const steps = {
   heading: 'How it works',
   items: [
     {
       name: 'Describe',
-      body: 'Describe the part: what it holds, what it has to fit, and how big it is. Claude or Codex writes it as build123d code, so each design is a Python file you can read and edit.',
+      body: 'Describe the part: what it holds, what it has to fit, and how big it is. You can add a picture. Claude or Codex writes it as build123d code, so each design is a Python file you can read and edit.',
     },
     {
       name: 'Adjust',

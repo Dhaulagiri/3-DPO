@@ -37,7 +37,7 @@ The first time it opens, it checks for Bambu Studio, Bambu Connect and Claude Co
 ## Making a part
 
 1. Choose File > New.
-2. Describe the part with its measurements, for example "A small-parts tray, 4 × 2.5 × 1 in, with three compartments", and press Return.
+2. Describe the part with its measurements, for example "A small-parts tray, 4 × 2.5 × 1 in, with three compartments", and press Return. Or drop a picture on the window or on the app's Dock icon and say what to make from it: a logo or a drawing to trace, a photo of an object to copy, or a sketch with its sizes written on it.
 3. Turn the part to look at it. Click a face to ask for a change to it, or change a measurement in the Design tab.
 4. Click Prepare Print File to see the print time and filament.
 5. Click Send to Bambu Connect, then click Send there to start the print.
@@ -52,6 +52,7 @@ uv run 3dpo build cable-clip    # export, check, draw out/preview.png
 uv run 3dpo slice cable-clip    # slice for the printer in printer.toml
 uv run 3dpo send cable-clip     # open the sliced file in Bambu Connect
 uv run 3dpo presets             # list filaments and processes
+uv run 3dpo trace badge logo.png --width 50   # trace a picture into designs/badge/logo.outline.json
 ```
 
 The sections below are about the toolkit.
@@ -62,9 +63,27 @@ The sections below are about the toolkit.
 
 `ams_slots` under `[printer]` says how many filaments the printer can change between. Left out it is 4, for one AMS; 0 is a printer without an AMS.
 
+## Pictures
+
+`3dpo trace` turns a picture, such as a logo or a drawing, into outlines with their holes, at the width or height you give in mm. It writes them beside the design's `part.py` as `<picture>.outline.json`, and the design reads that file, not the picture:
+
+```python
+from threedpo import outlines
+
+logo = outlines.load("logo.outline.json").scaled(width=WIDTH)
+with BuildPart() as model:
+    with BuildSketch():
+        insert(logo.faces())
+    extrude(amount=THICKNESS)
+```
+
+It traces what differs from the picture's background, or what is opaque in a picture with a clear background. `--invert`, `--threshold` and `--transparency` change that. It reads PNG, JPEG, GIF, BMP, TIFF and WebP, not SVG.
+
 ## Several colours
 
-A design can be several bodies, each with a name and a colour, and each is printed in its own filament from the AMS. The preview shows the colours, and `3dpo slice` says what each filament uses, how often the printer changes between them, and how much filament the changes waste. That depends on where the colours are. `designs/bumblebee` has its stripes, its collar and its wings in bands right across it, so each band costs one change, and only its face shares layers with another colour. It takes 1 hour 29 minutes and 37.6 g, with 23 changes that waste 19.1 g. With wings that reach 8 mm further up, beside the head, it took 2 hours 40 minutes and 59.4 g, with 63 changes that wasted 40.2 g.
+A design can be several bodies, each with a name and a colour, and each is printed in its own filament from the AMS. The preview shows the colours, and `3dpo slice` says what each filament uses, how often the printer changes between them, and how much filament the changes waste. That depends on where the colours are. `designs/bumblebee` has its stripes, its collar and its wings in bands right across it, so each band costs one change, and only its face shares layers with another colour. It takes 1 hour 29 minutes and 37.3 g, with 23 changes that waste 18.8 g. With wings that reach 8 mm further up, beside the head, it took 2 hours 40 minutes and 59.4 g, with 63 changes that wasted 40.2 g; that was sliced before purging into the infill, described next, was turned on.
+
+A print in several filaments is sliced with Bambu Studio's setting "Flush into objects' infill" (`flush_into_infill`) on, so part of what is purged at a change goes into the part's infill, where it cannot be seen. How much is purged at each change stays Bambu Studio's own value. The saving is small, 0.3 g for the bumblebee, because a layer has little infill beside what one change purges. With transparent or very light walls the mixed colours inside may show through; `--set flush_into_infill=0` turns it off. A print in one filament is sliced as before, and an imported project keeps its designer's choice.
 
 A body is printed in the default filament and in the colour the design gives it. To print it in another without changing the design, name the body in `printer.toml`. In a document of the app that is the design's own file; in this folder it goes for every design with a body of that name.
 

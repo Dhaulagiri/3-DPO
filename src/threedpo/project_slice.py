@@ -35,7 +35,7 @@ from .modelfile import (
     project_settings,
 )
 from .presets import PresetError, PresetLibrary, supports_in
-from .slicer import SliceError, SliceResult, _header, _header_number, filament_colours, filament_usage
+from .slicer import SliceError, SliceResult, _header, _header_number, change_seconds, filament_colours, filament_usage
 
 # Names, links between presets, and the machine's own business: never carried from the project.
 NOT_SETTINGS = {
@@ -144,6 +144,7 @@ def slice_project(
         filaments=used,
         filament_changes=sliced.get("filament_change_times", 0),
         wasted_grams=sum(f.wasted_grams for f in used),
+        change_seconds=change_seconds(sliced),
     )
 
 
@@ -350,7 +351,7 @@ def op_slice_project(request: dict) -> dict:
     plate = request.get("plate")
     out_dir = workdir / "designs" / name / "out"
     result = slice_project(load_config(workdir), Path(request["project"]), out_dir, name, 1 if plate is None else plate, filaments)
-    fields = ("seconds", "grams", "metres", "layers", "machine", "process", "plate", "warning", "supports", "filament_changes", "wasted_grams", "bodies")
+    fields = ("seconds", "grams", "metres", "layers", "machine", "process", "plate", "warning", "supports", "filament_changes", "wasted_grams", "change_seconds", "bodies")
     return {
         "file": str(result.file),
         **{key: getattr(result, key) for key in fields},

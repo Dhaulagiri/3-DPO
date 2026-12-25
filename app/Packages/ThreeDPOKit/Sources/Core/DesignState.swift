@@ -29,21 +29,35 @@ public final class DesignState {
     public var agent: AgentKind
     /// The model the running session reported, for display.
     public var agentModel: String?
+    /// The model the person chose for this design and agent, or `nil` for the agent's default.
+    /// Saved with the document.
+    public var chosenModel: String?
+    /// The chosen model, once the agent has said it cannot use it, until something else is chosen
+    /// or sent.
+    public var rejectedModel: String?
     public var isTurnRunning: Bool
     /// True once the agent has answered a prompt sent in plan mode and has changed nothing: the
     /// plan is waiting for the user to say go ahead. Saved with the document.
     public var planIsWaiting: Bool
+    /// The last prompt with pins that did not reach the agent. The conversation says why.
+    public var returnedPrompt: ReturnedPrompt?
 
     // MARK: the part
 
     /// The mesh on screen: the head's, a live rebuild's, or the previewed iteration's.
     public var mesh: ViewportMesh?
+    /// The last mesh the 3D view is to show whole as it appears, rather than from where the camera
+    /// is: an imported model, or one scaled or fitted to an opening. Set only once such a change has
+    /// been built, so one that is refused or fails moves nothing.
+    public var meshShownWhole: ViewportMesh?
     /// The faces of the current part in words, as the last build that worked named them. Empty for
     /// an imported model, and an earlier iteration being looked at does not change them.
     public var faces: [NamedFace]
     /// The bodies of a design in several colours, as the last build that worked had them. Empty for a
     /// part in one filament. `mesh.bodies` are those on screen, which may be an earlier iteration's.
     public var bodies: [DesignBody]
+    /// What the colours of the part will cost, before a slice says. `nil` for a part in one filament.
+    public var colourCost: ColourCost?
     /// Bounding box of the part in millimetres: x, y, z.
     public var size: [Double]?
     public var parameters: [Parameter]
@@ -102,6 +116,7 @@ public final class DesignState {
         mesh: ViewportMesh? = nil,
         faces: [NamedFace] = [],
         bodies: [DesignBody] = [],
+        colourCost: ColourCost? = nil,
         size: [Double]? = nil,
         parameters: [Parameter] = [],
         pendingValues: [String: ParameterValue] = [:],
@@ -134,6 +149,7 @@ public final class DesignState {
         self.mesh = mesh
         self.faces = faces
         self.bodies = bodies
+        self.colourCost = colourCost
         self.size = size
         self.parameters = parameters
         self.pendingValues = pendingValues
@@ -179,6 +195,11 @@ public final class DesignState {
     /// The value a parameter's control shows.
     public func value(of parameter: Parameter) -> ParameterValue {
         pendingValues[parameter.name] ?? parameter.value
+    }
+
+    /// The requests whose pins were put on this iteration, oldest first.
+    public func requestsPinned(to iteration: Iteration.ID) -> [TranscriptItem] {
+        transcript.filter { $0.pinned?.iteration == iteration }
     }
 
     /// An iteration's number as shown to the user, counting from 1.

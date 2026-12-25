@@ -26,7 +26,8 @@ final class SettingsCoordinator {
                 })
             }
         }
-        readPresets()
+        AppSetup.shared.readCatalogue()
+        followCatalogue()
         follow()
         window?.showWindow(nil)
         window?.window?.makeKeyAndOrderFront(nil)
@@ -47,9 +48,10 @@ final class SettingsCoordinator {
         }
     }
 
-    /// Bambu Studio's presets are a few thousand files, read once.
-    private func readPresets() {
-        guard model.catalogue == nil, case .found(let studio, _) = AppSetup.shared.report.tools[.bambuStudio] else { return }
-        Task { model.catalogue = await Task.detached { PresetReader.catalogue(bambuStudio: studio) }.value }
+    /// Shows Bambu Studio's presets as soon as they have been read.
+    private func followCatalogue() {
+        model.catalogue = withObservationTracking { AppSetup.shared.catalogue } onChange: { [weak self] in
+            Task { @MainActor in self?.followCatalogue() }
+        }
     }
 }

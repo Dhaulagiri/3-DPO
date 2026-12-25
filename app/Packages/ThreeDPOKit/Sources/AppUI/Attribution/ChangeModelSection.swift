@@ -67,19 +67,21 @@ struct ChangeModelSection: View {
 
     private func scale() {
         guard let longest, longest > 0 else { return }
-        model.viewport.fitNextMesh()
-        model.actions.changeModel(.scale(.longestSide(longest)))
+        model.changePart { [model] in
+            model.actions.changeModel(.scale(.longestSide(longest)))
+        }
     }
 
     private func addBase() {
         guard let thickness, let margin, thickness > 0, margin >= 0 else { return }
-        model.actions.changeModel(.addBase(thickness: thickness, margin: margin))
+        model.changePart { [model] in model.actions.changeModel(.addBase(thickness: thickness, margin: margin)) }
     }
 
     private func makePeg(for openings: [CircularOpening]) {
         guard let clearance, clearance >= 0, openings.indices.contains(opening) else { return }
-        model.viewport.fitNextMesh()
-        model.actions.changeModel(.fitTo(opening: opening, clearance: clearance))
+        model.changePart { [model, opening] in
+            model.actions.changeModel(.fitTo(opening: opening, clearance: clearance))
+        }
     }
 }
 

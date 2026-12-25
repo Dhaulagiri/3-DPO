@@ -215,13 +215,14 @@ public final class DesignPackage {
         onChange?(.details)
     }
 
-    /// The names of the imported model files in `source/`, without the attribution.
+    /// The names of the files in `source/` that the design's code reads, without the attribution:
+    /// an imported model's, and outlines traced from pictures.
     public var sourceFileNames: [String] { sourceData.keys.sorted() }
 
     public func sourceFile(_ name: String) -> Data? { sourceData[name] }
 
-    /// Stores an imported model file. Older iterations may load it by name, so give a second
-    /// model a name of its own: replacing a file changes what those iterations build.
+    /// Stores a file the design's code reads. Older iterations may load it by name, so give a
+    /// second one a name of its own: replacing a file changes what those iterations build.
     public func setSourceFile(_ data: Data, named name: String) {
         precondition(name != PackageLayout.sourceAttribution.lastPathComponent, "set the attribution with setSourceAttribution")
         sourceData[name] = data

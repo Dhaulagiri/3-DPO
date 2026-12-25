@@ -29,6 +29,9 @@ import Testing
         case modelSource, modelChanges, printerCommands
         case supports, supportsMetric, supportsCheck, supportsConversation
         case facesListed
+        case modelChosen, modelRejected
+        case colors, colorsEstimate, colorsCostly, colorsFace
+        case pinPlacing, pinNotes, pinsFull, pinsEarlier, pinImported
 
         /// A model with everything a file can say about itself, and a page the user has pasted.
         @MainActor static func modelWithSource() -> DesignState {
@@ -188,6 +191,17 @@ import Testing
                 window.model.planFirst = true
                 await window.settle()
                 return window
+            case .modelChosen, .modelRejected:
+                let state = DesignFixtures.tray()
+                // As long a name as there is likely to be.
+                if self == .modelChosen { (state.agent, state.agentModel) = (.codex, nil) }
+                state.chosenModel = self == .modelChosen ? "gpt-9.1-stand-in-large" : "large"
+                if self == .modelRejected {
+                    state.rejectedModel = "large"
+                    state.transcript.append(TranscriptItem(.user(text: "Make it taller", selection: nil, attachments: [])))
+                    state.transcript.append(TranscriptItem(.error(AgentFailure.rejected(model: "large", by: .claude).message)))
+                }
+                return await window(state)
             case .turnRunning: return await window(DesignFixtures.trayTurnRunning())
             case .planWaiting:
                 let state = DesignFixtures.tray()
@@ -239,6 +253,40 @@ import Testing
                 await window.settle()
                 await window.scrollInspectorToEnd()
                 return window
+            case .colors: return await window(DesignFixtures.nameTag(), .design)
+            case .colorsEstimate: return await window(DesignFixtures.postNotSliced(), .design)
+            case .colorsCostly: return await window(DesignFixtures.post(), .design)
+            case .colorsFace: return await window(DesignFixtures.nameTagWithSelection(), .design)
+            case .pinPlacing:
+                let window = await window(PinScenes.block())
+                window.model.togglePlacing()
+                window.model.placePin(at: PinFixtures.picks[0])
+                window.model.setNote(PinFixtures.notes[0], of: 1)
+                await PinScenes.settle(window)
+                return window
+            case .pinNotes:
+                let window = await window(PinScenes.block())
+                PinScenes.place(PinFixtures.three, in: window.model)
+                window.model.select(pin: 2)
+                await PinScenes.settle(window)
+                return window
+            case .pinsFull:
+                let window = await window(PinScenes.block())
+                PinScenes.place(PinScenes.twelve, in: window.model)
+                window.model.draft = "Three small changes, please."
+                await PinScenes.settle(window)
+                return window
+            case .pinsEarlier:
+                let window = await window(PinScenes.blockSteppedBack())
+                window.model.select(sentPin: 1)
+                await PinScenes.settle(window)
+                return window
+            case .pinImported:
+                let window = await window(DesignFixtures.importedMesh())
+                PinScenes.place(PinScenes.onTheKnob, in: window.model)
+                window.model.select(pin: 1)
+                await PinScenes.settle(window)
+                return window
             case .failures:
                 let state = DesignFixtures.tray()
                 state.checks[1] = Check(name: "size", status: .fail, detail: "100 x 60 x 25 mm, expected 100 x 60 x 30 mm")
@@ -256,6 +304,47 @@ import Testing
                 return await window(state, sidebar: true)
             }
         }
+    }
+
+    /// However far a spinner has turned, a picture shows it the same way round, and it is there.
+    @Test(arguments: [Scene.colorsEstimate, .agentMessage])
+    func aSpinnerIsDrawnTheSameEachTime(scene: Scene) async throws {
+        let window = await scene.window(dark: false)
+        let still = try window.picture()
+        for turned in [10, 130, 290] {
+            let spinners = TestWindow.spinners(in: window.window)
+            try #require(!spinners.isEmpty)
+            for spinner in spinners { spinner.startAnimation(nil) }
+            try await Task.sleep(for: .milliseconds(turned))
+            await window.settle()
+            #expect(try window.picture().pixelsDiffering(from: still, by: Self.threshold) == 0)
+        }
+        for spinner in TestWindow.spinners(in: window.window) { spinner.isHidden = true }
+        await window.settle()
+        #expect(try window.picture().pixelsDiffering(from: still, by: Self.threshold) > 0)
+    }
+
+    /// The smallest a design's window can be.
+    enum SmallScene: String, CaseIterable { case smallEmpty, smallColors, smallColorsFace, smallPins, smallPinsEarlier }
+
+    @Test(arguments: SmallScene.allCases, [false, true])
+    func theSmallestWindowMatchesItsReference(scene: SmallScene, dark: Bool) async throws {
+        let state = switch scene {
+        case .smallEmpty: DesignFixtures.empty()
+        case .smallColors: DesignFixtures.postNotSliced()
+        case .smallColorsFace: DesignFixtures.nameTagWithSelection()
+        case .smallPins: PinScenes.block()
+        case .smallPinsEarlier: PinScenes.blockSteppedBack()
+        }
+        let layout = WindowLayout(segment: [.smallColors, .smallColorsFace].contains(scene) ? .design : .conversation)
+        let window = await TestWindow(state, layout: layout, size: CGSize(width: 880, height: 560), dark: dark)
+        if scene == .smallPins {
+            PinScenes.place(PinFixtures.three, in: window.model)
+            window.model.select(pin: 2)
+            await PinScenes.settle(window)
+        }
+        if scene == .smallPinsEarlier { window.model.select(sentPin: 1) }
+        try await expectReference("\(scene.rawValue)-\(dark ? "dark" : "light")", settle: window.settle, picture: window.picture)
     }
 
     @Test(arguments: Scene.allCases, [false, true])

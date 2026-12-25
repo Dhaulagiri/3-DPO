@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "agent": "claude",
+  "recordedWith": "written by hand, not recorded",
+  "description": "The agent makes a plain 40 x 20 x 10 mm block. Then it is sent three pins (PinFixtures), does what two of them ask and asks about the third.",
+  "design": "block",
+  "turns": [
+    {
+      "prompt": "Make a block 40 x 20 x 10 mm.",
+      "steps": "turn-01.jsonl"
+    },
+    {
+      "prompt": "Three small changes, please.",
+      "steps": "turn-02.jsonl"
+    }
+  ]
+}

@@ -7,8 +7,6 @@ import QuartzCore
 @MainActor
 public final class ViewportController {
     weak var surface: ViewportSurface?
-    /// Set by `fitNextMesh()` and used up by the next mesh that differs from the one on screen.
-    var fitsNextMesh = false
 
     public init() {}
 
@@ -31,9 +29,18 @@ public final class ViewportController {
         surface.choose(face)
     }
 
-    /// A new mesh normally leaves the camera where it is. Call this before handing over a mesh
-    /// that should be shown whole, such as another iteration of a very different size.
-    public func fitNextMesh() { fitsNextMesh = true }
+    /// The pick for the middle of a face, for a pin that is put on a face without a click.
+    public func middle(ofFace number: Int) -> FacePick? {
+        guard let mesh = surface?.mesh, let face = mesh.face(number), face.triCount > 0 else { return nil }
+        return mesh.middlePick(of: face)
+    }
+
+    /// Gives the 3D view the keyboard, to place a pin with. Its crosshair shows at once if this was
+    /// asked for from the keyboard or VoiceOver is on, and otherwise with the first arrow key.
+    public func focus() { surface?.focusToPlace() }
+
+    /// Turns the part until a pin can be seen, if it cannot be now.
+    public func turnToSee(_ pin: ViewportPin) { surface?.turnToSee(pin) }
 
     /// Puts a layer holding a picture of what the view is showing over the view's own, and returns
     /// it to be removed again. It is for drawing a window without the screen: what Metal has drawn
@@ -50,7 +57,7 @@ public final class ViewportController {
         if let mesh = surface.mesh {
             let renderer = try SceneRenderer.shared.get()
             let shot = SceneRenderer.Shot(camera: surface.camera, lens: surface.lens, scale: Float(scale), theme: surface.theme,
-                                          highlight: surface.highlight, showsBed: true)
+                                          highlight: surface.highlight, bodyColours: surface.bodyColours, showsBed: true)
             picture.contents = try renderer.image(
                 MeshGeometry(mesh, gridSpacing: surface.gridSpacing, device: renderer.device), shot,
                 width: Int(surface.bounds.width * scale), height: Int(surface.bounds.height * scale))
@@ -58,6 +65,7 @@ public final class ViewportController {
             picture.contents = try SceneRenderer.shared.get().emptyImage(surface.theme, width: Int(surface.bounds.width * scale), height: Int(surface.bounds.height * scale))
         }
         surface.placeMarks(scale: scale)
+        surface.placePins(scale: scale)
         // Under the sizes and the focus ring.
         layer.insertSublayer(picture, at: 0)
         return picture

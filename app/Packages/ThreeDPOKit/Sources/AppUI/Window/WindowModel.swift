@@ -33,6 +33,15 @@ final class WindowModel {
     /// Raised to ask for the keyboard focus to move to the prompt; lowered when it has.
     var promptWantsFocus = false
 
+    /// The pins on the part. What is done with them is in `Pins/WindowPins.swift`.
+    var pins = WindowPins()
+    /// Has VoiceOver say something that was done here and is not in the state.
+    @ObservationIgnored var say: (String) -> Void = { _ in }
+    /// Shows a question about the pins over the window. A test answers it without a sheet on screen.
+    @ObservationIgnored var askAboutPins: (NSAlert, @escaping @MainActor (NSApplication.ModalResponse) -> Void) -> Void = { _, _ in }
+    /// What waits for the answer to that question.
+    @ObservationIgnored var pendingChange: (@MainActor () -> Void)?
+
     init(state: DesignState, actions: any DesignActions, layout: WindowLayout, links: (any LinkOpener)? = nil, files: (any DesignFiles)? = nil, look: Look = .standard) {
         self.look = look
         self.state = state
@@ -53,6 +62,14 @@ final class WindowModel {
     private func plain(_ toolkitText: String) -> String {
         let sides = ["-Y": "the front", "+Y": "the back", "-X": "the left", "+X": "the right", "+Z": "up", "-Z": "down"]
         return toolkitText.replacing(/facing ([+-][XYZ])\b/) { "facing \(sides[String($0.output.1)]!)" }
+            // The toolkit writes British English, and the app American.
+            .replacing("colour", with: "color").replacing("Colour", with: "Color")
+    }
+
+    /// "Color changes" for the toolkit's "colour changes".
+    func title(of check: Check) -> String {
+        let name = plain(check.name)
+        return name.prefix(1).uppercased() + name.dropFirst()
     }
 
     /// What the window's subtitle says is at work.
@@ -93,13 +110,25 @@ final class WindowModel {
 
     // MARK: conversation
 
-    var canSend: Bool { !state.isTurnRunning && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    /// What the empty prompt says. With a picture attached it asks what the picture is for: a
+    /// picture is not sent without words. Notes at pins are words enough.
+    var placeholder: String {
+        if pins.list.contains(where: { !$0.line.isEmpty }) { return "Anything else? Notes can go alone." }
+        let pictures = attachments.filter(Self.isPicture).count
+        guard pictures > 0 else { return state.hasPart ? "Ask for a change…" : "Describe a part…" }
+        let them = pictures == 1 ? "the picture" : "the pictures"
+        return state.hasPart ? "Say what to do with \(them)…" : "Say what to make from \(them)…"
+    }
+
+    var canSend: Bool { !state.isTurnRunning && Prompt(draft, pins: pins.list).request != nil }
 
     func send() {
         guard canSend else { return }
-        actions.send(Prompt(draft.trimmingCharacters(in: .whitespacesAndNewlines), attachments: attachments, planFirst: planFirst))
-        draft = ""
-        attachments = []
+        var prompt = Prompt(draft.trimmingCharacters(in: .whitespacesAndNewlines), attachments: attachments, planFirst: planFirst)
+        takePins(into: &prompt)
+        // Empty before it goes: one that cannot be sent is put back.
+        (draft, attachments) = ("", [])
+        actions.send(prompt)
     }
 
     /// True while a finished plan is waiting for the user to say yes.
@@ -107,8 +136,10 @@ final class WindowModel {
 
     func goAhead() {
         guard canGoAhead else { return }
-        planFirst = false
-        actions.send(Prompt("Go ahead with this plan."))
+        changePart { [self] in
+            planFirst = false
+            actions.send(Prompt("Go ahead with this plan."))
+        }
     }
 
     func attach(_ files: [URL]) {
@@ -142,8 +173,23 @@ final class WindowModel {
 
     /// The selected face or point in a few words. A face can go when the part changes; the
     /// selection stays to say what was pointed at, and nothing about it is sent.
-    func name(of selection: Selection) -> String {
-        shown(selection.reference.label) + (isGone(selection) ? " (no longer on the part)" : "")
+    ///
+    /// - Parameter withPiece: Begin with the piece it is on, "Rim · Flat face facing up", in a part in
+    ///   several colours.
+    func name(of selection: Selection, withPiece: Bool = true) -> String {
+        let piece = withPiece ? selection.reference.body.map { "\(Piece.name($0)) · " } : nil
+        return (piece ?? "") + shown(selection.reference.label) + (isGone(selection) ? " (no longer on the part)" : "")
+    }
+
+    /// The piece the selected face is on. `nil` in a part in one colour.
+    func piece(of selection: Selection) -> Piece? {
+        selection.reference.body.flatMap { label in pieces.first { $0.label == label } }
+    }
+
+    /// "Rim" for a face of the part on screen, by its index. `nil` in a part in one colour.
+    func pieceName(ofFace index: Int) -> String? {
+        guard let mesh = state.mesh, mesh.faces.indices.contains(index), let body = mesh.faces[index].body, mesh.bodies.indices.contains(body) else { return nil }
+        return Piece.name(mesh.bodies[body].label)
     }
 
     /// The same where there is little room: "Front face", "⌀0.165 in hole". The whole of it is said
@@ -160,7 +206,7 @@ final class WindowModel {
 
     /// The same to be read aloud.
     func spokenName(of selection: Selection) -> String {
-        spoken(selection.reference.label) + (isGone(selection) ? ", no longer on the part" : "")
+        spoken(selection.reference.label) + (selection.reference.body.map { ", on \(Piece.name($0))" } ?? "") + (isGone(selection) ? ", no longer on the part" : "")
     }
 
     /// The selected face's area in square millimetres. What the reference says of the face is
@@ -199,8 +245,12 @@ final class WindowModel {
     func set(_ parameter: Parameter, to value: ParameterValue) -> Bool {
         // A text field reports its value when it loses the focus, changed or not.
         guard !state.parametersLocked, value != state.value(of: parameter) else { return false }
-        actions.setParameter(parameter.name, to: value)
-        return true
+        var isSet = false
+        changePart { [actions] in
+            actions.setParameter(parameter.name, to: value)
+            isSet = true
+        }
+        return isSet
     }
 
     /// The diagonal of the part the camera was last fitted to.
@@ -227,21 +277,31 @@ final class WindowModel {
     @discardableResult
     func importModel(among files: [URL]) -> Bool {
         guard !state.isTurnRunning,
-              let file = files.first(where: { ["stl", "3mf"].contains($0.pathExtension.lowercased()) }) else { return false }
-        fitImportOnceAccepted()
-        actions.importModel(from: file)
+              let file = files.first(where: Self.isModel) else { return false }
+        changePart { [self] in
+            actions.importModel(from: file)
+        }
         return true
     }
 
-    /// Shows the imported model whole. An import can still be refused or fail, and the camera then
-    /// stays put. One that is accepted gives the design its source, just before the model is built;
-    /// a design that has a source already takes no other model.
-    private func fitImportOnceAccepted() {
-        guard state.source == nil else { return }
-        withObservationTracking { _ = state.source } onChange: { [viewport] in
-            // The state only changes on the main actor.
-            MainActor.assumeIsolated { viewport.fitNextMesh() }
-        }
+    static func isModel(_ file: URL) -> Bool { ["stl", "3mf"].contains(file.pathExtension.lowercased()) }
+
+    /// Whether the system counts the file as a picture: a PNG, JPEG, HEIC, SVG and so on.
+    static func isPicture(_ file: URL) -> Bool {
+        file.isFileURL && UTType(filenameExtension: file.pathExtension)?.conforms(to: .image) == true
+    }
+
+    /// Files dropped on the part. The first model is imported; the pictures are attached to the
+    /// message, as if they had been dropped on it, and the cursor goes there so the user can say
+    /// what they are for. Anything else is left alone. Says whether anything was taken.
+    @discardableResult
+    func drop(_ files: [URL]) -> Bool {
+        let imported = importModel(among: files)
+        let pictures = files.filter(Self.isPicture)
+        guard !pictures.isEmpty else { return imported }
+        attach(pictures)
+        showConversation(focusingPrompt: true)
+        return true
     }
 
     // MARK: history
@@ -255,12 +315,13 @@ final class WindowModel {
     /// Shows an iteration. Showing the current one ends the preview.
     func show(_ iteration: Iteration.ID) {
         let target = iteration == state.head ? nil : iteration
+        closeEarlierRequest()
         guard target != state.previewing else { return }
         actions.preview(target)
     }
 
     func restore(_ iteration: Iteration.ID) {
-        actions.restore(iteration)
+        changePart { [actions] in actions.restore(iteration) }
     }
 
     /// The iteration the design came from: where Go Back leads. One that was itself brought back

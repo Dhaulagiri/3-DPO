@@ -234,8 +234,8 @@ func makeSurface(_ mesh: ViewportMesh?, size: NSSize = NSSize(width: 900, height
     @Test func showsHighlightsReportsAndKeepsTheCamera() throws {
         let controller = ViewportController()
         var picked: [FacePick?] = []
-        func view(_ mesh: ViewportMesh?, highlight: Int? = nil, _ appearance: ViewportAppearance? = nil) -> some View {
-            ViewportView(mesh: mesh, highlight: highlight, appearance: appearance, controller: controller,
+        func view(_ mesh: ViewportMesh?, highlight: Int? = nil, _ appearance: ViewportAppearance? = nil, shownWhole: ViewportMesh? = nil) -> some View {
+            ViewportView(mesh: mesh, shownWhole: shownWhole, highlight: highlight, appearance: appearance, controller: controller,
                          faceName: { "Face \($0.index)" }, onPick: { picked.append($0) })
         }
         let host = Host(view(nil))
@@ -259,12 +259,11 @@ func makeSurface(_ mesh: ViewportMesh?, size: NSSize = NSSize(width: 900, height
         host.update(view(other))
         #expect(surface.mesh == other)
         #expect(surface.camera == camera)
-        controller.fitNextMesh()
-        host.update(view(box))
+        host.update(view(box, shownWhole: box))
         #expect(surface.camera != camera)
         let fitted = surface.camera
-        host.update(view(other))
-        #expect(surface.camera == fitted, "the request is used up")
+        host.update(view(other, shownWhole: box))
+        #expect(surface.camera == fitted, "only the mesh that is to be shown whole is fitted")
     }
 
     @Test func theContextMenuKnowsTheFace() throws {

@@ -26,8 +26,22 @@ public final class AppSetup {
     private static let wasBuiltForDevelopment = false
     #endif
     @ObservationIgnored public var links: (any LinkOpener)?
+    /// Installing what is missing. The app target gives it what does the installing.
+    @ObservationIgnored public var installs = Installs() { didSet { connectInstalls() } }
+    /// Whose account each agent works under. The app target gives it the Keychain; until then, no
+    /// key can be given.
+    @ObservationIgnored public var access: AgentAccessModel?
+    /// The models each agent offers, and the ones chosen for new designs. The app target gives it
+    /// the agents to ask; until then there is only each agent's default.
+    public var models: AgentModels?
+    /// The presets in Bambu Studio, once they have been asked for and read.
+    public var catalogue: PrinterCatalogue?
+    /// Reads them, unless that has been done. The app target sets it.
+    @ObservationIgnored public var readCatalogue: () -> Void = {}
     /// Looks for the programs again. The app target sets it.
     @ObservationIgnored public var lookAgain: () -> Void = {}
+    /// Only sees which programs are there now, and changes nothing. The app target sets it.
+    @ObservationIgnored public var glance: () -> EnvironmentReport? = { nil }
 
     public init(
         report: EnvironmentReport = EnvironmentReport(), signIn: [AgentKind: AgentSignIn] = [:], problem: String? = nil,
@@ -39,12 +53,48 @@ public final class AppSetup {
         self.usesTools = usesTools
         self.links = links
         self.linksAreRecorded = linksAreRecorded
+        connectInstalls()
     }
+
+    /// What was installed is found the way everything is, without starting the app again.
+    private func connectInstalls() {
+        installs.isFound = { [weak self] tool in
+            self?.lookAgain()
+            return self?.isMissing(tool) == false
+        }
+    }
+
+    /// The person is back from another app, where they may have installed what was missing. Looking
+    /// again takes a while, so it is done only when something has appeared. A program the app is
+    /// installing has its own check to pass first.
+    public func noticeWhatAppeared() {
+        guard !report.missing.isEmpty, !installs.isWorking, let now = glance(), !Set(report.missing).isSubset(of: now.missing) else { return }
+        lookAgain()
+    }
+
+    /// The filaments a printer can be sliced for. None until the presets have been read.
+    func filaments(for printer: PrinterSettings) -> [String] { catalogue?.presets[printer.machine]?.filaments ?? [] }
 
     func isMissing(_ tool: ExternalTool) -> Bool { report.missing.contains(tool) }
 
     /// Everything missing, with what stops the app from building first.
     var missing: [ExternalTool] { report.missing.filter(\.isNeededToBuild) + report.missing.filter { !$0.isNeededToBuild } }
+
+    /// What there is to set up: everything missing, except the second agent. One is enough, and
+    /// which one is the person's choice.
+    var toSetUp: [ExternalTool] {
+        let agents = AgentKind.allCases.map(\.tool)
+        let hasAgent = agents.contains { !isMissing($0) }
+        return missing.filter { !hasAgent || !agents.contains($0) }
+    }
+
+    /// What the setup window lists: what there is to set up, and anything being installed from it
+    /// or installed since the app was opened.
+    var listedInSetup: [ExternalTool] {
+        let needed = toSetUp
+        let order: [ExternalTool] = [.bambuStudio, .python, .bambuConnect, .claude, .codex]
+        return order.filter { needed.contains($0) || installs.state($0) != .idle }
+    }
 
     /// Part of the app itself is not there. Nothing on this Mac can be installed to mend that.
     var appIsDamaged: Bool { !isDevelopmentBuild && isMissing(.python) }
@@ -68,17 +118,17 @@ public final class AppSetup {
         if needed.isEmpty { return problem }
         if appIsDamaged { return "This copy of 3-DPO is damaged: a piece of it is missing. Download 3-DPO again and put it in Applications in place of this one." }
         let names = needed.map(\.name).formatted(.list(type: .and))
-        return "\(names) \(needed.count == 1 ? "was" : "were") not found on this Mac. 3-DPO needs \(needed.count == 1 ? "it" : "them") to build a part. Open Settings and choose Tools to see how to get \(needed.count == 1 ? "it" : "them")."
+        return "\(names) \(needed.count == 1 ? "was" : "were") not found on this Mac. 3-DPO needs \(needed.count == 1 ? "it" : "them") to build a part. Open Settings and choose Tools to install \(needed.count == 1 ? "it" : "them")."
     }
 
     // MARK: first run
 
     /// Whether to open the window that says what is missing. What stops building is said at every
-    /// launch; anything else once, because a person may well want only one agent.
+    /// launch; anything else once, because a person may well want to do without it.
     ///
     /// - Parameter told: The programs the user has been told about before.
     public func needsSaying(told: Set<ExternalTool>) -> Bool {
-        whyNothingBuilds != nil || !Set(report.missing).subtracting(told).isEmpty
+        whyNothingBuilds != nil || !Set(toSetUp).subtracting(told).isEmpty
     }
 
     // MARK: links
@@ -126,25 +176,26 @@ extension ExternalTool {
         case .bambuStudio: "Works out how to print a part, and how long it takes. It runs in the background and its window never opens."
         case .python: "Turns a design into a solid part and checks it."
         case .bambuConnect: "Sends a finished print file to your printer. You can design without it."
-        case .claude: "Designs parts from what you describe. You need only one of Claude Code and Codex."
-        case .codex: "Designs parts from what you describe. You need only one of Codex and Claude Code."
+        case .claude: "Designs parts from what you describe, under your own account with Anthropic."
+        case .codex: "Designs parts from what you describe, under your own account with OpenAI."
         }
     }
 
     /// `AppSetup` has another answer for the Python of a released app.
     var howToGet: String {
         switch self {
-        case .bambuStudio: "Download it from Bambu Lab and put it in the Applications folder."
+        case .bambuStudio: "To do it yourself, download it from Bambu Lab and put it in the Applications folder."
         case .python: "Install uv, then in Terminal go to the 3-DPO folder and run “uv sync”."
-        case .bambuConnect: "Download it from Bambu Lab, put it in the Applications folder and sign in."
-        case .claude: "Install it from Anthropic, then run “claude” in Terminal once to sign in."
-        case .codex: "Install it from OpenAI, then run “codex login” in Terminal to sign in."
+        case .bambuConnect: "The button opens Bambu Lab’s own page in your browser. Download Bambu Connect there, put it in the Applications folder and open it once to sign in. 3-DPO finds it when you come back."
+        case .claude: "To do it yourself, follow Anthropic’s page, then run “claude” in Terminal once to sign in."
+        case .codex: "To do it yourself, follow OpenAI’s page. How to sign in is then shown in Settings, under Agents."
         }
     }
 
     var pageTitle: String {
         switch self {
         case .python: "Get uv"
+        case .bambuConnect: "Open Bambu Lab’s Page"
         default: "Get \(name)"
         }
     }

@@ -115,16 +115,17 @@ def test_the_example_designs_pass_every_check(tmp_path, source):
     result = built(tmp_path, source)
 
     assert {check.name: check.detail for check in result.checks if check.status != "ok"} == {}
-    assert ["bodies apart", "bodies held", "colours", "colour detail"] == [check.name for check in result.checks][2:6]
+    assert ["bodies apart", "bodies held", "colours", "colour detail", "colour changes"] == [check.name for check in result.checks][2:7]
 
 
-def test_the_bumblebee_passes_every_check_in_its_three_colours(tmp_path):
+def test_the_bumblebee_passes_every_check_but_the_one_on_changes(tmp_path):
     result, _ = build(REPO / "designs" / "bumblebee" / "part.py", tmp_path / "out", BED, printing=PLA)
 
-    assert {check.name: check.detail for check in result.checks if check.status != "ok"} == {}
+    assert {check.name: check.status for check in result.checks if check.status != "ok"} == {"colour changes": "warn"}, "its face takes it to 23"
     assert [(body["label"], body["slot"]) for body in result.bodies] == [
         ("head", 1), ("yellow stripes", 1), ("black stripes", 2), ("collar and wings", 3), ("face", 2), ("feeler tips", 2),
     ]
+    assert result.colour_cost["changes"] == 23, "as Bambu Studio made of it"
 
 
 def test_size_volume_and_overhangs_are_of_the_whole_part(tmp_path):

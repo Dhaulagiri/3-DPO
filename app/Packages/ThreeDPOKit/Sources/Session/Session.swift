@@ -15,8 +15,9 @@ import Foundation
 /// follows and its figures are added to the iteration when they arrive.
 ///
 /// The parts are in extensions: `Session+Turn` talks to the agent, `Session+Build` builds,
-/// slices and records, `Session+Parameters` handles the controls, `Session+Selection` the
-/// clicked face, `Session+History` going back, previews and undo, `Session+Files` the print
+/// slices and records, `Session+Parameters` handles the controls, `Session+Colours`
+/// what each body is printed in, `Session+Selection` the clicked face, `Session+Pins` the pins
+/// of a request, `Session+History` going back, previews and undo, `Session+Files` the print
 /// file and imported models, and `Session+Mesh` measuring and changing an imported model.
 @MainActor
 public final class Session: DesignActions {
@@ -34,22 +35,19 @@ public final class Session: DesignActions {
     public var onTitleSuggested: ((String) -> Void)?
 
     let environment: SessionEnvironment
-    let editor: DesignEditor
+    /// Private, so that the document is changed only as "changing the document" below allows.
+    private let editor: DesignEditor
     let folder: WorkingFolder
     let work = SerialWork()
     var engine: (any Engine)?
     var toolServer: ToolServer?
     private var isStarted = false
     var isPrepared = false
-    var isClosed = false
+    var isClosed: Bool { work.isClosed }
 
     // The agent. See Session+Turn.
     var agent: RunningAgent?
     var turn: Turn?
-
-    /// Counts `restoreVersion`, which moves the head at once, past the work that is waiting. What
-    /// was asked for before it is not recorded on top of what the user went back to.
-    var restorations = 0
 
     // The part. See Session+Build.
     /// The last full build of the code in the working folder.
@@ -68,6 +66,10 @@ public final class Session: DesignActions {
     var liveGeneration = 0
     var lastChangedParameter: String?
     var commitTimer: Task<Void, Never>?
+
+    // A body's colour or filament that is not yet saved. See Session+Colours.
+    var colourChange: ColourChange?
+    var colourTimer: Task<Void, Never>?
 
     // The clicked face. See Session+Selection.
     /// Counts clicks, so that an answer about an earlier click is dropped.
@@ -96,11 +98,12 @@ public final class Session: DesignActions {
     public init(package: DesignPackage, record saved: SessionRecord? = nil, undoManager: UndoManager, environment: SessionEnvironment) {
         self.package = package
         self.environment = environment
-        var record = saved ?? SessionRecord(designName: environment.designName)
+        var record = saved ?? SessionRecord(designName: environment.designName, models: environment.models())
         if !Self.foldersInUse.insert(record.workingFolder).inserted {
             // An agent's conversation belongs to the folder it began in, so the copy starts its own.
             record.workingFolder = UUID()
             record.agentSessions = [:]
+            record.sessionModels = [:]
             Self.foldersInUse.insert(record.workingFolder)
         }
         self.record = record
@@ -109,6 +112,7 @@ public final class Session: DesignActions {
         editor = DesignEditor(package: package, undoManager: undoManager)
         state = DesignState(agent: record.agent, planIsWaiting: record.planIsWaiting, source: package.sourceAttribution, units: environment.units())
 
+        state.chosenModel = record.models[record.agent]
         if package.printerSettings == nil { package.setPrinterSettings(environment.template.printerSettings) }
         state.printer = PrinterSettings(toml: printerSettings())
         showSource()
@@ -133,7 +137,7 @@ public final class Session: DesignActions {
     public func start() {
         guard !isStarted else { return }
         isStarted = true
-        work.add { [self] in
+        work.add { [self] _ in
             await prepare()
             if package.head != nil { await adoptHead(tellingAgent: false) }
         }
@@ -153,9 +157,13 @@ public final class Session: DesignActions {
             }
         }
         guard !isClosed else { return }
-        isClosed = true
+        work.close()
+        // What would have recorded its result does not run any more.
+        if turn != nil { abandonTurn() }
         commitTimer?.cancel()
         commitTimer = nil
+        colourTimer?.cancel()
+        colourTimer = nil
         slicing?.cancel()
         earlierBuild?.cancel()
         if let unitsObserver { NotificationCenter.default.removeObserver(unitsObserver) }
@@ -170,10 +178,10 @@ public final class Session: DesignActions {
         await earlierEngine?.shutdown()
     }
 
-    /// True while anything is in progress: a turn, a build, a slice, or a parameter change that
-    /// is not yet an iteration.
+    /// True while anything is in progress: a turn, a build, a slice, or a change made with a control
+    /// that is not yet recorded.
     public var isBusy: Bool {
-        state.isTurnRunning || !work.isIdle || commitTimer != nil || slicing != nil || earlierBuildsRunning > 0
+        state.isTurnRunning || !work.isIdle || commitTimer != nil || colourTimer != nil || slicing != nil || earlierBuildsRunning > 0
     }
 
     /// Returns once nothing is in progress.
@@ -185,7 +193,7 @@ public final class Session: DesignActions {
     /// parameter change to become an iteration, so that an undo never lands in the middle of one.
     /// A value that does not build never becomes an iteration, so it does not hold them up.
     public var allowsUndo: Bool {
-        !state.isTurnRunning && commitTimer == nil && work.isIdle && (state.pendingValues.isEmpty || state.failedValue != nil)
+        !state.isTurnRunning && commitTimer == nil && colourTimer == nil && work.isIdle && (state.pendingValues.isEmpty || state.failedValue != nil)
     }
 
     /// The design's name, as the document knows it.
@@ -198,10 +206,11 @@ public final class Session: DesignActions {
         record.window = window
     }
 
+    /// Runs inside a job, before anything that needs the working folder or the engine.
     func prepare() async {
-        guard !isPrepared, !isClosed else { return }
+        guard !isPrepared else { return }
         do {
-            try folder.prepare(code: package.code, printerSettings: printerSettings(), instructions: instructions(), sources: sourceFiles())
+            try folder.prepare(code: package.code, printerSettings: printerSettings(), instructions: instructions(), guides: environment.template.guides, sources: sourceFiles())
         } catch {
             fail("The design’s working folder could not be made: \(error.localizedDescription)", status: "The design could not be opened")
             return
@@ -232,7 +241,7 @@ public final class Session: DesignActions {
         environment.template.instructions[state.units] ?? environment.template.instructions.values.first ?? ""
     }
 
-    /// The imported model, where the design's code looks for it.
+    /// The imported model and the traced outlines, where the design's code looks for them.
     func sourceFiles() -> [String: Data] {
         Dictionary(uniqueKeysWithValues: package.sourceFileNames.compactMap { name in
             package.sourceFile(name).map { (ImportedFiles.path(of: name), $0) }
@@ -257,6 +266,38 @@ public final class Session: DesignActions {
             record.notesForAgent.removeAll { $0 == AgentText.units(units == .imperial ? .metric : .imperial) }
             if !record.notesForAgent.contains(note) { record.notesForAgent.append(note) }
         }
+    }
+
+    // MARK: changing the document
+
+    /// Adds an iteration, as one undo step, for the job the ticket is of.
+    ///
+    /// - Returns: Whether it was added. It is not if the ticket is no longer current.
+    func addIteration(_ iteration: NewIteration, actionName: String?, ticket: SerialWork.Ticket) -> Bool {
+        guard ticket.isCurrent else { return false }
+        editor.record(iteration, actionName: actionName)
+        return true
+    }
+
+    /// Goes back to an iteration, as a step on top, for the job the ticket is of.
+    ///
+    /// - Returns: Whether the design went back. It does not if the ticket is no longer current.
+    func restoreIteration(_ iteration: Iteration.ID, ticket: SerialWork.Ticket) -> Bool {
+        guard ticket.isCurrent else { return false }
+        return editor.restore(iteration) != nil
+    }
+
+    /// Puts an old version of the file on top at once, past the jobs that are waiting, whose
+    /// tickets are not current any more.
+    func addRestoredVersion(_ version: DesignPackage) {
+        work.outdateTickets()
+        editor.restoreVersion(version)
+    }
+
+    /// Makes one undo step of a choice kept beside the code, such as a body's colour. It is no
+    /// iteration and leaves the history as it is, so it is not the work of a job and has no ticket.
+    func recordChoice<Choice: Sendable>(_ name: String, from: Choice, to: Choice, apply: @escaping @MainActor (Choice) -> Void) {
+        editor.recordChoice(name, from: from, to: to, apply: apply)
     }
 
     // MARK: the document
@@ -303,8 +344,8 @@ public final class Session: DesignActions {
     // MARK: the conversation log
 
     @discardableResult
-    func log(_ kind: TranscriptItem.Kind) -> TranscriptItem {
-        let item = TranscriptItem(kind)
+    func log(_ kind: TranscriptItem.Kind, pinned: PinnedRequest? = nil) -> TranscriptItem {
+        let item = TranscriptItem(kind, pinned: pinned)
         package.append(item)
         return item
     }
@@ -349,6 +390,8 @@ public final class Session: DesignActions {
 enum ImportedFiles {
     static let mesh = "source.stl"
     static let project = "model.3mf"
+    /// Outlines traced from pictures are kept beside these, under names of their own.
+    static let models = [mesh, project]
 
     /// A stored file's path under the design's folder.
     static func path(of name: String) -> String { name == project ? "source/\(name)" : name }

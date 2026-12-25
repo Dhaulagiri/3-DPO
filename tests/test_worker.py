@@ -338,6 +338,28 @@ def test_a_described_face_is_found_again_after_a_rebuild_that_reorders_faces(ses
     assert session.ask("describe", face=found["face"])["label"] == described["label"]
 
 
+def test_a_spot_is_described_when_asked_for_and_nothing_else_changes(session, clip):
+    workdir, script = clip
+    full(session, workdir)
+    bottom = next(face for face in range(22) if "z 0.0..0.0 mm" in session.ask("describe", face=face)["text"])
+    asked = {"face": bottom, "point": [-14, 0, 0], "normal": [0, 0, -1]}
+
+    plain, spot = session.ask("describe", **asked), session.ask("describe", spot=True, **asked)
+
+    assert "spot" not in plain
+    assert {k: v for k, v in spot.items() if k not in ("spot", "id")} == {k: v for k, v in plain.items() if k != "id"}
+    assert spot["spot"]["point"] == [-14, 0, 0] and spot["spot"]["normal"] == [0, 0, -1]
+    assert "- 1.00 mm from the left edge and 8.00 mm from the line of the " in spot["spot"]["text"]
+    assert "\n- parameters that move this face: " in spot["spot"]["text"]
+
+    # A live build does not work out what the parameters move, so nothing is said of them.
+    live(session, script)
+    assert "parameters" not in session.ask("describe", spot=True, **asked)["spot"]["text"]
+    # The part has changed under the point.
+    assert session.ask("describe", face=bottom, point=[-14, 0, 3], spot=True)["spot"] is None
+    assert session.ask("describe", face=bottom, spot=True)["kind"] == "request"
+
+
 def test_resolve_finds_nothing_for_a_kind_of_face_the_part_does_not_have(session, clip):
     live(session, clip[1])
 
@@ -374,6 +396,9 @@ def test_a_mesh_design_builds_as_one_face_and_is_pointed_at_by_position(session,
     assert built["preview"] == str(project / "designs" / "blob" / "out" / "preview.png") and Path(built["preview"]).is_file()
     assert described["signature"] == {"type": "point", "vec": [1, 2, 5]}
     assert "height above the bed: 5.00 mm of 5.00 mm" in described["text"]
+    assert "spot" not in described
+    spot = session.ask("describe", face=0, point=[1, 2, 5], normal=[0, 0, 1], spot=True)["spot"]
+    assert "- position (1.00, 2.00, 5.00) mm, where the surface is facing +Z" in spot["text"]
     assert (found["face"], found["distance"]) == (0, 0)
 
 
@@ -405,6 +430,13 @@ def test_live_and_full_say_which_bodies_there_are_and_in_what(session, project):
         assert reply["ok"], reply.get("error")
         assert reply["bodies"] == DOT_BODIES
         assert reply["filaments"] == [{"slot": 1, "name": "Test PLA", "colour": "#FFFFFF"}, {"slot": 2, "name": "Test PLA", "colour": "#E4572E"}]
+        assert reply["colour_cost"] == {
+            "changes": 4, "minutes": 8.5, "grams": 3.2, "main": "block", "shared": None,
+            "bodies": [
+                {"label": "block", "layers": 25, "low": 0, "high": 5, "changes": 0},
+                {"label": "dot", "layers": 4, "low": 4.2, "high": 5, "changes": 4},
+            ],
+        }  # fmt: skip
     assert not reply["failed"] and Path(reply["preview"]).is_file()
     assert "DOT_DIAMETER" in {row["parameter"] for row in reply["param_faces"] if row["faces"]}
 
@@ -413,7 +445,7 @@ def test_one_solid_is_in_one_filament_that_has_no_colour(session, clip):
     workdir, script = clip
 
     for reply in (live(session, script), full(session, workdir)):
-        assert (reply["bodies"], reply["filaments"]) == ([], [{"slot": 1, "name": "Test PLA", "colour": None}])
+        assert (reply["bodies"], reply["filaments"], reply["colour_cost"]) == ([], [{"slot": 1, "name": "Test PLA", "colour": None}], None)
 
 
 def test_a_colour_chosen_in_printer_toml_is_shown_at_once(session, project):
@@ -454,7 +486,7 @@ def test_slice_reports_the_print_and_the_one_filament_it_uses(session, clip):
     assert (reply["machine"], reply["process"], reply["plate"]) == ("Test Printer 0.4 nozzle", "0.20mm Standard @Test", "Textured PEI Plate")
     assert reply["warning"] == "" and reply["supports"] == "none"
     assert reply["filaments"] == [{"slot": 1, "name": "Test PLA", "grams": 2.06, "metres": 0.67848, "colour": None, "wasted_grams": 0.0}]
-    assert (reply["filament_changes"], reply["wasted_grams"], reply["bodies"]) == (0, 0, [])
+    assert (reply["filament_changes"], reply["wasted_grams"], reply["change_seconds"], reply["bodies"]) == (0, 0, 0, [])
     assert reply["wall_seconds"] > 0
 
 
@@ -487,7 +519,11 @@ def test_slice_reports_a_design_in_several_colours(session, project):
         {"slot": 1, "name": "Test PLA", "grams": 2.06, "metres": 0.67848, "colour": "#FFFFFF", "wasted_grams": 0.5},
         {"slot": 2, "name": "Test PLA", "grams": 2.06, "metres": 0.67848, "colour": "#E4572E", "wasted_grams": 0.5},
     ]
-    assert (reply["filament_changes"], reply["wasted_grams"], reply["bodies"]) == (2, 1.0, built["bodies"])
+    assert (reply["filament_changes"], reply["wasted_grams"], reply["change_seconds"], reply["bodies"]) == (2, 1.0, 200, built["bodies"])
+
+    # From here on a change is reckoned at what it took in this slice.
+    again = live(session, project / "designs" / "dot" / "part.py")["colour_cost"]
+    assert (again["changes"], again["minutes"], again["grams"]) == (4, 6.7, 2)
 
 
 def test_slice_before_a_build_is_a_request_error(session, clip):

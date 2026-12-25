@@ -79,6 +79,8 @@ import Testing
         let files = bench.workingFolder
         #expect(try String(contentsOf: files.appending(component: "AGENTS.md"), encoding: .utf8) == "The user reads sizes in inches.")
         #expect(try String(contentsOf: files.appending(component: "CLAUDE.md"), encoding: .utf8) == "The user reads sizes in inches.")
+        #expect(try String(contentsOf: files.appending(component: "COLOR-GUIDE.md"), encoding: .utf8) == "How to lay colour out.")
+        #expect(try String(contentsOf: files.appending(component: "PICTURE-GUIDE.md"), encoding: .utf8) == "How to make a picture a part.")
         // The printer's settings are the document's, as they are.
         #expect(try String(contentsOf: files.appending(component: "printer.toml"), encoding: .utf8) == Bench.template.printerSettings)
         #expect(bench.package.printerSettings == Bench.template.printerSettings)
@@ -388,7 +390,7 @@ import Testing
         let bench = try Bench("block-claude")
         try await bench.settle()
         let build = Gate()
-        bench.session.work.add { await build.wait() }
+        bench.session.work.add { _ in await build.wait() }
         bench.session.send(Prompt(firstPrompt))
         // Until the prompt is waiting behind the build.
         try await Task.sleep(for: .milliseconds(20))

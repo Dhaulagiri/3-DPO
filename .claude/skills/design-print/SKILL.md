@@ -13,6 +13,8 @@ A CAD kernel will happily report a wrong part as valid. The checks in this workf
 
 Work out the purpose, the dimensions that matter, and how the part is loaded or attached. If the part must fit an existing object (a cable, a screw, a shelf edge), you need measured numbers: ask for them instead of guessing. Infer everything that does not affect fit, and say what you assumed.
 
+If the user gave a picture, read "Pictures" below first.
+
 ## 2. Start the design, name its parameters and write the expectations first
 
 ```
@@ -50,8 +52,10 @@ part = Compound(children=[body, eyes])
 ```
 
 - Write `Compound(children=[...])`; without `children=` the names and colours are lost. Cutting, joining and mirroring lose them too, so set the label and colour last.
+- Read `src/threedpo/templates/COLOR-GUIDE.md` before you design or change anything in more than one colour. It has layouts that cost little.
 - At most four colours, one for each slot of the AMS, and fewer if the request allows. Bodies in the same colour share a filament.
-- Every layer with two colours in it costs about one change of filament, and every change close to a gram and two minutes. A band right across the part costs one change however tall it is, so stack the colours in bands, keep details such as a face or lettering within a few shared layers, and start and end each colour where a layer starts. The same colour spread up a tall side costs hours. Read `designs/bumblebee` for how: it takes an hour and a half with 23 changes, and with wings that share 8 mm more of its height with the head it took 2 hours 40 minutes with 63.
+- Every layer with two colours in it costs about one change of filament, and every change half a gram to a gram and one and a half to two minutes. A band right across the part costs one change however tall it is, so stack the colours in bands, keep details such as a face or lettering within a few shared layers, and start and end each colour where a layer starts. The same colour spread up a tall side costs hours. Read `designs/bumblebee` for how: it takes an hour and a half with 23 changes, just over the 20 above which the check `colour changes` warns, and with wings that share 8 mm more of its height with the head it took 2 hours 40 minutes with 63. After a build read the check `colour changes`, which counts the changes and names the piece that costs most. If it warns, rework the layout, or if the request needs it, tell the user what it costs and offer a cheaper layout.
+- A small feature in another colour, such as an eye, costs a change on every layer it passes through: its height sets the cost, not its size. Keep it short, or show it by shape alone.
 - Eyes, spots and lettering are inlays in a face that shows, at least 0.6 mm deep and with no line under 0.8 mm wide. Do not wrap a part in a thin shell of colour.
 - `EXPECT` is about the whole part. Leave out `solids`.
 
@@ -83,7 +87,7 @@ uv run 3dpo slice <name> --set enable_support=1
 
 The printer, nozzle, build plate and default filament come from `printer.toml`. `uv run 3dpo presets` lists the filaments and processes available. `--set` overrides any slicer setting by its Bambu Studio key; an unknown key gets suggestions. The default filament is whatever `printer.toml` names, so if the user mentions a different material, pass `--filament`.
 
-For a design in several colours the slicer also reports each filament's use, the number of changes, and how much of the filament is wasted on them. Tell the user the waste.
+For a design in several colours the slicer also reports each filament's use, the number of changes, and how much of the filament is wasted on them. Tell the user the waste. Such a design is sliced with `flush_into_infill` on: part of what is purged goes into the part's infill. That saves little, so it does not replace a layout with few changes. If the walls are transparent and the mixed colours inside would show, turn it off with `--set flush_into_infill=0`.
 
 ## 6. Show the user, then hand off
 
@@ -98,6 +102,48 @@ uv run 3dpo send <name>
 This opens the sliced file in Bambu Connect. The user confirms the import there, picks the filament slot, or matches each colour to the slot it is loaded in, and clicks Send. Nothing prints until they do, and this project cannot see the printer, so never say the print has started. Remind them to check that the plate is clear and the right filament is loaded.
 
 If the user only asked for a design, stop after showing it and offer the hand-off.
+
+## Pictures
+
+Look at each picture the user gives you before anything else: open it with the Read tool, or view_image in Codex. It is usually one of three kinds.
+
+**A logo, an icon or a drawing to make into a shape**, such as a keychain, a sign, a raised badge, a stamp, a stencil or a cookie cutter. Never redraw it by eye or rebuild it from circles and boxes: trace it. If the user gave no size, ask for one and stop there. Then:
+
+```
+uv run 3dpo trace <name> <picture> --width 50      # or --height
+```
+
+This writes `designs/<name>/<picture>.outline.json` beside `part.py` and says how many pieces and holes it found. After that the design no longer needs the picture. If the count is not what the picture shows, because it took the background, lost a thin line or kept specks, run it again with `--invert` or another `--threshold` (0 black to 1 white). Read the outline in `part.py`:
+
+```python
+from build123d import *
+from threedpo import outlines
+
+WIDTH = 50  # 10..150
+THICKNESS = 3  # 1.2..8
+
+logo = outlines.load("logo.outline.json").scaled(width=WIDTH)
+volume = logo.area * THICKNESS
+with BuildPart() as model:
+    with BuildSketch():
+        insert(logo.faces())
+    extrude(amount=THICKNESS)
+part = model.part
+```
+
+`logo.faces()` are build123d faces on the XY plane, centred on the origin, with their holes. `logo.width`, `logo.height` and `logo.area` (mm2) are for `EXPECT`, and `logo.mirrored()` is the outline turned over. Import `outlines` after build123d, which has a `trace` of its own. Choose what to build from the request, and say what you chose:
+
+- Keychain: the shape raised 1 to 1.5 mm on a base plate 3 mm thick that follows the outline 2 to 3 mm out (`offset` in the sketch), with a tab and a ring hole about 5 mm across at the top, and 2.5 mm of plate round the hole. If the pieces stay apart, join them with the plate.
+- Sign or badge: a plate, the shape raised 1 to 2 mm on it, or in a second colour.
+- Stamp: the outline mirrored, raised 2 to 3 mm on a block, with a handle or a knob on the back.
+- Stencil: the shape cut through a sheet 1.2 to 2 mm thick with a margin round it. Say which islands, such as the middle of an O, would fall out, and leave bridges if the user wants them.
+- Cookie cutter: a wall 0.8 to 1.2 mm thick and 12 to 15 mm tall along the outer edge, with a flange at the top for the hand. Small holes and details of the picture do not cut.
+
+**A photo of an object** to copy or replace, such as a broken clip or a bracket. Do not trace a photo. Look for something of known size in it: a ruler, a coin (a US quarter is 24.26 mm across, a 1 euro coin 23.25 mm) or a card (85.60 x 53.98 mm). A photo is foreshortened, so sizes taken from it are rough. Ask the user for the one or two measurements that decide whether the part fits, such as a hole's diameter or the gap a clip grips, rather than guessing them. Take the rest from the photo, and say which sizes you measured from it and which you assumed.
+
+**A sketch with sizes written on it.** Use the written sizes, not the proportions of the drawing where the two disagree. Ask about any size the part needs that is missing or that you cannot read, and do not guess those.
+
+Give sizes to the user in the units they use.
 
 ## If your shell is sandboxed
 

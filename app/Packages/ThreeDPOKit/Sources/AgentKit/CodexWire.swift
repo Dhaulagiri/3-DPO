@@ -14,9 +14,15 @@ struct CodexWire: AgentWire {
         /// The thread to pick up again, from an earlier `sessionStarted`.
         var resumeThreadID: String?
         var model: String?
+        /// Picks the thread up with Codex's default in place of the model it was last on.
+        var returnsToDefaultModel = false
+        /// Told the models Codex offers. Such a wire lists them and starts no thread.
+        var onModels: (@Sendable ([AgentModel]) -> Void)?
         var toolRelay: ToolRelayCommand?
         /// How long Codex waits for one of the app's tools. Its own limit is too short for a slice.
         var toolTimeLimit: Duration?
+        /// Handed over once Codex runs, in place of a sign-in made beforehand.
+        var apiKey: APIKey?
         var clientVersion = "0.1"
     }
 
@@ -24,7 +30,7 @@ struct CodexWire: AgentWire {
     private let options: Options
     private let folder: FolderPaths
 
-    private enum Asked { case initialize, thread, turn, interrupt }
+    private enum Asked { case initialize, login, models, thread, turn, interrupt }
     private enum Waiting {
         /// Codex wants to run a command or change files. `item` is the tool it belongs to.
         case approval(request: JSONValue, item: String?)
@@ -36,6 +42,8 @@ struct CodexWire: AgentWire {
     private var asked: [Int: Asked] = [:]
     private var threadID: String?
     private var turnID: String?
+    /// What Codex has listed so far. It answers in pages.
+    private var models: [AgentModel] = []
     private var turn = TurnProgress()
     private var waiting: [String: Waiting] = [:]
     /// Commands refused before Codex had said they began, so that they are not shown twice.
@@ -112,8 +120,44 @@ struct CodexWire: AgentWire {
         return [request(.interrupt, "turn/interrupt", ["threadId": .string(threadID), "turnId": .string(turnID)])]
     }
 
+    private mutating func loginRequest(_ key: APIKey) -> JSONValue {
+        request(.login, "account/login/start", ["type": "apiKey", "apiKey": .string(key.reveal())])
+    }
+
+    /// Once Codex knows whose account it is. A model that was chosen is looked for among the ones
+    /// Codex offers before anything is sent to it, hidden ones included.
+    private mutating func next() -> JSONValue {
+        options.onModels != nil || options.model != nil || options.returnsToDefaultModel ? modelsRequest(after: nil) : threadRequest(model: nil)
+    }
+
+    private mutating func modelsRequest(after cursor: String?) -> JSONValue {
+        var parameters: [String: JSONValue] = ["includeHidden": .bool(options.onModels == nil)]
+        if let cursor { parameters["cursor"] = .string(cursor) }
+        return request(.models, "model/list", .object(parameters))
+    }
+
+    private mutating func listed(_ result: JSONValue?, error: String?) -> WireStep {
+        if let error {
+            // For a chosen model too: without the list there is no telling whether it would be used.
+            return WireStep(start: .failed(AgentFailure(message: "Codex could not say which models there are: \(error).", sessionEnded: true)))
+        }
+        models += (result?["data"]?.arrayValue ?? []).compactMap { entry in
+            guard let id = entry["model"]?.stringValue ?? entry["id"]?.stringValue else { return nil }
+            return AgentModel(id: id, name: entry["displayName"]?.stringValue ?? AgentKind.shownModel(id), isDefault: entry["isDefault"] == true)
+        }
+        if let cursor = result?["nextCursor"]?.stringValue, !cursor.isEmpty { return WireStep(messages: [modelsRequest(after: cursor)]) }
+        if let onModels = options.onModels {
+            onModels(models)
+            return WireStep(start: .ready)
+        }
+        if let model = options.model, !models.contains(where: { $0.id == model }) {
+            return WireStep(start: .failed(.rejected(model: model, by: .codex, sessionEnded: true)))
+        }
+        return WireStep(messages: [threadRequest(model: options.model ?? models.first(where: \.isDefault)?.id)])
+    }
+
     /// `thread/start`, or `thread/resume` for a thread from before the app restarted.
-    private mutating func threadRequest() -> JSONValue {
+    private mutating func threadRequest(model: String?) -> JSONValue {
         var parameters: [String: JSONValue] = [
             "cwd": .string(options.workingFolder.path),
             // Commands run inside the working folder without asking; only a request to leave it
@@ -126,7 +170,7 @@ struct CodexWire: AgentWire {
             if let limit = options.toolTimeLimit { server["tool_timeout_sec"] = .number(Double(limit.components.seconds)) }
             parameters["config"] = ["mcp_servers": [AgentTools.serverName: .object(server)]]
         }
-        if let model = options.model { parameters["model"] = .string(model) }
+        if let model { parameters["model"] = .string(model) }
         guard let thread = options.resumeThreadID else { return request(.thread, "thread/start", .object(parameters)) }
         parameters["threadId"] = .string(thread)
         // Without the earlier turns, which the app keeps itself. Codex has deprecated sending them.
@@ -155,8 +199,16 @@ struct CodexWire: AgentWire {
             if let error {
                 step.start = .failed(AgentFailure(message: "Codex did not start: \(error).", sessionEnded: true))
             } else {
-                step.messages = [["method": "initialized"], threadRequest()]
+                step.messages = [["method": "initialized"], options.apiKey.map { loginRequest($0) } ?? next()]
             }
+        case .login:
+            if let error {
+                step.start = .failed(AgentFailure(message: "Codex did not take the API key: \(error).", sessionEnded: true))
+            } else {
+                step.messages = [next()]
+            }
+        case .models:
+            step = listed(result, error: error)
         case .thread:
             if let id = result?["thread"]?["id"]?.stringValue {
                 threadID = id
@@ -178,6 +230,12 @@ struct CodexWire: AgentWire {
             break
         }
         return step
+    }
+
+    /// Codex documents no sign of its own for a model the service turns down in the middle of a
+    /// turn, so a problem that names the chosen model is taken for one.
+    private func failure(_ problem: String) -> AgentFailure {
+        AgentFailure(message: "Codex: \(problem)", rejectedModel: options.model.flatMap { problem.contains($0) ? $0 : nil })
     }
 
     private mutating func notifies(_ method: String, _ parameters: JSONValue) -> WireStep {
@@ -225,6 +283,10 @@ struct CodexWire: AgentWire {
         case "serverRequest/resolved":
             // After a cancel this can arrive when the turn is already over, and then says nothing new.
             if let id = parameters["requestId"]?.idText { step.events += withdraw("codex-\(id)") }
+        case "model/rerouted":
+            if let from = parameters["fromModel"]?.stringValue, let to = parameters["toModel"]?.stringValue {
+                step.events.append(.modelSwitched(from: from, to: to))
+            }
         case "turn/completed":
             guard turn.isRunning else { break }
             switch parameters["turn"]?["status"]?.stringValue {
@@ -232,13 +294,13 @@ struct CodexWire: AgentWire {
             case "interrupted": step.events += endTurn(.cancelled)
             default:
                 let problem = parameters["turn"]?["error"]?["message"]?.stringValue ?? "The turn failed."
-                step.events.append(.error(AgentFailure(message: "Codex: \(problem)")))
+                step.events.append(.error(failure(problem)))
                 step.events += endTurn(.failed)
             }
         case "error":
             // Codex says when it will try again by itself; only the last failure is worth showing.
             if parameters["willRetry"] != true {
-                step.events.append(.error(AgentFailure(message: "Codex: \(parameters["error"]?["message"]?.stringValue ?? "something went wrong.")")))
+                step.events.append(.error(failure(parameters["error"]?["message"]?.stringValue ?? "something went wrong.")))
             }
         default:
             break

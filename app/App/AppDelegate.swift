@@ -28,6 +28,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SettingsPresenting {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.activate()
         AppSetup.shared.lookAgain = { AppEnvironment.lookAgain() }
+        AppSetup.shared.glance = { AppEnvironment.shared.configuration.environmentReport() }
+        AppSetup.shared.readCatalogue = { AppEnvironment.readCatalogue() }
         if AcceptanceRun.startIfAsked() { return }
         ScriptedFiles.makeIfAsked()
         setup.showIfNeeded()
@@ -35,10 +37,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SettingsPresenting {
         ScriptedRun.startIfAsked()
         ScriptedHandoff.startIfAsked()
         ScriptedIntents.startIfAsked()
+        ScriptedInstall.startIfAsked()
     }
+
+    func applicationDidBecomeActive(_ notification: Notification) { AppSetup.shared.noticeWhatAppeared() }
 
     /// An acceptance run makes its designs itself, with the menu.
     func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool { !AcceptanceRun.Request.isAsked }
+
+    /// Pictures and models dropped on the Dock icon, or opened with the app from the Finder, start
+    /// new designs. The system opens designs itself and does not ask here.
+    func application(_ application: NSApplication, open files: [URL]) {
+        do {
+            for group in DesignWindowController.newDesigns(from: files) {
+                let new = try NSDocumentController.shared.openUntitledDocumentAndDisplay(true) as? Document
+                new?.designWindow?.take(group)
+            }
+        } catch {
+            application.presentError(error)
+        }
+    }
 
     func showSettings(_ sender: Any?) { settings.show() }
 

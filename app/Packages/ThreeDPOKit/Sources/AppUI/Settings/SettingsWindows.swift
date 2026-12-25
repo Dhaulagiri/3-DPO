@@ -47,18 +47,34 @@ private final class TitledTabs: NSTabViewController {
 /// The first-run message, in a window of its own that holds nothing else up.
 @MainActor
 public final class SetupWindowController: NSWindowController {
-    public init(setup: AppSetup) {
+    private let setup: AppSetup
+
+    /// - Parameter tallest: How tall it may be before it scrolls. The screen decides, unless given.
+    public init(setup: AppSetup, tallest: CGFloat? = nil) {
+        self.setup = setup
         let content = NSHostingController(rootView: AnyView(EmptyView()))
         content.sizingOptions = .preferredContentSize
         let window = NSWindow.panel(showing: content)
         window.title = "Set Up 3-DPO"
         super.init(window: window)
-        content.rootView = AnyView(SetupView(setup: setup) { [weak window] in window?.close() })
+        content.rootView = AnyView(SetupView(setup: setup, tallest: tallest ?? (NSScreen.main?.visibleFrame.height ?? 800) - 40) { [weak window] in window?.close() })
         window.setContentSize(content.view.fittingSize)
         window.center()
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// What it shows now, drawn by the app in a window that is never put on screen: not a picture
+    /// of the screen, which would need permission.
+    public func pictureOffScreen(dark: Bool) async throws -> CGImage {
+        let twin = SetupWindowController(setup: setup).window!
+        twin.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        for _ in 0..<6 {
+            twin.layoutIfNeeded()
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return try DesignWindowController.drawing(of: twin)
+    }
 }
 
 private extension NSWindow {

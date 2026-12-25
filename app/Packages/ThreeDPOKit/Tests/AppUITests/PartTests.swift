@@ -105,30 +105,17 @@ import Testing
         #expect(surface.camera.distance < camera.distance)
     }
 
-    @Test func onlyAnImportThatIsAcceptedFitsTheCamera() async throws {
-        let file = URL(filePath: "/part.stl"), other = MeshFixtures.box(size: [100, 60, 26])
-        // Refused, because the design has an imported model already.
-        let refused = await TestWindow(DesignFixtures.importedMesh())
-        refused.model.perform(.zoomIn)
-        var camera = try surface(refused).camera
-        #expect(refused.model.importModel(among: [file]))
-        refused.state.mesh = other
-        await refused.settle()
-        #expect(try surface(refused).camera == camera)
-
-        // The file cannot be read.
+    @Test func onlyAMeshTheDesignSaysIsNewIsShownWhole() async throws {
         let window = await TestWindow(DesignFixtures.tray())
         window.model.perform(.zoomIn)
-        camera = try surface(window).camera
-        #expect(window.model.importModel(among: [file]))
-        window.state.mesh = other
+        let camera = try surface(window).camera
+        window.state.mesh = MeshFixtures.box(size: [100, 60, 26])
         await window.settle()
-        #expect(try surface(window).camera == camera)
+        #expect(try surface(window).camera == camera, "another part keeps the camera")
 
-        // Its source is known once it has been read, and then the part is built.
-        #expect(window.model.importModel(among: [file]))
-        window.state.source = SourceAttribution()
-        window.state.mesh = MeshFixtures.plainBox(size: [100, 60, 27])
+        let imported = MeshFixtures.plainBox(size: [100, 60, 27])
+        window.state.meshShownWhole = imported
+        window.state.mesh = imported
         await window.settle()
         #expect(try surface(window).camera != camera)
     }
@@ -140,7 +127,7 @@ import Testing
         let menu = try #require(surface.contextMenu(pick))
         #expect(window.actions.calls.isEmpty)
         let titles = menu.items.map(\.title).filter { !$0.isEmpty }
-        #expect(titles == ["Ask About This", "Clear Selection", "Zoom to Fit", "Top", "Front", "Right", "Isometric", "Prepare Print File", "Share"])
+        #expect(titles == ["Ask About This", "Put Pin 1 Here", "Clear Selection", "Zoom to Fit", "Top", "Front", "Right", "Isometric", "Prepare Print File", "Share"])
         menu.performActionForItem(at: 0)
         await window.settle()
         #expect(window.actions.calls == [.selectFace(pick)])

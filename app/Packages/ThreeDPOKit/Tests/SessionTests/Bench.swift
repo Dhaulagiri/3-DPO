@@ -32,7 +32,8 @@ final class Bench {
     static let template = DesignTemplate(
         code: "\"\"\"part: describe what the part is for.\"\"\"\n\nLENGTH = 40\nWIDTH = 20\nHEIGHT = 10\n",
         printerSettings: "[printer]\nmodel = \"P2S\"\n",
-        instructions: [.imperial: "The user reads sizes in inches.", .metric: "The user reads sizes in millimetres."])
+        instructions: [.imperial: "The user reads sizes in inches.", .metric: "The user reads sizes in millimetres."],
+        guides: ["COLOR-GUIDE.md": "How to lay colour out.", "PICTURE-GUIDE.md": "How to make a picture a part."])
 
     /// A new design. `fixtures` and `scripts` are the agent sessions it may start, in order.
     convenience init(
@@ -79,15 +80,17 @@ final class Bench {
 
     /// Saves the document to disk, closes it, and opens what was saved as a new session, the way
     /// quitting the app and opening the file again does.
+    ///
+    /// - Parameter removingWorkingFolder: The working folder is thrown away meanwhile, as it may be.
     func reopened(
         _ fixtures: String..., scripts: [ScriptedSession] = [], units: DisplayUnits = .imperial,
-        agents: ((ScriptedAgentLauncher) -> any AgentLauncher)? = nil
+        agents: ((ScriptedAgentLauncher) -> any AgentLauncher)? = nil, removingWorkingFolder: Bool = false
     ) async throws -> Bench {
         try await settle()
         let file = folder.appending(component: "Saved-\(UUID().uuidString).3dpo")
         try package.fileWrapper().write(to: file, options: .atomic, originalContentsURL: nil)
         let record = try JSONDecoder().decode(SessionRecord.self, from: JSONEncoder().encode(session.record))
-        await session.close()
+        await session.close(removingWorkingFolder: removingWorkingFolder)
         let launcher = ScriptedAgentLauncher(try fixtures.map(Fixtures.scriptedSession) + scripts)
         let package = try DesignPackage(fileWrapper: FileWrapper(url: file, options: .immediate))
         return try Bench(folder: folder, launcher: launcher, agents: agents?(launcher), units: units, package: package, record: record)
@@ -109,6 +112,11 @@ final class Bench {
             }
             try await Task.sleep(for: .milliseconds(2))
         }
+    }
+
+    /// What the agent was sent, prompt by prompt.
+    func sent() async -> [String] {
+        await launcher.sessions.last?.notes.compactMap { if case .prompt(let text) = $0 { text } else { nil } } ?? []
     }
 
     /// Sends a prompt and waits for everything that follows from it.
@@ -248,6 +256,8 @@ actor FaceEngine: Engine {
         return FaceReference(label: "The \(face.name)", description: "The \(face.name) of the block.", signature: face.signature)
     }
 
+    func describeSpot(_ pick: FacePick) async throws -> SpotReference? { try await fake.describeSpot(pick) }
+
     /// The nearest face of the same kind, however far away: what the toolkit does.
     func resolve(_ signature: FaceSignature) async throws -> Int? {
         func distance(_ other: FaceSignature) -> Double {
@@ -261,6 +271,7 @@ actor FaceEngine: Engine {
     func apply(overrides: [String: ParameterValue]) async throws { try await fake.apply(overrides: overrides) }
     func importMesh(from file: URL) async throws -> MeshImport { try await fake.importMesh(from: file) }
     func meshOperation(_ operation: MeshOperation) async throws -> MeshOperationResult { try await fake.meshOperation(operation) }
+    func trace(_ request: TraceRequest) async throws -> TraceResult { try await fake.trace(request) }
     func slice(_ request: SliceRequest) async throws -> SliceResult { try await fake.slice(request) }
     func help(for name: String) async throws -> String { try await fake.help(for: name) }
     func shutdown() async { await fake.shutdown() }

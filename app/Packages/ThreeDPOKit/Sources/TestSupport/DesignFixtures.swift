@@ -93,21 +93,32 @@ public enum DesignFixtures {
         return DesignState(
             title: "Name Tag",
             iterations: [Iteration(id: id, kind: .agent, agent: .claude, date: date, summary: "A name tag for Ada, with an orange rim.", codeHash: "e5",
-                                   metrics: IterationMetrics(size: size, volume: 4320, triangles: 12, checks: passingChecks, slice: nameTagSlice))],
+                                   metrics: IterationMetrics(size: size, volume: 4320, triangles: 564, checks: nameTagChecks, slice: nameTagSlice))],
             head: id,
             transcript: [
                 TranscriptItem(id: UUID(uuidString: "00000000-0000-4000-9000-0000000000b1")!, date: date,
                                .user(text: "A name tag for Ada, with an orange rim.", selection: nil, attachments: [])),
                 TranscriptItem(id: UUID(uuidString: "00000000-0000-4000-9000-0000000000b2")!, date: date, .iteration(id)),
             ],
-            mesh: MeshFixtures.box(size: size, bodies: nameTagBodies.map { .init(label: $0.label, colour: $0.colour) }),
+            mesh: MeshFixtures.nameTag,
             bodies: nameTagBodies,
+            colourCost: nameTagCost,
             size: size,
-            checks: passingChecks,
+            checks: nameTagChecks,
             sliceSummary: nameTagSlice,
             sliceIsCurrent: true,
             printer: printer,
             activity: Activity(.idle, "Sliced", figures: nameTagSlice))
+    }
+
+    /// The same with the top of its orange rim selected.
+    public static func nameTagWithSelection() -> DesignState {
+        let state = nameTag()
+        state.selection = Selection(
+            reference: FaceReference(label: "Flat face facing +Z", description: "A flat face facing +Z at z = 3 mm.",
+                                     signature: FaceSignature(type: "plane", vector: [0, 0, 3, 0, 0, 1, 304]), body: "rim"),
+            face: 69)
+        return state
     }
 
     public nonisolated static let nameTagBodies = [
@@ -124,7 +135,103 @@ public enum DesignFixtures {
             FilamentUsage(slot: 2, name: "Bambu PLA Basic", grams: 0.87, metres: 0.29, colour: "#1A1A1A", wastedGrams: 0.8),
             FilamentUsage(slot: 3, name: "Bambu PLA Basic", grams: 1.54, metres: 0.51, colour: "#FFA500", wastedGrams: 1.3),
         ],
-        filamentChanges: 6, wastedGrams: 3.9, bodies: nameTagBodies)
+        filamentChanges: 6, wastedGrams: 3.9, changeSeconds: 705, bodies: nameTagBodies)
+
+    public nonisolated static let nameTagCost = ColourCost(
+        changes: 6, minutes: 11.2, grams: 3.9, main: "tag",
+        bodies: [
+            .init(label: "tag", layers: 15, low: 0, high: 3, changes: 0),
+            .init(label: "name", layers: 3, low: 2.4, high: 3, changes: 3),
+            .init(label: "rim", layers: 3, low: 2.4, high: 3, changes: 3),
+        ])
+
+    nonisolated static let nameTagChecks = [
+        Check(name: "valid solid", status: .ok, detail: "geometry kernel reports a valid shape for every body"),
+        Check(name: "bodies apart", status: .ok, detail: "no two bodies overlap"),
+        Check(name: "colours", status: .ok, detail: "3 bodies in 3 filament(s), and the printer can change between 4"),
+        Check(name: "colour detail", status: .ok, detail: "every body is deep and wide enough to print in its colour"),
+        Check(name: "colour changes", status: .ok, detail: "about 6 changes of filament, 11 min and 3.9 g of purged filament (an estimate until it is sliced)"),
+        Check(name: "size", status: .ok, detail: "60.00 x 24.00 x 3.00 mm, as the design expects"),
+        Check(name: "bed contact", status: .ok, detail: "1440 mm2 rests on the bed"),
+    ]
+
+    /// A garden marker with a stripe up its front, whose colours cost far more than the part. The
+    /// words and the figures are the toolkit's and Bambu Studio's own.
+    public static func post() -> DesignState {
+        let size: [Double] = [24, 24, 30]
+        let id = UUID(uuidString: "00000000-0000-4000-8000-0000000000c1")!
+        let date = Date(timeIntervalSince1970: 1_798_000_000)
+        let prompt = "A small garden marker with a cream stripe up its front and black eyes."
+        return DesignState(
+            title: "Garden Marker",
+            iterations: [Iteration(id: id, kind: .agent, agent: .claude, date: date, summary: prompt, codeHash: "f6",
+                                   metrics: IterationMetrics(size: size, volume: 17_280, triangles: 532, checks: postChecks, slice: postSlice))],
+            head: id,
+            transcript: [
+                TranscriptItem(id: UUID(uuidString: "00000000-0000-4000-9000-0000000000d1")!, date: date, .user(text: prompt, selection: nil, attachments: [])),
+                TranscriptItem(id: UUID(uuidString: "00000000-0000-4000-9000-0000000000d2")!, date: date, .iteration(id)),
+            ],
+            mesh: MeshFixtures.post,
+            bodies: postBodies,
+            colourCost: postCost,
+            size: size,
+            parameters: [
+                Parameter(name: "WIDTH", value: .number(24), kind: .length, unit: "mm", range: 16...40, line: 6),
+                Parameter(name: "HEIGHT", value: .number(30), kind: .length, unit: "mm", range: 20...80, line: 7),
+                Parameter(name: "STRIPE_WIDTH", value: .number(6), kind: .length, unit: "mm", range: 3...12, line: 8),
+            ],
+            checks: postChecks,
+            sliceSummary: postSlice,
+            sliceIsCurrent: true,
+            printer: printer,
+            activity: Activity(.idle, "Sliced", figures: postSlice))
+    }
+
+    /// The same before it has been sliced, when what the colours cost is an estimate.
+    public static func postNotSliced() -> DesignState {
+        let state = post()
+        (state.sliceSummary, state.sliceIsCurrent) = (nil, false)
+        state.iterations[0].metrics?.slice = nil
+        state.activity = Activity(.slicing, "Slicing for the printer…")
+        return state
+    }
+
+    public nonisolated static let postBodies = [
+        DesignBody(label: "post", colour: "#6FA36B", designColour: "#6FA36B", slot: 1),
+        DesignBody(label: "stripe", colour: "#F4E3BC", designColour: "#F4E3BC", slot: 2),
+        DesignBody(label: "eyes", colour: "#1A1A1A", designColour: "#1A1A1A", slot: 3),
+    ]
+
+    public nonisolated static let postSlice = SliceSummary(
+        seconds: 17_698, grams: 83.42, metres: 27.53, layers: 150,
+        presets: SlicePresets(machine: "Bambu Lab P2S 0.4 nozzle", process: "0.20mm Standard @BBL P2S", plate: "Textured PEI Plate"),
+        filaments: [
+            FilamentUsage(slot: 1, name: "Bambu PLA Basic", grams: 37.23, metres: 12.28, colour: "#6FA36B", wastedGrams: 30.49),
+            FilamentUsage(slot: 2, name: "Bambu PLA Basic", grams: 42.57, metres: 14.05, colour: "#F4E3BC", wastedGrams: 42.41),
+            FilamentUsage(slot: 3, name: "Bambu PLA Basic", grams: 3.62, metres: 1.19, colour: "#1A1A1A", wastedGrams: 3.58),
+        ],
+        filamentChanges: 174, wastedGrams: 76.48, changeSeconds: 15_874, bodies: postBodies)
+
+    public nonisolated static let postCost = ColourCost(
+        changes: 175, minutes: 269.2, grams: 79.2, main: "post",
+        bodies: [
+            .init(label: "post", layers: 150, low: 0, high: 30, changes: 0),
+            .init(label: "stripe", layers: 150, low: 0, high: 30, changes: 149),
+            .init(label: "eyes", layers: 25, low: 19.5, high: 24.5, changes: 25),
+        ])
+
+    nonisolated static let postChecks = [
+        Check(name: "valid solid", status: .ok, detail: "geometry kernel reports a valid shape for every body"),
+        Check(name: "colours", status: .ok, detail: "3 bodies in 3 filament(s), and the printer can change between 4"),
+        Check(name: "colour changes", status: .warn, detail: """
+            about 175 changes of filament, 4 h 29 min and 79 g of purged filament (an estimate until it is sliced); “stripe” accounts for \
+            about 149 of them, because it is in 150 layers, at 0..30 mm above the bed. Every layer in two colours takes a change, however \
+            small the spot of colour. Put the colour in fewer layers: let it into a flat top, make it a band right across the part, move it \
+            to layers that have that colour already, or print the piece in the main colour
+            """),
+        Check(name: "size", status: .ok, detail: "24.00 x 24.00 x 30.00 mm, as the design expects"),
+        Check(name: "bed contact", status: .ok, detail: "576 mm2 rests on the bed"),
+    ]
 
     /// The tray while the agent is part-way through a turn, waiting on a permission request.
     public static func trayTurnRunning() -> DesignState {
