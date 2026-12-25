@@ -111,6 +111,11 @@ final class Bench {
         }
     }
 
+    /// What the agent was sent, prompt by prompt.
+    func sent() async -> [String] {
+        await launcher.sessions.last?.notes.compactMap { if case .prompt(let text) = $0 { text } else { nil } } ?? []
+    }
+
     /// Sends a prompt and waits for everything that follows from it.
     func turn(_ text: String, planFirst: Bool = false, _ location: SourceLocation = #_sourceLocation) async throws {
         session.send(Prompt(text, planFirst: planFirst))
@@ -247,6 +252,8 @@ actor FaceEngine: Engine {
         let face = faces[pick.face]
         return FaceReference(label: "The \(face.name)", description: "The \(face.name) of the block.", signature: face.signature)
     }
+
+    func describeSpot(_ pick: FacePick) async throws -> SpotReference? { try await fake.describeSpot(pick) }
 
     /// The nearest face of the same kind, however far away: what the toolkit does.
     func resolve(_ signature: FaceSignature) async throws -> Int? {

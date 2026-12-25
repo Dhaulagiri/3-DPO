@@ -180,6 +180,11 @@ enum Toolkit {
             }
             #expect(abs(report.size[0] - 60) < 0.01)
             #expect(!report.mesh.isCAD)
+
+            // It is 60 x 40 mm on a 2 mm base, and has no faces: a pin on it is a place in its bounding box.
+            let spot = try #require(try await engine.describeSpot(FacePick(face: 0, point: [10, 5, report.size[2]], normal: [0, 0, 1])))
+            #expect(spot.signature == FaceSignature(type: "point", vector: [10, 5, report.size[2]]))
+            #expect(spot.description.contains("40.00 mm from the left and 20.00 mm from the right, 25.00 mm from the front and 15.00 mm from the back"))
         }
     }
 

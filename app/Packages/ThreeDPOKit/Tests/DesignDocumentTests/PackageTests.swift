@@ -62,6 +62,36 @@ import TestSupport
         #expect(!DesignEditor(package: reopened, undoManager: UndoManager()).undoManager.canUndo)
     }
 
+    @Test func aDocumentFromBeforePinsOpensAndIsWrittenAsItWas() throws {
+        editor.agentTurn("clip", code: clip)
+        let url = try save()
+        let before = """
+            {"date":"2026-12-20T10:15:00Z","id":"00000000-0000-4000-8000-000000000001","kind":{"user":{"attachments":["sketch.png"],"selection":"Cylindrical face, ⌀4.20 mm hole","text":"Make this hole bigger"}}}
+            {"date":"2026-12-20T10:15:09Z","id":"00000000-0000-4000-8000-000000000002","kind":{"assistant":{"text":"done"}}}
+
+            """
+        let log = url.appending(path: PackageLayout.conversation)
+        try Data(before.utf8).write(to: log)
+
+        let old = try open(url)
+        #expect(old.transcript.map(\.kind) == [
+            .user(text: "Make this hole bigger", selection: "Cylindrical face, ⌀4.20 mm hole", attachments: ["sketch.png"]), .assistant(text: "done"),
+        ])
+        #expect(old.transcript.allSatisfy { $0.pinned == nil })
+        try save(old, to: url)
+        #expect(try String(contentsOf: log, encoding: .utf8) == before, "nothing is added to a request without pins")
+
+        // The next request in it can have pins, and they come back.
+        let pinned = PinnedRequest(iteration: old.head, pins: [
+            SentPin(number: 1, note: "wider", point: [1, 2, 3.25], normal: [0, 0, 1], label: "Flat face facing +Z", signature: FaceSignature(type: "plane", vector: [0, 0, 3.25, 20, 0, 0, 1, 0])),
+            SentPin(number: 2, note: "", point: [4, 5, 6]),
+        ])
+        old.append(TranscriptItem(.user(text: "Two pins", selection: nil, attachments: []), pinned: pinned))
+        try save(old, to: url)
+        #expect(try open(url).transcript.last?.pinned == pinned)
+        #expect(try open(url).transcript == old.transcript)
+    }
+
     @Test func aDocumentWithItsCacheDeletedStillWorks() throws {
         let first = editor.agentTurn("clip", code: clip, metrics: metrics(30, 2272), preview: picture(), files: mesh)
         editor.tweak("WIDTH", to: 20, preview: picture(shade: 0.9), files: mesh)

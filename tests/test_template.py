@@ -62,6 +62,17 @@ def test_the_apps_instructions_say_which_units_the_user_reads():
         assert "{" not in text
 
 
+def test_the_apps_instructions_say_what_to_do_with_pins():
+    pins = app_instructions("tray").split("## Pins\n")[1].split("\n## ")[0]
+    text = " ".join(pins.split())
+
+    assert '"Pin 2" in the message means the block numbered 2' in text
+    assert "separate, local change at that spot, unless the message says otherwise" in text
+    assert "make every change, then build once" in text
+    assert "say what you did for each pin, by its number, and what could not be done" in text
+    assert "If a note is unclear, do not guess" in text
+
+
 def test_the_apps_instructions_name_controls_by_their_labels():
     """The app makes a label from a name the same way: `Parameter.label` in AppUI/Formatting.swift."""
     text = app_instructions("tray")

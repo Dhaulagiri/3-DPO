@@ -49,7 +49,7 @@ from pathlib import Path
 
 import build123d
 
-from . import faces, viewport
+from . import faces, spots, viewport
 from .bodies import Printing, assign, bodies_of, saved
 from .config import ConfigError, load_config
 from .design import bed_size, build, is_mesh, run_design
@@ -82,6 +82,7 @@ class Last:
     part = None  # a build123d part, or a trimesh mesh for a mesh design
     bodies = []  # of a design in several colours
     listed = []  # the same, as the replies have them
+    param_faces = None  # which faces each parameter moves, known after a full build only
 
 
 # ---------------------------------------------------------------- building
@@ -102,7 +103,7 @@ def op_live(request: dict) -> dict:
         faces_written, triangles = viewport.write_cad(part, mesh_out, str(script), bodies, listed)
         box = part.bounding_box()
         size, volume = [box.size.X, box.size.Y, box.size.Z], None  # the full build measures the volume
-    Last.part, Last.bodies, Last.listed = part, bodies, listed
+    Last.part, Last.bodies, Last.listed, Last.param_faces = part, bodies, listed, None
     return {
         "bodies": listed, "filaments": filaments,
         "faces": faces_written, "triangles": triangles, "size": [round(v, 3) for v in size], "volume": volume,
@@ -118,7 +119,7 @@ def op_full(request: dict) -> dict:
     mesh_out = Path(_need(request, "mesh_out"))
     config, (bed, layer) = load_config(workdir), _printer(workdir)
     result, part = build(script, folder / "out", bed, mesh_out=mesh_out, supports=config.supports, printing=Printing.of(config, layer))
-    Last.part, Last.listed = part, result.bodies
+    Last.part, Last.listed, Last.param_faces = part, result.bodies, None
     Last.bodies = bodies_of(part) if result.bodies else []
     seconds = dict(result.seconds)
 
@@ -139,6 +140,7 @@ def op_full(request: dict) -> dict:
 
     at = time.perf_counter()
     param_faces = [] if is_mesh(part) else faces.parameter_faces(script, part)
+    Last.param_faces = param_faces
     seconds["param_faces"] = time.perf_counter() - at
     at = time.perf_counter()
     face_list = [] if is_mesh(part) else faces.listing(part)
@@ -171,10 +173,13 @@ def op_apply(request: dict) -> dict:
 
 def op_describe(request: dict) -> dict:
     part = _last()
-    point, normal = request.get("point"), request.get("normal")
+    point, normal, wants_spot = request.get("point"), request.get("normal"), request.get("spot")
+    if wants_spot and not point:
+        raise RequestError("A `spot` needs a `point`.")
     if is_mesh(part):
         text, label = faces.describe_point(part, point, normal)
-        return {"label": label, "text": text, "signature": {"type": "point", "vec": list(point or [0, 0, 0])}, "body": None}
+        reply = {"label": label, "text": text, "signature": {"type": "point", "vec": list(point or [0, 0, 0])}, "body": None}
+        return reply | ({"spot": spots.describe_on_mesh(part, point, normal)} if wants_spot else {})
     number = _need(request, "face")
     all_faces = part.faces()
     if not isinstance(number, int) or not 0 <= number < len(all_faces):
@@ -182,15 +187,22 @@ def op_describe(request: dict) -> dict:
     text = faces.describe(part, number)
     face = all_faces[number]
     owner = next((i for i, body in enumerate(Last.bodies) if face in body.shape.faces()), None)
+    body = None
     if owner is not None:
         colour = Last.listed[owner]["colour"]
-        text += f"\nIt belongs to the body “{Last.listed[owner]['label']}”" + (f", printed in {colour}." if colour else ".")
+        body = f"to the body “{Last.listed[owner]['label']}”" + (f", printed in {colour}" if colour else "")
+        text += f"\nIt belongs {body}."
     if point:
         text += f"\nThe user clicked at ({', '.join(f'{c:.2f}' for c in point)}) mm on this face."
-    return {
+    reply = {
         "label": faces.label(part, number), "text": text, "body": None if owner is None else Last.listed[owner],
         "signature": {"type": faces.kind_of(face), "vec": faces.signature(face).tolist()},
     }
+    if wants_spot:
+        effects = Last.param_faces
+        moved_by = None if effects is None else [effect["parameter"] for effect in effects if number in effect["faces"]]
+        reply["spot"] = spots.describe(part, number, point, body and f"belongs {body}", moved_by)
+    return reply
 
 
 def op_resolve(request: dict) -> dict:

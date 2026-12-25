@@ -221,6 +221,22 @@ enum AgentText {
         return lines.joined(separator: "\n")
     }
 
+    /// The pins of a request, as they follow the person's own words. The numbers are the ones the
+    /// person sees, so that "pin 2" in those words is the block that begins "Pin 2".
+    ///
+    /// - Parameter picture: Where the agent finds a picture of the part with the pins on it.
+    static func pins(_ pins: [(pin: Pin, spot: SpotReference)], picture: String?) -> String {
+        let what = pins.count == 1
+            ? "The user put a numbered pin on the part in the 3D view, with a note."
+            : "The user put \(pins.count) numbered pins on the part in the 3D view, each with a note."
+        var parts = ["\(what) Positions and distances are in millimetres, in the design’s own coordinates: left is -X, right +X, front -Y, back +Y, bottom -Z and top +Z."]
+        for (pin, spot) in pins {
+            parts.append("Pin \(pin.number)\nNote: \(pin.line.isEmpty ? "(none)" : pin.line)\n\(spot.description)")
+        }
+        if let picture { parts.append("The picture \(picture) shows the part with the pins on it. Open it before you change anything.") }
+        return parts.joined(separator: "\n\n")
+    }
+
     static let movedPrefix = "The user moved the design through its history:"
 
     /// Going back, undo and redo change the code under the agent.

@@ -112,8 +112,12 @@ struct FakeWorker {
             if op in ("describe", "resolve") and not built:
                 return fail("request", "nothing has been built")
             if op == "describe":
-                return {"label": "Flat face facing +Z", "text": "A flat face.", "signature": {"type": "plane", "vec": [0, 0, 10]},
-                        "body": BODIES[1]}
+                reply = {"label": "Flat face facing +Z", "text": "A flat face.", "signature": {"type": "plane", "vec": [0, 0, 10]},
+                         "body": BODIES[1]}
+                if r.get("spot"):
+                    on_it = r["point"][2] == 10
+                    reply["spot"] = {"point": r["point"], "normal": [0, 0, 1], "text": "- a spot"} if on_it else None
+                return reply
             if op == "resolve":
                 return {"face": 5 if r["signature"]["type"] == "plane" else None, "distance": 0.1}
             if op == "help":

@@ -185,6 +185,11 @@ public final class DesignState {
         pendingValues[parameter.name] ?? parameter.value
     }
 
+    /// The requests whose pins were put on this iteration, oldest first.
+    public func requestsPinned(to iteration: Iteration.ID) -> [TranscriptItem] {
+        transcript.filter { $0.pinned?.iteration == iteration }
+    }
+
     /// An iteration's number as shown to the user, counting from 1.
     public func number(of iteration: Iteration.ID) -> Int? {
         iterations.firstIndex { $0.id == iteration }.map { $0 + 1 }

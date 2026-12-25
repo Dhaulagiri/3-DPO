@@ -250,7 +250,7 @@ Describe a clicked face.
 {"id": 5, "op": "describe", "face": 12, "point": [10.0, 4.2, 25.0], "normal": [0, 0, 1]}
 ```
 
-`face` is the face id from the viewport mesh. `point` and `normal` are optional.
+`face` is the face id from the viewport mesh. `point` and `normal` are optional, and so is `spot`, described below.
 
 | Reply field | |
 |---|---|
@@ -260,6 +260,31 @@ Describe a clicked face.
 | `body` | The body the face belongs to, as under "Bodies and filaments", or `null` for a design in one filament. |
 
 For a mesh design there are no CAD faces. The reply describes the clicked point, and the signature is `{"type": "point", "vec": [x, y, z]}`.
+
+**A spot on the face.** A pin says *where on* a face something is meant. For that the request has `"spot": true` with the `point`:
+
+```json
+{"id": 5, "op": "describe", "face": 5, "point": [12.0, 5.0, 10.0], "normal": [0, 0, 1], "spot": true}
+```
+
+The reply then has one more field, and the others are as they are without it. `spot` is an object, or `null` if the point is more than 0.5 mm away from that face, which happens when the part has been built again since the point was chosen:
+
+| `spot` field | |
+|---|---|
+| `point` | The nearest point of the face itself, in mm in the design's own coordinates. The viewport mesh is made of flat triangles, so a click on a round face lies a little inside it. |
+| `normal` | The way the surface faces there, of length 1. For a mesh design it is the request's own, or `null`. |
+| `text` | What the agent is told about the spot, as lines that begin `- `. |
+
+`text` has, for a designed part:
+
+- the face as in the description above: its number, type, size, place and neighbours, and the body it is on;
+- the position and the way the surface faces there;
+- on a flat face, the distance to its nearest edge in each direction, by name: left is -X, right +X, front -Y, back +Y, bottom -Z and top +Z. On a face that slopes, the edge further up is the upper one. Near a rounded corner, where an edge ends before it is level with the spot, the distance is to the line the edge is on, and the text says so. An edge with no such name is told by the face on its other side, and is listed if it is nearer than those with names;
+- on a cylinder, the distance from each end along its axis, and the angle around it;
+- up to four holes, bosses, fillets and other round faces within 15 mm, nearest first, with the distance to the surface of each. For a hole or a boss, the distance to its axis too;
+- the parameters that move the face. They are known after a `full` build and not after a `live` one, and are left out when they are not known.
+
+For a mesh design it has the position, the way the surface faces, and the distances to the six sides of the model's bounding box.
 
 ### `resolve`
 

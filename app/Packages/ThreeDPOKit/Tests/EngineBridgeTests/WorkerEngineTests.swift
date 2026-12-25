@@ -94,8 +94,20 @@ import Testing
             let face = try await engine.describeFace(FacePick(face: 5, point: [1, 2, 10], normal: [0, 0, 1]))
             #expect(face == FaceReference(label: "Flat face facing +Z", description: "A flat face.", signature: FaceSignature(type: "plane", vector: [0, 0, 10]), body: "left eye"))
             #expect(try fake.requests("describe").first?["point"] == [1, 2, 10])
+            #expect(try fake.requests("describe").first?["spot"] == nil)
             #expect(try await engine.resolve(face.signature) == 5)
             #expect(try await engine.resolve(FaceSignature(type: "torus", vector: [1])) == nil)
+        }
+    }
+
+    @Test func describesASpotOrSaysThatItIsNotOnTheFace() async throws {
+        try await withEngine { engine, fake in
+            _ = try await engine.liveRebuild(overrides: [:])
+            let spot = try await engine.describeSpot(FacePick(face: 5, point: [1, 2, 10], normal: [0, 0, 1]))
+            #expect(spot == SpotReference(label: "Flat face facing +Z", description: "- a spot", point: [1, 2, 10], normal: [0, 0, 1],
+                                          signature: FaceSignature(type: "plane", vector: [0, 0, 10])))
+            #expect(try fake.requests("describe").first?["spot"] == true)
+            #expect(try await engine.describeSpot(FacePick(face: 5, point: [1, 2, 14])) == nil)
         }
     }
 

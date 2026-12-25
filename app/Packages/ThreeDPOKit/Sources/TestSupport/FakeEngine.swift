@@ -19,7 +19,7 @@ public actor FakeEngine: Engine {
     public nonisolated let design: DesignLocation
 
     /// The name of every call, in order: "live", "full", "params", "apply", "describe",
-    /// "resolve", "import", "mesh", "slice", "help".
+    /// "spot", "resolve", "import", "mesh", "slice", "help".
     public private(set) var calls: [String] = []
     private var overhangs = false
     private var isColoured = false
@@ -154,6 +154,38 @@ public actor FakeEngine: Engine {
         return FaceReference(label: "Flat face on the \(name)", description: "A flat face on the \(name) of the box.",
                              signature: FaceSignature(type: "plane", vector: [Double(pick.face)]),
                              body: name == "top" ? bodies.last?.label : bodies.first?.label)
+    }
+
+    /// In the toolkit's words, or as many of them as a box needs.
+    public func describeSpot(_ pick: FacePick) async throws -> SpotReference? {
+        calls.append("spot")
+        guard let point = pick.point, point.count == 3 else { return nil }
+        let size = Self.size(from: Self.numbers(in: code()))
+        // The box is centred in x and y and stands on the bed.
+        let low = [-size[0] / 2, -size[1] / 2, 0], high = [size[0] / 2, size[1] / 2, size[2]]
+        func mm(_ value: Double) -> String { String(format: "%.2f mm", value) }
+        let position = "position (\(point.map { String(format: "%.2f", $0) }.joined(separator: ", "))) mm"
+        if code().contains(Self.importedMarker) {
+            let sides = (0..<3).map { "\(mm(point[$0] - low[$0])) from the \(Self.faceNames[$0 * 2]) and \(mm(high[$0] - point[$0])) from the \(Self.faceNames[$0 * 2 + 1])" }
+            return SpotReference(
+                label: "Point on the model",
+                description: "- a point on the surface of an imported mesh\n- \(position)\n- from the sides of the model's bounding box: \(sides.joined(separator: ", "))",
+                point: point, normal: pick.normal, signature: FaceSignature(type: "point", vector: point))
+        }
+        guard Self.faceNames.indices.contains(pick.face) else { return nil }
+        let axis = pick.face / 2, isHigh = pick.face % 2 == 1
+        guard abs(point[axis] - (isHigh ? high : low)[axis]) <= 0.5 else { return nil }
+        var normal = [0.0, 0, 0]
+        normal[axis] = isHigh ? 1 : -1
+        let edges = (0..<3).filter { $0 != axis }.map { side in
+            let (before, after) = (point[side] - low[side], high[side] - point[side])
+            return "\(mm(min(before, after))) from the \(Self.faceNames[side * 2 + (after < before ? 1 : 0)]) edge"
+        }
+        let name = Self.faceNames[pick.face]
+        return SpotReference(
+            label: "Flat face on the \(name)",
+            description: "- face #\(pick.face) of 6, the flat face on the \(name) of the box\n- \(position), where the surface is facing \(isHigh ? "+" : "-")\(["X", "Y", "Z"][axis])\n- \(edges.joined(separator: " and ")) of this face",
+            point: point, normal: normal, signature: FaceSignature(type: "plane", vector: [Double(pick.face)]))
     }
 
     public func resolve(_ signature: FaceSignature) async throws -> Int? {

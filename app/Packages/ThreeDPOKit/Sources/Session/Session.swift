@@ -16,8 +16,9 @@ import Foundation
 ///
 /// The parts are in extensions: `Session+Turn` talks to the agent, `Session+Build` builds,
 /// slices and records, `Session+Parameters` handles the controls, `Session+Selection` the
-/// clicked face, `Session+History` going back, previews and undo, `Session+Files` the print
-/// file and imported models, and `Session+Mesh` measuring and changing an imported model.
+/// clicked face, `Session+Pins` the pins of a request, `Session+History` going back, previews
+/// and undo, `Session+Files` the print file and imported models, and `Session+Mesh` measuring
+/// and changing an imported model.
 @MainActor
 public final class Session: DesignActions {
     public let state: DesignState
@@ -329,8 +330,8 @@ public final class Session: DesignActions {
     // MARK: the conversation log
 
     @discardableResult
-    func log(_ kind: TranscriptItem.Kind) -> TranscriptItem {
-        let item = TranscriptItem(kind)
+    func log(_ kind: TranscriptItem.Kind, pinned: PinnedRequest? = nil) -> TranscriptItem {
+        let item = TranscriptItem(kind, pinned: pinned)
         package.append(item)
         return item
     }

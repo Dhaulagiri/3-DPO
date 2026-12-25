@@ -78,10 +78,25 @@ struct Signature: Decodable, Sendable {
 }
 
 struct DescribeReply: Decodable, Sendable {
+    struct Spot: Decodable, Sendable {
+        var point: [Double]
+        var normal: [Double]?
+        var text: String
+    }
+
     var label: String
     var text: String
     var signature: Signature
     var body: DesignBody?
+    /// Only when it was asked for, and the point is on the face.
+    var spot: Spot?
+
+    var spotReference: SpotReference? {
+        spot.map {
+            SpotReference(label: label, description: $0.text, point: $0.point, normal: $0.normal,
+                          signature: FaceSignature(type: signature.type, vector: signature.vec))
+        }
+    }
 
     var reference: FaceReference {
         FaceReference(

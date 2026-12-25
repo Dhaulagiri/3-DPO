@@ -30,15 +30,18 @@ extension Session {
     // MARK: DesignActions
 
     public func send(_ prompt: Prompt) {
-        let text = prompt.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !state.isTurnRunning, !isClosed else { return }
+        guard let text = prompt.request, !state.isTurnRunning, !isClosed else { return }
         commitTweakNow()
-        if package.history.isEmpty, !package.transcript.contains(where: \.isFromUser), let title = Words.title(from: text) {
+        if package.history.isEmpty, !package.transcript.contains(where: \.isFromUser), let title = Words.title(from: prompt.text) {
             onTitleSuggested?(title)
         }
         // A face that no longer exists is not described to the agent as if it did.
         let selection = state.selection.flatMap { $0.face != nil || $0.reference.signature.isPoint ? $0.reference : nil }
-        log(.user(text: text, selection: selection?.label, attachments: prompt.attachments.map(\.lastPathComponent)))
+        let pinned = prompt.pins.isEmpty ? nil : PinnedRequest(iteration: state.previewing ?? iterationOfPart, pins: prompt.pins.map { SentPin($0) })
+        let item = log(.user(text: text, selection: selection?.label, attachments: prompt.attachments.map(\.lastPathComponent)), pinned: pinned)
+        if pinned != nil, state.previewing != nil {
+            return fail(PinProblem.onEarlierIteration.localizedDescription, status: "The request was not sent")
+        }
         // Behind whatever the design was doing, a parameter change included.
         let ready = work.add { [self] _ in
             await prepare()
@@ -46,13 +49,14 @@ extension Session {
             // A value that did not build was never written, and the agent is about to write the code.
             state.pendingValues = [:]
             state.failedValue = nil
+            return await describePins(of: prompt, in: item)
         }
         turn = Turn(prompt: text, agent: state.agent, planFirst: prompt.planFirst, ticket: ready.ticket)
         state.isTurnRunning = true
         state.planIsWaiting = false
         record.planIsWaiting = false
         state.activity = Activity(.agentWorking, "Starting \(state.agent.displayName)…")
-        Task { await begin(text, selection: selection, attachments: prompt.attachments, after: ready) }
+        Task { await begin(text, selection: selection, prompt: prompt, after: ready) }
     }
 
     public func stop() {
@@ -84,14 +88,22 @@ extension Session {
 
     // MARK: starting a turn
 
-    private func begin(_ text: String, selection: FaceReference?, attachments: [URL], after ready: SerialWork.Job<Void>) async {
-        guard await ready.value != nil, let turn, isPrepared else { return abandonTurn() }
+    /// - Parameter ready: The job that made the design ready and described the request's pins.
+    private func begin(_ text: String, selection: FaceReference?, prompt: Prompt, after ready: SerialWork.Job<Result<String?, any Error>>) async {
+        guard let pins = await ready.value, let turn, isPrepared else { return abandonTurn() }
         guard !turn.stopAsked else { return turnEnded(.cancelled) }
+        let pinText: String?
+        switch pins {
+        case .success(let text): pinText = text
+        case .failure(let error):
+            fail(error.localizedDescription, status: "The request was not sent")
+            return abandonTurn()
+        }
         do {
             let agent = try await agentSession(for: turn.agent)
             guard !isCalledOff else { throw CancellationError() }
             let notes = record.notesForAgent
-            let message = compose(text, selection: selection, attachments: folder.attach(attachments), notes: notes, to: agent, planFirst: turn.planFirst)
+            let message = compose(text, selection: selection, pins: pinText, attachments: folder.attach(prompt.attachments), notes: notes, to: agent, planFirst: turn.planFirst)
             try await agent.session.send(message)
             self.agent?.isNew = false
             record.notesForAgent.removeAll { notes.contains($0) }
@@ -108,7 +120,7 @@ extension Session {
 
     /// The prompt is not to be sent any more: the design was closed or the turn stopped while
     /// the agent was being made ready.
-    private var isCalledOff: Bool { isClosed || turn?.stopAsked == true }
+    var isCalledOff: Bool { isClosed || turn?.stopAsked == true }
 
     /// Ends a turn whose result is not recorded: the agent never took it, which has been said
     /// already, or the design was closed.
@@ -166,12 +178,13 @@ extension Session {
     }
 
     private func compose(
-        _ text: String, selection: FaceReference?, attachments: [String], notes: [String], to agent: RunningAgent, planFirst: Bool
+        _ text: String, selection: FaceReference?, pins: String?, attachments: [String], notes: [String], to agent: RunningAgent, planFirst: Bool
     ) -> String {
         var parts = [text]
         if let selection {
             parts.append("Selected face (the user clicked it in the 3D view; “this” refers to it):\n\(selection.description)")
         }
+        if let pins { parts.append(pins) }
         if !attachments.isEmpty {
             parts.append("Attached files, which you can open with Read: " + attachments.joined(separator: ", "))
         }

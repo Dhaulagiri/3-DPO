@@ -334,6 +334,28 @@ def test_a_described_face_is_found_again_after_a_rebuild_that_reorders_faces(ses
     assert session.ask("describe", face=found["face"])["label"] == described["label"]
 
 
+def test_a_spot_is_described_when_asked_for_and_nothing_else_changes(session, clip):
+    workdir, script = clip
+    full(session, workdir)
+    bottom = next(face for face in range(22) if "z 0.0..0.0 mm" in session.ask("describe", face=face)["text"])
+    asked = {"face": bottom, "point": [-14, 0, 0], "normal": [0, 0, -1]}
+
+    plain, spot = session.ask("describe", **asked), session.ask("describe", spot=True, **asked)
+
+    assert "spot" not in plain
+    assert {k: v for k, v in spot.items() if k not in ("spot", "id")} == {k: v for k, v in plain.items() if k != "id"}
+    assert spot["spot"]["point"] == [-14, 0, 0] and spot["spot"]["normal"] == [0, 0, -1]
+    assert "- 1.00 mm from the left edge and 8.00 mm from the line of the " in spot["spot"]["text"]
+    assert "\n- parameters that move this face: " in spot["spot"]["text"]
+
+    # A live build does not work out what the parameters move, so nothing is said of them.
+    live(session, script)
+    assert "parameters" not in session.ask("describe", spot=True, **asked)["spot"]["text"]
+    # The part has changed under the point.
+    assert session.ask("describe", face=bottom, point=[-14, 0, 3], spot=True)["spot"] is None
+    assert session.ask("describe", face=bottom, spot=True)["kind"] == "request"
+
+
 def test_resolve_finds_nothing_for_a_kind_of_face_the_part_does_not_have(session, clip):
     live(session, clip[1])
 
@@ -370,6 +392,9 @@ def test_a_mesh_design_builds_as_one_face_and_is_pointed_at_by_position(session,
     assert built["preview"] == str(project / "designs" / "blob" / "out" / "preview.png") and Path(built["preview"]).is_file()
     assert described["signature"] == {"type": "point", "vec": [1, 2, 5]}
     assert "height above the bed: 5.00 mm of 5.00 mm" in described["text"]
+    assert "spot" not in described
+    spot = session.ask("describe", face=0, point=[1, 2, 5], normal=[0, 0, 1], spot=True)["spot"]
+    assert "- position (1.00, 2.00, 5.00) mm, where the surface is facing +Z" in spot["text"]
     assert (found["face"], found["distance"]) == (0, 0)
 
 
