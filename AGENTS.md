@@ -5,6 +5,7 @@ Design a part in build123d, slice it for a Bambu Lab printer without the slicer 
 - To design or print a part, read `.claude/skills/design-print/SKILL.md` and follow it step by step. It is written for any agent, not only Claude.
 - Designs live in `designs/<name>/part.py`; everything under `designs/<name>/out/` is generated.
 - Run the tests with `uv run pytest`.
+- Tool versions are in `mise.toml` (Node in `site/.node-version`); `mise install` gets them. Change a version there, not on its own somewhere else.
 - `printer.toml` describes the user's printer. Change it only when they say their setup changed.
 - Never start a print. `uv run 3dpo send <name>` opens Bambu Connect, where the user clicks Send; run it only when the user asks for a print.
 

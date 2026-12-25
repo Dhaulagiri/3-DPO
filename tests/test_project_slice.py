@@ -1,4 +1,5 @@
 import json
+import math
 import re
 import shutil
 import zipfile
@@ -179,6 +180,28 @@ def test_two_colours_of_one_filament_are_told_apart(config, library, tmp_path, q
     for second, told in (("Bambu PLA Basic", True), ("Bambu PETG HF", False)):
         slice_project(config, project, tmp_path / "out", "project", filaments={1: "Bambu PLA Basic", 2: second})
         assert ('"--filament-colour", "#FF0000;#0000FF"' in (tmp_path / "out" / "slicer.log").read_text()) == told
+
+
+@needs_slicer
+def test_two_colours_of_one_filament_beside_another_are_flushed_between(config, library, tmp_path):
+    """With a second filament in the project Bambu Studio is not told the colours (see above), and
+    still keeps the two slots of one filament apart: it changes between them and flushes the
+    designer's amount, as it does on the way to the other filament."""
+    names = [*model_files.DESIGNER_FILAMENTS, "Bambu PETG HF @BBL X1C"]
+    settings = model_files.designer_settings(library, names, [*model_files.DESIGNER_COLOURS, "#00FF00"])
+    block = model_files.box(20, 20, 4)
+    parts = [model_files.Part(block.translate((0, 0, 4 * i)), slot=i + 1) for i in range(3)]
+    project = model_files.write_3mf(tmp_path / "project.3mf", model_files.Project([model_files.Item("Three", parts)], settings=settings))
+
+    filaments = {1: "Bambu PLA Basic", 2: "Bambu PLA Basic", 3: "Bambu PETG HF"}
+    result = slice_project(config, project, tmp_path / "out", "project", filaments=filaments)
+
+    gcode = (tmp_path / "out" / "plate_1.gcode").read_text()
+    changes = re.findall(r"^M620 S(\d+)A$", gcode, re.MULTILINE)
+    flushed = [float(length) for length in re.findall(r"^M620\.10 A1 .* L([\d.]+) ", gcode, re.MULTILINE)]
+    designer_flush = float(model_files.DESIGNER_FLUSH) / (math.pi * 1.75**2 / 4)  # mm of 1.75 mm filament
+    assert (changes, result.filament_changes) == (["1", "2"], 2)
+    assert flushed == pytest.approx([designer_flush] * 2, abs=0.01)
 
 
 def test_commands_added_at_layers_are_kept_which_is_why_the_app_asks_first(sliced):

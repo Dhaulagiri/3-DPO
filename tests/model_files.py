@@ -43,6 +43,7 @@ DESIGNER_MACHINE = "Bambu Lab X1 Carbon 0.4 nozzle"
 DESIGNER_PROCESS = "0.20mm Standard @BBL X1C"
 DESIGNER_FILAMENTS = ["Bambu PLA Basic @BBL X1C", "Bambu PLA Matte @BBL X1C"]
 DESIGNER_COLOURS = ["#FF0000", "#0000FF"]
+DESIGNER_FLUSH = "280"  # mm³ flushed at each change of filament
 # What the designer changed from the stock process. Slicing "as designed" has to keep these.
 DESIGNER_CHANGES = {"wall_loops": "5", "sparse_infill_density": "37%"}
 BED = 256.0
@@ -185,35 +186,37 @@ def _layer_commands_xml(project: Project) -> str:
     return f'<?xml version="1.0" encoding="utf-8"?>\n<custom_gcodes_per_layer>{plates}</custom_gcodes_per_layer>'
 
 
-def designer_settings(library=None) -> dict:
+def designer_settings(library=None, filaments=DESIGNER_FILAMENTS, colours=DESIGNER_COLOURS) -> dict:
     """The project settings a designer's file carries. With Bambu Studio's presets to hand
-    (a `PresetLibrary`) they are complete enough to slice; without, only what an import reads."""
+    (a `PresetLibrary`) they are complete enough to slice; without, only what an import reads.
+    The designer flushes DESIGNER_FLUSH mm³ at every change of filament."""
     settings = {
         "printer_settings_id": DESIGNER_MACHINE,
         "print_settings_id": DESIGNER_PROCESS,
-        "filament_settings_id": DESIGNER_FILAMENTS,
-        "filament_colour": DESIGNER_COLOURS,
+        "filament_settings_id": filaments,
+        "filament_colour": colours,
     }
     if library is None:
         return settings | DESIGNER_CHANGES
     full = library.flatten("machine", DESIGNER_MACHINE) | library.flatten("process", DESIGNER_PROCESS)
-    first, second = (library.flatten("filament", name) for name in DESIGNER_FILAMENTS)
+    first, *others = (library.flatten("filament", name) for name in filaments)
     # A preset has one value per kind of nozzle, and a project joins its filaments' values end to end.
     variants = len(first["filament_extruder_variant"])
-    full["filament_self_index"] = ["1"] * variants + ["2"] * variants
+    full["filament_self_index"] = [str(slot) for slot in range(1, len(filaments) + 1) for _ in range(variants)]
     for key, value in first.items():
-        full[key] = value + second.get(key, value) if isinstance(value, list) else value
+        full[key] = value + sum((other.get(key, value) for other in others), []) if isinstance(value, list) else value
     for key in ("inherits", "instantiation", "setting_id", "type", "filament_id", "description", "compatible_printers"):
         full.pop(key, None)
+    count = len(filaments)
     return full | settings | DESIGNER_CHANGES | {
         "name": "project_settings",
         "from": "project",
         "version": "02.09.02.62",
         "print_compatible_printers": [DESIGNER_MACHINE],
-        "inherits_group": ["", "", "", ""],
-        "different_settings_to_system": [";".join(DESIGNER_CHANGES), "", "", ""],
-        "flush_volumes_matrix": ["0", "280", "280", "0"],
-        "flush_volumes_vector": ["140"] * 4,
+        "inherits_group": [""] * (count + 2),
+        "different_settings_to_system": [";".join(DESIGNER_CHANGES)] + [""] * (count + 1),
+        "flush_volumes_matrix": ["0" if row == column else DESIGNER_FLUSH for row in range(count) for column in range(count)],
+        "flush_volumes_vector": ["140"] * (2 * count),
     }
 
 
