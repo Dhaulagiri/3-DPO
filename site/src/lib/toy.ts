@@ -5,7 +5,7 @@
  * describes the files. A size that was not built is not offered.
  */
 import type { Box, Face, Solid } from './solid.ts';
-import type { Angles, Vec3 } from './camera.ts';
+import type { Vec3 } from './camera.ts';
 import { lengthNumber, spokenLength, spokenSize, type Units } from './units.ts';
 
 type Measurement = { name: string; label: string; value: number; isCount?: boolean };
@@ -17,8 +17,6 @@ export type Toy = {
   choice: { name: string; values: readonly number[]; start: number };
   /** Millimetres, of the design as it stands. */
   size: Vec3;
-  /** Where it is first seen from, if its face is hidden from the usual corner. */
-  from?: Angles;
   describe(size: Vec3, chosen: number, units: Units): string;
 };
 
@@ -53,7 +51,6 @@ export const toys: Record<ToyName, Toy> = {
     ],
     choice: { name: 'STRIPES', values: [2, 3, 4], start: 3 },
     size: [46.7, 42.21, 60],
-    from: { azimuth: -1.25, elevation: 0.25 },
     describe: (size, stripes, units) =>
       `A chubby bumblebee sitting upright, ${spokenSize(size, units)}, with ${stripes} black and yellow stripes, ` +
       `a cream collar and wings, a yellow head with black eyes and a smile, and two short feelers.`,
@@ -84,6 +81,8 @@ type Header = {
   parameters: { name: string; label: string; value: number }[];
   faces: (Omit<Face, 'id' | 'start' | 'count' | 'color'> & { body?: number; triangles: number })[];
   edges: number[];
+  /** The side the design marks as its front. */
+  front?: '-Y';
 };
 
 const STEPS_PER_MM = 100;
@@ -150,6 +149,7 @@ export function readToy(data: ArrayBuffer): Solid & { header: Header } {
   return {
     header,
     box: { low: header.low, high: header.high },
+    front: header.front,
     positions,
     normals,
     edges: new Float32Array(edges),

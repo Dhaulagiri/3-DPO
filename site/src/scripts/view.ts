@@ -12,12 +12,12 @@ import {
   follow,
   frame,
   look,
+  openingView,
   orbit,
   projector,
   zoom,
   type Lens,
   type Point,
-  type Angles,
   type ViewName,
 } from '../lib/camera.ts';
 import { drawMarks } from '../lib/marks.ts';
@@ -27,8 +27,8 @@ import { gridSpacing, type Units } from '../lib/units.ts';
 import { createRenderer } from './renderer.ts';
 
 export type View = {
-  /** Shows a part. `fits` starts it from the usual corner, or `from` elsewhere. */
-  show(solid: Solid, units: Units, fits?: boolean, from?: Angles): void;
+  /** Shows a part. `fits` starts it from its front, or its corner if it has none. */
+  show(solid: Solid, units: Units, fits?: boolean): void;
   select(face: string | undefined): void;
   look(view: ViewName): void;
   fit(): void;
@@ -125,14 +125,14 @@ export function startView({ canvas, marks, onPick, onLive }: Options): View {
   });
 
   const view: View = {
-    show(next, nextUnits, fits = false, from?) {
+    show(next, nextUnits, fits = false) {
       const isFirst = !solid;
       solid = next;
       units = nextUnits;
       renderer.show(solid, gridSpacing[units]);
       resize();
       if (isFirst || fits) {
-        camera = frame({ ...cornerView(solid.box, lens), ...from }, solid.box, lens);
+        camera = openingView(solid, lens);
         isFitted = true;
       } else if (isFitted) {
         camera = follow(camera, solid.box, lens);

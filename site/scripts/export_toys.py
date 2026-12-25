@@ -8,7 +8,7 @@ page must not stretch a mesh and call it a rebuild, so every choice it offers is
 A file is gzip, and inside it:
 
     u32           length of the JSON that follows
-    JSON          box, volume, corners, triangles, bodies, faces, edges and parameters; see `header` below
+    JSON          box, volume, corners, triangles, bodies, faces, edges, parameters and front; see `header` below
     corners       x, y and z of every corner, in hundredths of a millimetre
     triangles     three corner numbers each
     edge points   x, y and z, in hundredths of a millimetre; `edges` says how many make up each edge
@@ -33,6 +33,7 @@ from build123d import GeomType, Plane, Rot, Vector, mirror
 from threedpo import faces as kernel
 from threedpo import params, pkvm, viewport
 from threedpo.design import run_design
+from threedpo.front import front_of
 
 ROOT = Path(__file__).resolve().parents[2]
 # The page shows the outside, so it takes the bodies joined into one, with each face's colour beside it.
@@ -120,6 +121,9 @@ def export(toy: Toy, source: str, value: int) -> bytes:
             raise SystemExit(f"{toy.design} has no {toy.parameter}.")
         script.write_text(text + (JOINED if toy.in_colour else ""))
         part, namespace = run_design(script)
+        front = front_of(namespace)
+        if front not in (None, "-Y"):
+            raise SystemExit(f"{toy.design} faces {front}, and the page's words for the sides take the front to be -Y.")
         moves: dict[int, list[str]] = {}
         for found in kernel.parameter_faces(script, part):
             for i in found["faces"]:
@@ -171,7 +175,7 @@ def export(toy: Toy, source: str, value: int) -> bytes:
         ],
         "faces": listed,
         "edges": [edge["pointCount"] for edge in edges],
-    }
+    } | ({"front": front} if front else {})
     raw = json.dumps(header, separators=(",", ":")).encode()
     data = struct.pack("<I", len(raw)) + raw
     data += columns(np.round(points * STEPS_PER_MM)) + columns(triangles) + columns(np.round(edge_points * STEPS_PER_MM))
