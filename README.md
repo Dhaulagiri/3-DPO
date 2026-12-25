@@ -1,6 +1,6 @@
 # 3-DPO
 
-Describe a part to an AI coding agent, and get it onto a Bambu Lab P2S without opening Bambu Studio.
+Describe a part to an AI coding agent, and get it onto a Bambu Lab printer without opening Bambu Studio.
 
 The agent writes the part as [build123d](https://build123d.readthedocs.io) code. `3dpo` checks the geometry, draws a preview, slices it with Bambu Studio's engine running headless, and opens the result in Bambu Connect, where you click Send.
 

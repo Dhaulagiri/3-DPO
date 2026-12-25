@@ -1,11 +1,11 @@
 ---
 name: design-print
-description: Design a 3D-printable part from a description, check it, slice it for the Bambu Lab P2S, and hand it to Bambu Connect for printing. Use when the user asks to design, model, make or print a physical part or object.
+description: Design a 3D-printable part from a description, check it, slice it for the user's Bambu Lab printer, and hand it to Bambu Connect for printing. Use when the user asks to design, model, make or print a physical part or object.
 ---
 
 # Design a part and send it to the printer
 
-This project turns a description into a print on the user's Bambu Lab P2S without opening a slicer. You write the part as build123d code; the `3dpo` command checks it, slices it, and hands the result to Bambu Connect, where the user clicks Send. Run every command from the project root with `uv run 3dpo ...`.
+This project turns a description into a print on the user's Bambu Lab printer without opening a slicer. You write the part as build123d code; the `3dpo` command checks it, slices it, and hands the result to Bambu Connect, where the user clicks Send. Run every command from the project root with `uv run 3dpo ...`.
 
 A CAD kernel will happily report a wrong part as valid. The checks in this workflow exist to catch that before plastic is used, so do not skip or weaken them.
 

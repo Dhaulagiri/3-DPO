@@ -1,6 +1,6 @@
 # 3-DPO
 
-Design a part in build123d, slice it for the Bambu Lab P2S without the slicer GUI, and hand it to Bambu Connect.
+Design a part in build123d, slice it for a Bambu Lab printer without the slicer GUI, and hand it to Bambu Connect.
 
 - To design or print a part, read `.claude/skills/design-print/SKILL.md` and follow it step by step. It is written for any agent, not only Claude.
 - Designs live in `designs/<name>/part.py`; everything under `designs/<name>/out/` is generated.

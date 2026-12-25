@@ -244,7 +244,7 @@ export const needs = {
   heading: 'What you will need',
   items: [
     'A Mac with Apple silicon, running macOS 27 or later.',
-    'A Bambu Lab P2S printer.',
+    'A Bambu Lab printer.',
     'Bambu Studio and Bambu Connect, both free from Bambu Lab.',
     'Claude Code or Codex, signed in with your own account.',
   ],
@@ -254,7 +254,7 @@ export const limits = {
   heading: 'Limits',
   items: [
     inTheseColours.limit,
-    'It’s built for the Bambu Lab P2S, which is the printer I have.',
+    'I’ve only tested it on a Bambu Lab P2S, which is the printer I have. Other Bambu Lab printers can be chosen in Settings.',
   ],
 };
 

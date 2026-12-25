@@ -2,7 +2,7 @@
 
 This folder holds one 3D-printable part, `designs/{name}/part.py`, that a user is designing in the
 3-DPO Mac app. You write the part as build123d code. The app shows it to the user in 3D after
-every build, lets them change its parameters with controls, and slices it for their Bambu Lab P2S.
+every build, lets them change its parameters with controls, and slices it for their Bambu Lab printer.
 
 ## How to work here
 
