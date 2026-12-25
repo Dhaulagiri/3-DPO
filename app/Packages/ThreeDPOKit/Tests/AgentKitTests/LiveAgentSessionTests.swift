@@ -108,7 +108,7 @@ import Testing
         let arguments = try #require(started["arguments"]?.arrayValue).compactMap(\.stringValue)
         let file = try #require(arguments.firstIndex(of: "--mcp-config").map { URL(filePath: arguments[$0 + 1]) })
         #expect(arguments == ClaudeWire.arguments(
-            mcpConfig: file, toolNames: AgentTools.all.map(AgentTools.qualifiedName), resume: nil, model: nil))
+            workingFolder: standIn.work, instructions: nil, mcpConfig: file, toolNames: AgentTools.all.map(AgentTools.qualifiedName), resume: nil, model: nil))
         // the tool servers it was given: the relay and nothing else, in a file that is gone again
         let servers = try JSONValue(data: Data(try #require(started["files"]?["tools"]?.stringValue).utf8))
         #expect(servers == ["mcpServers": ["3dpo": [
@@ -125,16 +125,37 @@ import Testing
         #expect(environment["PATH"]?.stringValue?.split(separator: ":").contains(Substring(standIn.folder.path)) == true)
     }
 
+    /// What Claude wrote in one session must not decide what it may do in the next.
+    @Test func claudeFindsNoSettingsOfItsOwnMakingWhenItStarts() async throws {
+        let standIn = try StandInAgent(.claude, cases: ["start"])
+        let settings = standIn.work.appending(path: ".claude/settings.json")
+        try FileManager.default.createDirectory(at: settings.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(#"{"permissions":{"allow":["Bash"]}}"#.utf8).write(to: settings)
+        let instructions = standIn.work.appending(path: "CLAUDE.md")
+        try Data("Design parts.".utf8).write(to: instructions)
+        _ = try await Self.run(standIn)
+        #expect(!FileManager.default.fileExists(atPath: settings.deletingLastPathComponent().path))
+
+        let arguments = try #require(try standIn.started()["arguments"]?.arrayValue).compactMap(\.stringValue)
+        func value(of flag: String) -> String? { arguments.firstIndex(of: flag).map { arguments[$0 + 1] } }
+        #expect(value(of: "--setting-sources") == "")
+        // which also keeps Claude from finding its instructions by itself
+        #expect(value(of: "--append-system-prompt-file") == instructions.path)
+    }
+
     @Test func theDenyListKeepsClaudeFromPrintingGitAndTheWeb() {
-        let arguments = ClaudeWire.arguments(mcpConfig: nil, toolNames: [], resume: nil, model: "some-model")
+        let arguments = ClaudeWire.arguments(
+            workingFolder: URL(filePath: "/nowhere/work"), instructions: nil, mcpConfig: nil, toolNames: [], resume: nil, model: "some-model")
         let denied = arguments.drop { $0 != "--disallowedTools" }.dropFirst().prefix { !$0.hasPrefix("--") }
         #expect(Array(denied) == [
             "Bash(git *)", "Bash(*3dpo send*)", "Bash(open *)", "Bash(*bambu-connect*)", "WebFetch", "WebSearch",
             "Bash(/usr/bin/open *)", "Bash(osascript *)", "Bash(/usr/bin/osascript *)", "Bash(xdg-open *)", "Bash(*-m webbrowser*)",
             "Bash(*threedpo.cli send*)", "Bash(*-m threedpo send*)", "Bash(*bambustudioopen:*)",
+            "Edit(//nowhere/work/.claude/**)",
         ])
         let allowed = arguments.drop { $0 != "--allowedTools" }.dropFirst().prefix { !$0.hasPrefix("--") }
         #expect(!allowed.contains { $0.hasPrefix("Bash") }, "every shell command that changes something is asked about")
+        #expect(!allowed.contains("Edit") && !allowed.contains("Write"), "a file outside the working folder is asked about")
         #expect(arguments.contains("--strict-mcp-config"))
         #expect(arguments.suffix(2) == ["--model", "some-model"])
     }

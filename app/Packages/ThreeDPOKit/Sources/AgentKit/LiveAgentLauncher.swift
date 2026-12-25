@@ -68,14 +68,21 @@ public struct LiveAgentLauncher: AgentLauncher {
         var added = [String: String]()
         // Claude's own limit is far longer; said outright so that it does not depend on a default.
         if launch.toolRelay != nil { added["MCP_TOOL_TIMEOUT"] = String(configuration.toolTimeLimit.components.seconds * 1000) }
+        let instructions = launch.workingFolder.appending(path: "CLAUDE.md")
+        let settings = launch.workingFolder.appending(path: ClaudeWire.settingsFolder)
         let command = LiveAgentSession.Command(
             executable: program,
             arguments: ClaudeWire.arguments(
+                workingFolder: launch.workingFolder,
+                instructions: FileManager.default.fileExists(atPath: instructions.path) ? instructions : nil,
                 mcpConfig: tools?.file, toolNames: tools == nil ? [] : AgentTools.all.map(AgentTools.qualifiedName),
                 resume: launch.resumeSessionID, model: launch.model),
             environment: AgentEnvironment.child(of: configuration.environment, program: program, adding: added),
             workingFolder: launch.workingFolder,
             prepare: {
+                // Nothing of the app's is kept there. Claude is told to load no settings, and this
+                // way there are none left by an earlier session either.
+                try? FileManager.default.removeItem(at: settings)
                 guard let tools else { return }
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
                 try tools.text.write(to: tools.file, options: .atomic)

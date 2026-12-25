@@ -212,11 +212,17 @@ import Testing
 
     @Test func theArgumentsAreTheRecordingsWithMoreDenied() {
         let arguments = ClaudeWire.arguments(
+            workingFolder: URL(filePath: "/recording/claude/work"), instructions: URL(filePath: "/recording/claude/work/CLAUDE.md"),
             mcpConfig: URL(filePath: "/tmp/mcp.json"), toolNames: AgentTools.all.map(AgentTools.qualifiedName), resume: "abc", model: nil)
         #expect(arguments == [
             "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-            "--permission-prompt-tool", "stdio", "--setting-sources", "project", "--mcp-config", "/tmp/mcp.json", "--strict-mcp-config",
-            "--allowedTools", "Read", "Edit", "Write", "Glob", "Grep", "TodoWrite", "ToolSearch",
+            "--permission-prompt-tool", "stdio",
+            // recorded with the folder's own settings, which Claude could write itself
+            "--setting-sources", "", "--append-system-prompt-file", "/recording/claude/work/CLAUDE.md", "--system-prompt-snapshot", "off",
+            "--mcp-config", "/tmp/mcp.json", "--strict-mcp-config",
+            "--allowedTools", "Read",
+            // recorded as "Edit" and "Write", which allowed any file anywhere
+            "Edit(//recording/claude/work/**)", "Glob", "Grep", "TodoWrite", "ToolSearch",
             "mcp__3dpo__3dpo_build", "mcp__3dpo__3dpo_slice", "mcp__3dpo__build123d_help",
             // the app's own tools for imported models, offered since
             "mcp__3dpo__3dpo_measure", "mcp__3dpo__3dpo_scale", "mcp__3dpo__3dpo_add_base", "mcp__3dpo__3dpo_fit_to",
@@ -224,6 +230,7 @@ import Testing
             // not in the recording: refused more since
             "Bash(/usr/bin/open *)", "Bash(osascript *)", "Bash(/usr/bin/osascript *)", "Bash(xdg-open *)", "Bash(*-m webbrowser*)",
             "Bash(*threedpo.cli send*)", "Bash(*-m threedpo send*)", "Bash(*bambustudioopen:*)",
+            "Edit(//recording/claude/work/.claude/**)",
             "--resume", "abc",
         ])
     }
