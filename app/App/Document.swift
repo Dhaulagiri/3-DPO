@@ -82,14 +82,17 @@ final class Document: SessionDocument {
         }
     }
 
-    /// Saves the part for a slicer or for another CAD program, which the user chooses in the panel.
+    /// Saves the part for a slicer or for another CAD program, as an STL, a 3MF or a STEP file,
+    /// which the user chooses in the panel. The 3MF is made from the STL.
     @objc func exportModel(_ sender: Any?) {
-        let kinds = [DesignFile.model, .cadModel].filter(session.state.offers)
-        export(fileName, as: kinds.compactMap { UTType(filenameExtension: $0.fileExtension) }, message: "Saves the part as it is now.") { document, url in
-            let isCAD = ["step", "stp"].contains(url.pathExtension.lowercased())
-            let made = try document.makeFile(isCAD ? .cadModel : .model)
+        let kinds = [DesignFile.model, .cadModel].filter(session.state.offers).map(\.fileExtension)
+        let extensions = kinds.flatMap { $0 == DesignFile.model.fileExtension ? [$0, "3mf"] : [$0] }
+        export(fileName, as: extensions.compactMap { UTType(filenameExtension: $0) }, message: "Saves the part as it is now.") { document, url in
+            let kind = url.pathExtension.lowercased()
+            let made = try document.makeFile(["step", "stp"].contains(kind) ? .cadModel : .model)
             defer { try? FileManager.default.removeItem(at: made.deletingLastPathComponent()) }
-            try Data(contentsOf: made).write(to: url, options: .atomic)
+            let data = try Data(contentsOf: made)
+            try (kind == "3mf" ? ThreeMF.file(fromSTL: data) : data).write(to: url, options: .atomic)
         }
     }
 
