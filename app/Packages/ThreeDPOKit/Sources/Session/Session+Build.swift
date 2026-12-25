@@ -43,7 +43,7 @@ extension Session {
     /// - Parameter sameCode: Only numbers have changed since the last build, so every face is
     ///   still there, if moved. See `refindSelection`.
     @discardableResult
-    func build(renderPreview: Bool, sameCode: Bool = false) async -> FullBuild? {
+    func build(renderPreview: Bool, sameCode: Bool = false, showingWhole: Bool = false) async -> FullBuild? {
         guard let engine else { return nil }
         // A build rewrites the file a slice is reading.
         await stopSlicing()
@@ -67,7 +67,7 @@ extension Session {
             parameterEffects = report.parameterEffects
             state.faces = report.faces
             state.bodies = report.bodies
-            show(report.mesh, size: report.size)
+            show(report.mesh, size: report.size, whole: showingWhole)
             state.checks = report.checks
             state.buildError = nil
             state.failedValue = nil
@@ -85,9 +85,11 @@ extension Session {
 
     /// Puts a part on screen as the current one. While an earlier iteration is being looked at
     /// it stays behind it.
-    func show(_ mesh: ViewportMesh, size: [Double]) {
+    /// - Parameter whole: The mesh is a new shape, to be shown whole: see `DesignState.meshShownWhole`.
+    func show(_ mesh: ViewportMesh, size: [Double], whole: Bool = false) {
         current = (mesh, size)
         guard state.previewing == nil else { return }
+        if whole { state.meshShownWhole = mesh }
         state.mesh = mesh
         state.size = size
     }

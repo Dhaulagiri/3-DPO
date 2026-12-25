@@ -32,7 +32,7 @@ extension Session {
         // A value that did not build was never written, and the code has just changed.
         state.pendingValues = [:]
         state.failedValue = nil
-        guard case .built = await build(renderPreview: false) else {
+        guard case .built = await build(renderPreview: false, showingWhole: operation.reshapes) else {
             // The code goes back to what was last recorded, and so does the part.
             let reason = state.buildError
             try? folder.write(code: codeBefore)
@@ -91,6 +91,16 @@ extension Session {
             return .fitTo(opening: opening, clearance: clearance.value ?? 0.3)
         default:
             return nil
+        }
+    }
+}
+
+private extension MeshOperation {
+    /// Whether the part comes out of it a size or shape the camera is not set for.
+    var reshapes: Bool {
+        switch self {
+        case .scale, .fitTo: true
+        case .measure, .addBase: false
         }
     }
 }

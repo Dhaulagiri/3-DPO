@@ -145,7 +145,7 @@ extension Session {
             }
             guard let source = keepModel(imported, ticket: ticket) else { return }
             record.tweaked = false
-            await build(renderPreview: false)
+            await build(renderPreview: false, showingWhole: true)
             guard await recordIteration(kind: .imported, summary: name, ticket: ticket) else { return }
             if isFirst {
                 // It may become the document's file name, which cannot have a slash in it.

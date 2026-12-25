@@ -7,8 +7,6 @@ import QuartzCore
 @MainActor
 public final class ViewportController {
     weak var surface: ViewportSurface?
-    /// Set by `fitNextMesh()` and used up by the next mesh that differs from the one on screen.
-    var fitsNextMesh = false
 
     public init() {}
 
@@ -30,10 +28,6 @@ public final class ViewportController {
         guard let surface, let face = surface.mesh?.face(number) else { return }
         surface.choose(face)
     }
-
-    /// A new mesh normally leaves the camera where it is. Call this before handing over a mesh
-    /// that should be shown whole, such as another iteration of a very different size.
-    public func fitNextMesh() { fitsNextMesh = true }
 
     /// Puts a layer holding a picture of what the view is showing over the view's own, and returns
     /// it to be removed again. It is for drawing a window without the screen: what Metal has drawn

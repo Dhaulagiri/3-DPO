@@ -83,6 +83,22 @@ import Testing
         #expect(await bench.engine.calls.filter { $0 == "import" }.count == 1)
     }
 
+    /// The view fits the camera to a mesh only when the design says it is a new shape.
+    @Test func onlyAModelThatWasImportedOrReshapedIsShownWhole() async throws {
+        let bench = try await bench()
+        let imported = try #require(bench.state.mesh)
+        #expect(bench.state.meshShownWhole == imported)
+
+        try await drop("other.stl", on: bench)
+        #expect(bench.state.meshShownWhole == imported, "a refused import shows nothing new")
+        bench.session.changeModel(.addBase(thickness: 2, margin: 0))
+        try await bench.settle()
+        #expect(bench.state.mesh != imported && bench.state.meshShownWhole == imported, "a base changes the size little")
+        bench.session.changeModel(.scale(.factor(2)))
+        try await bench.settle()
+        #expect(bench.state.meshShownWhole == bench.state.mesh)
+    }
+
     // MARK: whose print settings
 
     @Test func aProjectIsSlicedAsItsDesignerSetItUpFromTheAppsOwnCopy() async throws {

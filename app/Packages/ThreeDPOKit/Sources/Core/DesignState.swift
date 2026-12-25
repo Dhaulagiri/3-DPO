@@ -38,6 +38,10 @@ public final class DesignState {
 
     /// The mesh on screen: the head's, a live rebuild's, or the previewed iteration's.
     public var mesh: ViewportMesh?
+    /// The last mesh the 3D view is to show whole as it appears, rather than from where the camera
+    /// is: an imported model, or one scaled or fitted to an opening. Set only once such a change has
+    /// been built, so one that is refused or fails moves nothing.
+    public var meshShownWhole: ViewportMesh?
     /// The faces of the current part in words, as the last build that worked named them. Empty for
     /// an imported model, and an earlier iteration being looked at does not change them.
     public var faces: [NamedFace]

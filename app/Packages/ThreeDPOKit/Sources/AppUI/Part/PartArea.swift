@@ -16,6 +16,7 @@ struct PartArea: View {
         GeometryReader { geometry in
             ViewportView(
                 mesh: state.mesh,
+                shownWhole: state.meshShownWhole,
                 // Nil for a plain mesh, whose one face is the whole body.
                 highlight: state.selection?.face,
                 hasSelection: state.selection != nil,
