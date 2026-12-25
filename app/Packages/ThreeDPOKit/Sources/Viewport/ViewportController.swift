@@ -24,9 +24,10 @@ public final class ViewportController {
     public func nextFace() { surface?.stepFace(by: 1) }
     public func previousFace() { surface?.stepFace(by: -1) }
 
-    /// Picks a face by its number, as a click on it would.
+    /// Picks a face by its number, as a click on it would. One with no triangles, which cannot be
+    /// clicked, is picked without a point.
     public func pick(face number: Int) {
-        guard let surface, let face = surface.mesh?.pickableFaces.first(where: { $0.index == number }) else { return }
+        guard let surface, let face = surface.mesh?.face(number) else { return }
         surface.choose(face)
     }
 
