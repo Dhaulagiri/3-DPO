@@ -13,6 +13,7 @@ from conftest import REAL_STUDIO, set_mode
 from dock import DockWatch
 
 from threedpo.bodies import saved
+from threedpo import cli
 from threedpo.cli import run_build
 from threedpo.config import BodyChoice, load_config
 from threedpo.design import build
@@ -169,6 +170,18 @@ def test_the_command_line_writes_color(project, capsys):
 
     said = capsys.readouterr().out
     assert "  colors: " in said and "  color changes: " in said and "print in its color" in said and "colour" not in said
+
+
+@pytest.mark.parametrize(("changes", "said"), [(1, "1 change of filament, 1.0 g wasted on it"), (2, "2 changes of filament, 1.0 g wasted on them")])
+def test_the_command_line_counts_the_changes_of_a_slice(project, capsys, monkeypatch, changes, said):
+    write_coloured(project, "widget")
+    monkeypatch.setattr(cli, "slice_model", lambda *given: replace(slice_model(*given), filament_changes=changes))
+    monkeypatch.setattr("sys.argv", ["3dpo", "slice", "widget"])
+    monkeypatch.chdir(project)
+
+    cli.main()
+
+    assert f"  changes:  {said}\n" in capsys.readouterr().out
 
 
 def test_each_body_is_a_part_of_one_object_in_its_own_filament(project, coloured):
