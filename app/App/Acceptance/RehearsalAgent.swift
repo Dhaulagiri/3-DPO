@@ -98,7 +98,7 @@ private actor RehearsalAgent: AgentSession {
     /// Opens the guide to colour only if the instructions name it, as an agent would.
     private func readTheGuide() throws {
         let name = "COLOR-GUIDE.md", instructions = try String(contentsOf: launch.workingFolder.appending(component: "AGENTS.md"), encoding: .utf8)
-        guard instructions.contains(name) else { return say("The instructions name no guide to colour.") }
+        guard instructions.contains(name) else { return say("The instructions name no guide to color.") }
         let id = UUID().uuidString, guide = launch.workingFolder.appending(component: name)
         continuation.yield(.toolStarted(id: id, name: "Read", input: ["file_path": .string(guide.path)]))
         let text = try? String(contentsOf: guide, encoding: .utf8)

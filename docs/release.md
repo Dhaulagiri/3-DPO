@@ -1,6 +1,6 @@
 # The released app
 
-`scripts/release-build.sh` builds the app as it is released, with its own Python inside it, into `app/build/release/3-DPO.app`. The check never runs it. Notarisation, the disk image and updates are not part of it yet.
+`scripts/release-build.sh` builds the app as it is released, with its own Python inside it, into `app/build/release/3-DPO.app`. The check never runs it. Notarization, the disk image and updates are not part of it yet.
 
 ## What is inside
 
@@ -45,7 +45,7 @@ The makers' pages pipe the script straight into the shell; the app saves the sam
 
 - Only HTTPS, and only from the hosts listed for that program, each time a server passes the download on. Each download has a new, empty folder of its own, deleted afterwards.
 - Bambu Studio is also compared with the SHA-256 sum GitHub gives for the file.
-- An app's signature must be whole, from that team and identifier, and notarised by Apple. This is checked in the disk image before anything is copied, and again on the copy before it appears under its name. If it fails, nothing is copied and the download is deleted.
+- An app's signature must be whole, from that team and identifier, and notarized by Apple. This is checked in the disk image before anything is copied, and again on the copy before it appears under its name. If it fails, nothing is copied and the download is deleted.
 - An agent's installer is a script, which carries no signature, so what vouches for it is that it came over HTTPS from its maker's address. It runs as the person, with no administrator rights, no terminal to ask for a password in, and none of the app's own environment. The program it leaves is checked like an app before 3-DPO uses it, and is removed if it fails. Until it has passed, 3-DPO will not use it, even after a restart.
 - **What that does not cover:** the script fetches the program by itself, and Anthropic's also runs it once to finish the install. That happens before 3-DPO can check the signature. Anthropic's script compares the program with a sum Anthropic publishes.
 - Something already at that place is never replaced, moved or stopped.
@@ -68,7 +68,7 @@ The app only looks whether an `auth.json` is there. It does not open it.
 
 ### A person's own API key
 
-A key is kept in the login Keychain, one item for each agent, not synchronised. It is read when an agent starts and handed to that one process, as its maker documents (read 2026-12-24):
+A key is kept in the login Keychain, one item for each agent, not synchronized. It is read when an agent starts and handed to that one process, as its maker documents (read 2026-12-24):
 
 - **Claude Code**: `ANTHROPIC_API_KEY` in its environment, which it always uses when run with `-p` (`https://code.claude.com/docs/en/authentication`). `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` tells it to keep the key from the commands and tool servers it starts, so from the app's tool relay too (`https://code.claude.com/docs/en/env-vars`). macOS can let other programs run by the same person read a process’s environment. The sandbox that designs are built in does not.
 - **Codex**: over its input, with `account/login/start` of type `apiKey` (`https://learn.chatgpt.com/docs/app-server`). `cli_auth_credentials_store = "ephemeral"` keeps it in that process's memory (`https://learn.chatgpt.com/docs/auth`). These sessions have a folder of their own, `3-DPO/Codex with API key`.
@@ -102,22 +102,22 @@ None of this has been tried with the real services: stand-ins answer as the page
 
 `THREEDPO_SCRIPTED=1` with `THREEDPO_SCRIPTED_ENGINE=1` plays the recorded agent and builds and slices for real. The other variables are in `app/App/ScriptedRun.swift` and `ScriptedHandoff.swift`. Copy the app out of the repository first, and take the copy off this Mac's lists afterwards with `scripts/unregister.sh <app>`.
 
-## Licences
+## Licenses
 
-`scripts/release/notices.py` writes the notices from the packages' own metadata and licence files. They are in the app as `ThirdPartyNotices.txt` and as `Credits.rtf`, which the standard About window shows. The script stops at a licence nobody has read yet.
+`scripts/release/notices.py` writes the notices from the packages' own metadata and license files. They are in the app as `ThirdPartyNotices.txt` and as `Credits.rtf`, which the standard About window shows. The script stops at a license nobody has read yet.
 
-This is a reading of the licences by the people building the app, not legal advice. Most ask only that their notice goes along. The rest:
+This is a reading of the licenses by the people building the app, not legal advice. Most ask only that their notice goes along. The rest:
 
-| What | Licence | What shipping it asks of 3-DPO |
+| What | License | What shipping it asks of 3-DPO |
 |---|---|---|
-| Open CASCADE kernel (in `nanocct`) | LGPL 2.1; its exception covers only what is taken from its headers | Say it is there and under what licence, include the text, keep it as separate libraries a person can replace, allow taking the app apart to debug such a change, and give its source, as a copy or by equal access from the same place. |
+| Open CASCADE kernel (in `nanocct`) | LGPL 2.1; its exception covers only what is taken from its headers | Say it is there and under what license, include the text, keep it as separate libraries a person can replace, allow taking the app apart to debug such a change, and give its source, as a copy or by equal access from the same place. |
 | `libquadmath` (in SciPy) | LGPL 2.1 or later | The same. |
 | `libgfortran`, `libgcc_s` (in SciPy) | GPL 3 with the GCC Runtime Library Exception | The exception lets any program carry them. Include the text. |
 | FreeImage (in `nanocct`) | FreeImage Public License 1.0, chosen over the GPL | Include the text and say where the source is. |
 | `certifi` | MPL 2.0 | Say where the source is. Changes to the file itself would have to be published. |
 | FreeType (in `nanocct` and Pillow) and the JPEG library | FreeType License; IJG | Credit them by name in the documentation. |
-| DejaVu, STIX and Relief SingleLine fonts | Bitstream Vera and SIL Open Font licences | Include the texts; do not sell the fonts on their own. |
+| DejaVu, STIX and Relief SingleLine fonts | Bitstream Vera and SIL Open Font licenses | Include the texts; do not sell the fonts on their own. |
 
-None of them changes the licence of 3-DPO's own code.
+None of them changes the license of 3-DPO's own code.
 
 Each GitHub release carries, beside the disk image, the source archives for the LGPL libraries the app ships: Open CASCADE and the GCC release that `libquadmath` comes from, in the exact versions bundled. The notices in the app say so and name the release page. A release is not complete without them.

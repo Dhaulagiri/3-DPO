@@ -17,11 +17,11 @@ struct LicenceWords {
     var sharing: String {
         switch terms.sharing {
         case .allowed: "You may share a changed version of this model."
-        case .underTheSameLicence: "You may share a changed version of this model, if you share it under this same licence."
+        case .underTheSameLicence: "You may share a changed version of this model, if you share it under this same license."
         case .onlyOnMakerWorld: "You may share a changed version of this model on MakerWorld, and nowhere else."
         case .forbidden: "You may not share a changed version of this model."
         case .unknown:
-            (source.licence == nil ? "The file does not say what its licence is" : "3-DPO does not know this licence")
+            (source.licence == nil ? "The file does not say what its license is" : "3-DPO does not know this license")
                 + ", so take it that you may not share this model or a changed version of it."
         }
     }

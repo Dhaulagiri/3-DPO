@@ -62,7 +62,7 @@ struct ChangeModelSection: View {
 
     static func place(of opening: CircularOpening, in units: DisplayUnits) -> String {
         let places = zip(["X", "Y", "Z"], opening.centre).map { "\($0) \(units.lengthText(millimetres: $1))" }
-        return "Its centre is at " + places.joined(separator: ", ")
+        return "Its center is at " + places.joined(separator: ", ")
     }
 
     private func scale() {

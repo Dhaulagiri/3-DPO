@@ -11,7 +11,7 @@
 # --trouble has the stand-in misbehave, to rehearse a run that fails.
 #
 # --example does one short run in place of the nine steps: a new design, one of the starter
-# examples (tray, hook, knob, dinosaur, bee), its print file, and a report of its colours and cost.
+# examples (tray, hook, knob, dinosaur, bee), its print file, and a report of its colors and cost.
 #
 # No link is opened and nothing is printed. The report folder is made here, has to be new or empty,
 # and has to be outside the repository. It ends up with report.md, report.json, the pictures, the

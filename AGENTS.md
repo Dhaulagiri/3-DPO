@@ -29,7 +29,7 @@ Each of these is easy to break from inside one file, and most were broken more t
 | Rule | What enforces it |
 |---|---|
 | A module imports only what the table in `docs/architecture.md` allows. | `ArchitectureTests/ImportTableTests.swift` |
-| Nothing in the views is animated, coloured text is only a symbol's, and nothing opens with `DisclosureGroup`. | `ArchitectureTests/AccessibilityRulesTests.swift` |
+| Nothing in the views is animated, colored text is only a symbol's, and nothing opens with `DisclosureGroup`. | `ArchitectureTests/AccessibilityRulesTests.swift` |
 | Claude changes files without a card only in the design's working folder, never its own settings, reads no settings it finds, and gets no flag that skips cards. Codex runs sandboxed in the working folder and asks the user to leave it. | `AgentKitTests/AgentPolicyTests.swift` |
 | Only `ChildProcess` in Core starts a process or writes to one. Agents and workers are started, read and stopped the same way. | `ArchitectureTests/ProcessRulesTests.swift` |
 | A design's queued work changes the document only with the ticket its job was given, and none runs once the design is closed. | `SerialWork.Ticket` can be made only by the queue; `ArchitectureTests/QueuedWorkRulesTests.swift` |

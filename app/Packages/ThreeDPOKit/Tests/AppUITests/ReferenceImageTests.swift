@@ -70,7 +70,7 @@ import Testing
                     - type: cylindrical face, concave, curving into the material (a hole, slot end or inside fillet)
                     - radius 2.1 mm (diameter 4.2 mm), sweeps 360 degrees
                     - axis: through (-9.0, 0.0, 0.29) mm along -Z
-                    - centre of area (-6.9, 0.0, 0.29) mm; area 7.7 mm2
+                    - center of area (-6.9, 0.0, 0.29) mm; area 7.7 mm2
                     - bounding box x -11.1..-6.9 mm, y -2.1..2.1 mm, z 0.0..0.58 mm
                     - borders: #5 plane facing -Z at z=0.0 mm; #7 cone
                     Whole part: x -50.0..50.0 mm, y -30.0..30.0 mm, z 0.0..25.0 mm (100.0 x 60.0 x 25.0 mm). Z is up; the part prints on its z-min face.

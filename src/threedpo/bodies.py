@@ -176,12 +176,12 @@ def _colours(bodies: list[Body], printing: Printing) -> Check:
     if problem := too_many_filaments(len(filaments), printing.slots):
         return Check(name, "fail", problem)
     if plain := [body["label"] for body in listed if body["colour"] is None]:
-        return Check(name, "warn", f"{_some([f'“{label}” has no colour' for label in dict.fromkeys(plain)])}; give it one")
+        return Check(name, "warn", f"{_some([f'“{label}” has no color' for label in dict.fromkeys(plain)])}; give it one")
     by_label: dict[str, set] = {}
     for body in bodies:
         by_label.setdefault(body.label, set()).add(body.colour)
     if mixed := [label for label, colours in by_label.items() if len(colours) > 1]:
-        return Check(name, "warn", f"{_some([f'several bodies are called “{label}” and differ in colour' for label in mixed])}; give each its own name")
+        return Check(name, "warn", f"{_some([f'several bodies are called “{label}” and differ in color' for label in mixed])}; give each its own name")
     return Check(name, "ok", f"{len(bodies)} bodies in {len(filaments)} filament(s), and the printer can change between {max(printing.slots, 1)}")
 
 
@@ -198,7 +198,7 @@ def _detail(bodies: list[Body], printing: Printing) -> Check:
             found.append(f"“{body.label}” is narrower than the {printing.nozzle:g} mm nozzle in places, so it may not print; make it wider")
     if found:
         return Check("colour detail", "warn", "; ".join(found))
-    return Check("colour detail", "ok", "every body is deep and wide enough to print in its colour")
+    return Check("colour detail", "ok", "every body is deep and wide enough to print in its color")
 
 
 def _shallow(mesh, deep: float) -> bool:

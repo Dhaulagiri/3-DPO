@@ -77,10 +77,10 @@ def run_build(config: Config, folder: Path) -> BuildResult:
 
     print(f"{result.name}: {size} mm, {result.volume_mm3:g} mm3, {result.triangles} triangles")
     for check in result.checks:
-        print(f"  {MARKS[check.status]}  {check.name}: {check.detail}")
+        print(f"  {MARKS[check.status]}  {check.name.replace('colour', 'color')}: {check.detail}")
     for body in result.bodies:
         filament = result.filaments[body["slot"] - 1]
-        print(f"  body:    {body['label']}, {body['colour'] or 'no colour'}, {filament['name']} (slot {body['slot']})")
+        print(f"  body:    {body['label']}, {body['colour'] or 'no color'}, {filament['name']} (slot {body['slot']})")
     print(f"  preview: {preview}")
     print(f"  model:   {result.step or result.stl}")
     return result

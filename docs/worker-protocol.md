@@ -29,7 +29,7 @@ A design is ordinary Python and a model file comes from elsewhere, so the worker
 | | Inside the sandbox |
 |---|---|
 | Network | None, including this Mac's own ports and sockets. |
-| Other programs | None can be started, signalled or inspected. |
+| Other programs | None can be started, signaled or inspected. |
 | Writing | `designs/<name>/` in the working folder, and a temporary folder that the app makes for this engine. Plain files and folders only, no links. |
 | Reading | The rest of the working folder, the Python environment with its interpreter, the toolkit's source, Bambu Studio's presets, and the fonts that come with macOS. |
 | Environment | Only what the app sets. `HOME` and `TMPDIR` are the temporary folder. |
@@ -78,7 +78,7 @@ A parameter value is the bare JSON value: a number, `true` or `false`, a string,
 
 ## Sizes in text
 
-Some reply fields are sentences that a person may read as well as the agent: a check's `detail`, a face's `label` and `text`, a mesh operation's `summary`, a `param_faces` `note`, and `error`. They are always in millimetres. The app rewrites their sizes when it shows them to someone who has chosen inches (`DisplayUnits.text(fromToolkit:)` in `Core`) and sends the agent the text as it came. So that it can find them, every size is written in one of these forms:
+Some reply fields are sentences that a person may read as well as the agent: a check's `detail`, a face's `label` and `text`, a mesh operation's `summary`, a `param_faces` `note`, and `error`. They are always in millimeters. The app rewrites their sizes when it shows them to someone who has chosen inches (`DisplayUnits.text(fromToolkit:)` in `Core`) and sends the agent the text as it came. So that it can find them, every size is written in one of these forms:
 
 | | Form | Example |
 |---|---|---|
@@ -98,7 +98,7 @@ Some reply fields are sentences that a person may read as well as the agent: a c
 
 ## Bodies and filaments
 
-A design is one solid in one filament, or several bodies in several colours. A body is a shape with a `label` and a `color`, gathered with the others in one compound: `part = Compound(children=[block, dot])`. A compound inside that one is a single body too, unless something in it has a label or a colour of its own, and a shape without a label or a colour takes them from the compound it is in. A design of fewer than two bodies is a design in one filament, whatever its colour.
+A design is one solid in one filament, or several bodies in several colors. A body is a shape with a `label` and a `color`, gathered with the others in one compound: `part = Compound(children=[block, dot])`. A compound inside that one is a single body too, unless something in it has a label or a color of its own, and a shape without a label or a color takes them from the compound it is in. A design of fewer than two bodies is a design in one filament, whatever its color.
 
 Several replies list the bodies and the filaments they are to be printed in:
 
@@ -112,13 +112,13 @@ Several replies list the bodies and the filaments they are to be printed in:
 | Body field | |
 |---|---|
 | `label` | Its name in the code, or `Body 2` for the second body if it has none. Two bodies can share one. |
-| `colour` | The colour it is printed in, `#RRGGBB`. `null` if neither the design nor `printer.toml` gives one. |
-| `design_colour` | The colour the code gives it, or `null`. |
-| `slot` | Its filament, 1-based. Bodies in the same filament and colour share a slot. |
+| `colour` | The color it is printed in, `#RRGGBB`. `null` if neither the design nor `printer.toml` gives one. |
+| `design_colour` | The color the code gives it, or `null`. |
+| `slot` | Its filament, 1-based. Bodies in the same filament and color share a slot. |
 
 A design in one filament has no bodies, `[]`, and one filament with `colour` `null`.
 
-A body is printed in the default filament and in the colour from the code, unless `printer.toml` has a choice for its label:
+A body is printed in the default filament and in the color from the code, unless `printer.toml` has a choice for its label:
 
 ```toml
 [bodies]
@@ -126,13 +126,13 @@ dot = { colour = "#1A1A1A", filament = "Bambu PLA Matte" }
 "left eye" = { colour = "#FFFFFF" }
 ```
 
-Either may be left out. `colour` is `#RRGGBB`. A label the design does not have is passed over. The file is read again for each request, so after a change to it a `slice` is enough and the design need not be built again. Only the colours in the viewport mesh wait for the next build.
+Either may be left out. `colour` is `#RRGGBB`. A label the design does not have is passed over. The file is read again for each request, so after a change to it a `slice` is enough and the design need not be built again. Only the colors in the viewport mesh wait for the next build.
 
 `ams_slots` under `[printer]` is how many filaments the printer can change between, and 4, one AMS, if it is left out. 0 is a printer without an AMS, which prints in one. A design that needs more filaments than there are fails a check.
 
-### What the colours cost
+### What the colors cost
 
-A build says what the colours of a design in bodies will cost, without slicing it. It is an estimate: the changes are counted from the layers each body is in, and each is reckoned at a minute and a half and 0.43 g, with something for the prime tower, which has to reach the last of them, or at what one took in the design's last slice if that had about as many.
+A build says what the colors of a design in bodies will cost, without slicing it. It is an estimate: the changes are counted from the layers each body is in, and each is reckoned at a minute and a half and 0.43 g, with something for the prime tower, which has to reach the last of them, or at what one took in the design's last slice if that had about as many.
 
 ```json
 {"colour_cost": {"changes": 154, "minutes": 239.6, "grams": 70.8, "main": "body",
@@ -144,11 +144,11 @@ A build says what the colours of a design in bodies will cost, without slicing i
 |---|---|
 | `changes` | How many times the printer will change filament. |
 | `minutes`, `grams` | What the changes add to the print, and the filament they purge. |
-| `main` | The label of the body in the main colour, which is the one in the most layers. |
-| `bodies` | One entry for each label, in the design's order: how many layers it is in, from `low` to `high` mm above the bed, and how many `changes` would not be needed if it were in the main colour. |
-| `shared` | Pieces of one filament that lie in the same layers, and the changes that would not be needed if all of them were in the main colour. `null` unless that is much more than any one piece accounts for. |
+| `main` | The label of the body in the main color, which is the one in the most layers. |
+| `bodies` | One entry for each label, in the design's order: how many layers it is in, from `low` to `high` mm above the bed, and how many `changes` would not be needed if it were in the main color. |
+| `shared` | Pieces of one filament that lie in the same layers, and the changes that would not be needed if all of them were in the main color. `null` unless that is much more than any one piece accounts for. |
 
-The entries of `bodies` do not add up to `changes`. Two pieces of one colour in the same layers each account for none, because the other would still need them.
+The entries of `bodies` do not add up to `changes`. Two pieces of one color in the same layers each account for none, because the other would still need them.
 
 It is `null` for a design in one filament. If it has bodies, a full build also has the check `colour changes`, which is a warning above 40 of them.
 
@@ -169,7 +169,7 @@ The slider path. Rebuild with some parameter values replaced, and write the view
 | `size` | `[x, y, z]` of the bounding box in mm. |
 | `volume` | mm³ for a mesh design, `null` for a CAD design, where it is left to the full build. |
 | `bodies`, `filaments` | As under "Bodies and filaments". |
-| `colour_cost` | As under "What the colours cost", or `null`. |
+| `colour_cost` | As under "What the colors cost", or `null`. |
 | `seconds` | `{"exec": …, "total": …}`. |
 
 ### `full`
@@ -189,11 +189,11 @@ The toolkit's own build: STEP, STL, every check, the viewport mesh, and on reque
 | `volume_mm3` | |
 | `solids` | Number of separate solids. Bodies that touch are separate. |
 | `bodies`, `filaments` | As under "Bodies and filaments". |
-| `colour_cost` | As under "What the colours cost", or `null`. |
+| `colour_cost` | As under "What the colors cost", or `null`. |
 | `triangles` | Triangles in the STL. |
 | `checks` | `[{"name", "status", "detail"}]`, with `status` one of `ok`, `warn`, `fail`, `stale`. |
 | `failed` | True if any check has status `fail`. |
-| `stl` | Path of `out/part.stl`. For a design in bodies it is all of them joined into one, without colours. |
+| `stl` | Path of `out/part.stl`. For a design in bodies it is all of them joined into one, without colors. |
 | `step` | Path of `out/part.step`, or `null` for a mesh design. |
 | `preview` | Path of `out/preview.png`, or `null` if `render` was false. |
 | `faces`, `viewport_triangles` | Counts for the viewport mesh. |
@@ -201,7 +201,7 @@ The toolkit's own build: STEP, STL, every check, the viewport mesh, and on reque
 | `face_list` | Every face in words, described below. |
 | `seconds` | Timings by step, with `total`. |
 
-A design in bodies also leaves `out/bodies/`, which `slice` reads: each body as an STL, and `bodies.json` with their labels and colours.
+A design in bodies also leaves `out/bodies/`, which `slice` reads: each body as an STL, and `bodies.json` with their labels and colors.
 
 A build whose code raises is an error reply with `kind` `build`. A build that runs and fails a check is an `ok` reply with `failed` true.
 
@@ -216,7 +216,7 @@ Face numbers are positions in this build's `part.faces()` and mean nothing after
 `face_list` has one entry for each of `part.faces()`, in that order, so an entry's position is its face id. It is what a person who cannot point at the part chooses a face from. `label` is what `describe` answers with for the same face, and `place` is the line of `describe`'s text that tells it from others with the same label:
 
 ```json
-[{"label": "Flat face facing +Z", "place": "centre of area (0.0, 0.0, 25.0) mm; area 6000.0 mm2"}]
+[{"label": "Flat face facing +Z", "place": "center of area (0.0, 0.0, 25.0) mm; area 6000.0 mm2"}]
 ```
 
 For a mesh design the list is empty.
@@ -246,7 +246,7 @@ The editable parameters, read from the code without running it.
 | `group` | The comment heading this run of parameters, or `null`. |
 | `line` | 1-based line of the assignment. |
 | `derived` | True for a value computed from other names. Shown read-only or not at all. |
-| `internal` | True for a lower-case literal, a modelling detail hidden by default. |
+| `internal` | True for a lower-case literal, a modeling detail hidden by default. |
 
 The client offers controls for parameters that are neither `derived` nor `internal`.
 
@@ -301,7 +301,7 @@ The reply then has one more field, and the others are as they are without it. `s
 
 `text` has, for a designed part:
 
-- the face as in the description above: its number, type, size, place and neighbours, and the body it is on;
+- the face as in the description above: its number, type, size, place and neighbors, and the body it is on;
 - the position and the way the surface faces there;
 - on a flat face, the distance to its nearest edge in each direction, by name: left is -X, right +X, front -Y, back +Y, bottom -Z and top +Z. On a face that slopes, the edge further up is the upper one. Near a rounded corner, where an edge ends before it is level with the spot, the distance is to the line the edge is on, and the text says so. An edge with no such name is told by the face on its other side, and is listed if it is nearer than those with names;
 - on a cylinder, the distance from each end along its axis, and the angle around it;
@@ -399,7 +399,7 @@ Read an STL or 3MF and make it the design's source mesh.
 {"id": 10, "op": "import_mesh", "source": "/somewhere/model.3mf", "workdir": "/work", "name": "knob"}
 ```
 
-The worker combines the file's normal parts, subtracts its `negative_part` volumes, centres the result in X and Y with its lowest point at z = 0, and writes it as `designs/<name>/source.stl`. It writes a `part.py` that loads that mesh and an `EXPECT` for its size and volume. For a 3MF project it also keeps a copy as `designs/<name>/source/model.3mf`, which `slice` can take as `project`.
+The worker combines the file's normal parts, subtracts its `negative_part` volumes, centers the result in X and Y with its lowest point at z = 0, and writes it as `designs/<name>/source.stl`. It writes a `part.py` that loads that mesh and an `EXPECT` for its size and volume. For a 3MF project it also keeps a copy as `designs/<name>/source/model.3mf`, which `slice` can take as `project`.
 
 | Reply field | |
 |---|---|
@@ -478,7 +478,7 @@ Little-endian binary:
 
 Blobs:
 
-- `positions`: `f32 × 3` per vertex, millimetres, Z up (printer coordinates).
+- `positions`: `f32 × 3` per vertex, millimeters, Z up (printer coordinates).
 - `normals`: `f32 × 3` per vertex, unit length, pointing out of the solid.
 - `indices`: `u32 × 3` per triangle, wound counter-clockwise seen from outside.
 - `edgePoints`: `f32 × 3` per point of the edge polylines.

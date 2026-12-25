@@ -177,9 +177,9 @@ def _blame(cost: ColourCost) -> str:
 
 
 ADVICE = (
-    "Every layer in two colours takes a change, however small the spot of colour. Put the colour in fewer layers:"
-    " let it into a flat top, make it a band right across the part, move it to layers that have that colour already,"
-    " or print the piece in the main colour"
+    "Every layer in two colors takes a change, however small the spot of color. Put the color in fewer layers:"
+    " let it into a flat top, make it a band right across the part, move it to layers that have that color already,"
+    " or print the piece in the main color"
 )
 
 
