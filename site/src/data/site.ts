@@ -47,11 +47,11 @@ export const demo = {
 };
 
 /**
- * Whether the app can print in several colors. Leave it off until its screens
- * for them are done. The bumblebee, which is in three colors, its requests and
- * figures, and the line about filaments under "Limits" all follow it.
+ * Whether the app can print in several colors. The bumblebee, which is in three
+ * colors, its requests and figures, and the line about filaments under "Limits"
+ * all follow it.
  */
-export const printsInColour: boolean = false;
+export const printsInColour: boolean = true;
 
 /**
  * From a real slice, not an estimate: `designs/bumblebee/part.py` as it stands
