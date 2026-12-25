@@ -33,6 +33,15 @@ final class WindowModel {
     /// Raised to ask for the keyboard focus to move to the prompt; lowered when it has.
     var promptWantsFocus = false
 
+    /// The pins on the part. What is done with them is in `Pins/WindowPins.swift`.
+    var pins = WindowPins()
+    /// Has VoiceOver say something that was done here and is not in the state.
+    @ObservationIgnored var say: (String) -> Void = { _ in }
+    /// Shows a question about the pins over the window. A test answers it without a sheet on screen.
+    @ObservationIgnored var askAboutPins: (NSAlert, @escaping @MainActor (NSApplication.ModalResponse) -> Void) -> Void = { _, _ in }
+    /// What waits for the answer to that question.
+    @ObservationIgnored var pendingChange: (@MainActor () -> Void)?
+
     init(state: DesignState, actions: any DesignActions, layout: WindowLayout, links: (any LinkOpener)? = nil, files: (any DesignFiles)? = nil, look: Look = .standard) {
         self.look = look
         self.state = state
@@ -101,13 +110,15 @@ final class WindowModel {
 
     // MARK: conversation
 
-    var canSend: Bool { !state.isTurnRunning && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    var canSend: Bool { !state.isTurnRunning && Prompt(draft, pins: pins.list).request != nil }
 
     func send() {
         guard canSend else { return }
-        actions.send(Prompt(draft.trimmingCharacters(in: .whitespacesAndNewlines), attachments: attachments, planFirst: planFirst))
-        draft = ""
-        attachments = []
+        var prompt = Prompt(draft.trimmingCharacters(in: .whitespacesAndNewlines), attachments: attachments, planFirst: planFirst)
+        takePins(into: &prompt)
+        // Empty before it goes: one that cannot be sent is put back.
+        (draft, attachments) = ("", [])
+        actions.send(prompt)
     }
 
     /// True while a finished plan is waiting for the user to say yes.
@@ -115,8 +126,10 @@ final class WindowModel {
 
     func goAhead() {
         guard canGoAhead else { return }
-        planFirst = false
-        actions.send(Prompt("Go ahead with this plan."))
+        changePart { [self] in
+            planFirst = false
+            actions.send(Prompt("Go ahead with this plan."))
+        }
     }
 
     func attach(_ files: [URL]) {
@@ -222,8 +235,12 @@ final class WindowModel {
     func set(_ parameter: Parameter, to value: ParameterValue) -> Bool {
         // A text field reports its value when it loses the focus, changed or not.
         guard !state.parametersLocked, value != state.value(of: parameter) else { return false }
-        actions.setParameter(parameter.name, to: value)
-        return true
+        var isSet = false
+        changePart { [actions] in
+            actions.setParameter(parameter.name, to: value)
+            isSet = true
+        }
+        return isSet
     }
 
     /// The diagonal of the part the camera was last fitted to.
@@ -251,7 +268,9 @@ final class WindowModel {
     func importModel(among files: [URL]) -> Bool {
         guard !state.isTurnRunning,
               let file = files.first(where: { ["stl", "3mf"].contains($0.pathExtension.lowercased()) }) else { return false }
-        actions.importModel(from: file)
+        changePart { [self] in
+            actions.importModel(from: file)
+        }
         return true
     }
 
@@ -266,12 +285,13 @@ final class WindowModel {
     /// Shows an iteration. Showing the current one ends the preview.
     func show(_ iteration: Iteration.ID) {
         let target = iteration == state.head ? nil : iteration
+        closeEarlierRequest()
         guard target != state.previewing else { return }
         actions.preview(target)
     }
 
     func restore(_ iteration: Iteration.ID) {
-        actions.restore(iteration)
+        changePart { [actions] in actions.restore(iteration) }
     }
 
     /// The iteration the design came from: where Go Back leads. One that was itself brought back

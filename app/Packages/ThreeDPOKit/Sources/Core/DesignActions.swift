@@ -97,6 +97,18 @@ public struct Prompt: Hashable, Sendable {
     }
 }
 
+/// A prompt with pins that never reached the agent. The window puts it back in the prompt field, so
+/// that the pins and their notes do not have to be made again.
+public struct ReturnedPrompt: Hashable, Sendable, Identifiable {
+    public let id: UUID
+    public var prompt: Prompt
+
+    public init(id: UUID = UUID(), _ prompt: Prompt) {
+        self.id = id
+        self.prompt = prompt
+    }
+}
+
 /// Opens a link in another app. This is the only way the app reaches Bambu Connect. The real
 /// opener is created in the app target and nowhere else; every test gets the fake in TestSupport,
 /// so no test can open a `bambu-connect://` link.

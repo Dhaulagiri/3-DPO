@@ -246,7 +246,7 @@ enum AgentText {
         for (pin, spot) in pins {
             parts.append("Pin \(pin.number)\nNote: \(pin.line.isEmpty ? "(none)" : pin.line)\n\(spot.description)")
         }
-        if let picture { parts.append("The picture \(picture) shows the part with the pins on it. Open it before you change anything.") }
+        if let picture { parts.append("The picture \(picture) shows the part with the pins on it, from as many sides as it takes to see them all. Open it before you change anything.") }
         return parts.joined(separator: "\n\n")
     }
 

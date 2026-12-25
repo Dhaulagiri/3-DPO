@@ -67,3 +67,50 @@ final class FaceElement: NSAccessibilityElement {
         }
     }
 }
+
+/// One pin as VoiceOver sees it: a button that selects it.
+final class PinElement: NSAccessibilityElement {
+    let target: Target
+
+    @MainActor
+    init(number: Int, surface: ViewportSurface) {
+        target = Target(number: number, surface: surface)
+        super.init()
+        setAccessibilityRole(.button)
+        setAccessibilityParent(surface)
+    }
+
+    override func accessibilityLabel() -> String? { onMain { $0.surface?.pins.name($0.number) } }
+    override func accessibilityFrame() -> NSRect { onMain { $0.frame } }
+    override func isAccessibilitySelected() -> Bool { onMain { $0.pin?.isSelected ?? false } }
+    override func accessibilityPerformPress() -> Bool {
+        onMain {
+            $0.surface?.pins.onSelect($0.number)
+            return $0.surface != nil
+        }
+    }
+
+    private func onMain<R: Sendable>(_ body: @MainActor (Target) -> R) -> R {
+        let target = target
+        return MainActor.assumeIsolated { body(target) }
+    }
+
+    @MainActor
+    final class Target {
+        let number: Int
+        weak var surface: ViewportSurface?
+
+        init(number: Int, surface: ViewportSurface) {
+            self.number = number
+            self.surface = surface
+        }
+
+        var pin: ViewportPin? { surface?.pins.pins.first { $0.number == number } }
+
+        var frame: NSRect {
+            guard let surface, let pin, let tip = surface.project(pin.point) else { return .zero }
+            let rect = NSRect(x: tip.x - PinMark.radius, y: tip.y, width: 2 * PinMark.radius, height: PinMark.radius * 2.75)
+            return NSAccessibility.screenRect(fromView: surface, rect: rect.intersection(surface.bounds))
+        }
+    }
+}

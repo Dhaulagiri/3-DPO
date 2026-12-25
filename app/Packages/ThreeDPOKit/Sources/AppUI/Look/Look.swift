@@ -39,6 +39,10 @@ struct Look: Sendable {
         var messageText = Ink(0xF7F4EE, dark: 0xF7F4EE, strong: 0xFFFFFF, strongDark: 0xFFFFFF)
         /// Behind the selected face or a file, where it goes with a message.
         var chip = Ink(0xF1DCC5, dark: 0x453526)
+        /// A pin and its number: ink on paper and the other way round in dark, as the sizes beside the
+        /// part are and as the 3D view draws it.
+        var pin = Ink(0x262A33, dark: 0xEDE8DE, strong: 0x000000, strongDark: 0xFFFFFF)
+        var pinNumber = Ink(0xFFFDF8, dark: 0x20252E, strong: 0xFFFFFF, strongDark: 0x000000)
         /// Behind a question, an example or an iteration.
         var card = Ink(0xFFFDF8, dark: 0x262B35, strong: 0xFFFFFF, strongDark: 0x000000)
         var cardBorder = Ink(0xCFC4AE, dark: 0x454C5A, strong: 0x000000, strongDark: 0xFFFFFF)

@@ -71,7 +71,8 @@ extension WindowModel {
     /// Goes back to the agent's default and puts the request that was not answered back in the field.
     func useDefaultModel() {
         actions.selectModel(nil)
-        guard draft.isEmpty else { return }
+        // A request with pins is back in the field already.
+        guard draft.isEmpty, pins.list.isEmpty else { return }
         for item in state.transcript.reversed() {
             guard case .user(let text, _, _) = item.kind else { continue }
             draft = text

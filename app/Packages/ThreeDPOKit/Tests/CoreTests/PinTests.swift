@@ -6,15 +6,32 @@ import Testing
 @Suite struct PinTests {
     private let spot = FacePick(face: 5, point: [1, 2, 10], normal: [0, 0, 1])
 
-    @Test func pinsAreNumberedInTheOrderTheyArePlacedWithNoGaps() {
+    @Test func aPinKeepsItsNumberWhenAnotherIsRemoved() {
         var pins = PinFixtures.three
         #expect(pins.map(\.number) == [1, 2, 3])
         pins.remove(1)
-        #expect(pins.map(\.number) == [1, 2])
+        #expect(pins.map(\.number) == [2, 3])
         #expect(pins.map(\.note) == Array(PinFixtures.notes.dropFirst()))
+        pins.setNote("wider", of: 3)
+        #expect(pins.pin(3)?.note == "wider" && pins.pin(1) == nil)
         pins.remove(7)
         #expect(pins.count == 2)
-        #expect(pins.add(spot) == 3)
+        pins.remove(3)
+        #expect(pins.nextNumber == 4 && pins.add(spot) == 4, "the number of a pin that was removed is not given to another")
+        pins.remove(2)
+        pins.remove(4)
+        #expect(pins == PinList() && pins.add(spot) == 1, "an empty list starts again")
+    }
+
+    @Test func wordsAboutARemovedPinAreNoticed() {
+        var pins = PinFixtures.three
+        pins.remove(2)
+        for words in ["make pin 2 bigger", "Pins 1 and 2 alike", "pins 1, 2, and 3", "as at pin 3, or Pin 2."] {
+            #expect(pins.removed(namedIn: words) == [2], "\(words)")
+        }
+        for words in ["make pin 3 bigger", "2 pins", "a 2 mm pin", "pin 25", "spin 2", "pin 9"] {
+            #expect(pins.removed(namedIn: words).isEmpty, "\(words)")
+        }
     }
 
     @Test func aPinKeepsItsNumberAndNoteWhenItIsMoved() {

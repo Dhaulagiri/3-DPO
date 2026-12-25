@@ -318,6 +318,8 @@ extension TestWindow {
     let window: TestWindow
     let document: SessionDocument
     private let made: Made
+    /// Where the designs' working folders are.
+    let folder: URL
     /// The first is the design's own; a second one rebuilds an earlier iteration to show it.
     var engines: [FakeEngine] { made.engines.withLock { $0 } }
     var state: DesignState { document.session.state }
@@ -326,7 +328,7 @@ extension TestWindow {
         let launcher = ScriptedAgentLauncher(try fixtures.map(Fixtures.scriptedSession), pace: pace)
         let made = Made()
         self.made = made
-        let folder = try Fixtures.temporaryFolder("live-window")
+        folder = try Fixtures.temporaryFolder("live-window")
         let environment = SessionEnvironment(
             agents: launcher, makeEngine: { made.engine(for: $0) },
             template: DesignTemplate(code: "LENGTH = 40\nWIDTH = 20\nHEIGHT = 10\n", printerSettings: "", instructions: [:]),

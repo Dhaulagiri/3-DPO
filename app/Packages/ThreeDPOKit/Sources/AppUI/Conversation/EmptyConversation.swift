@@ -44,7 +44,7 @@ struct EmptyConversation: View {
 
     static func disclosure(for agent: AgentKind) -> String {
         """
-        Your messages, the faces you select, the files you attach, this design’s code and its build results go to \
+        Your messages, the faces you select, the pins you place and their notes, the files you attach, this design’s code and its build results go to \
         \(agent.displayName), which is the \(agent.tool.name) installed on this Mac, and it sends them to \(agent.company) under your own account. \
         That counts against your plan with \(agent.company), or is billed to your API key. \
         Building, checking and slicing happen on this Mac.
