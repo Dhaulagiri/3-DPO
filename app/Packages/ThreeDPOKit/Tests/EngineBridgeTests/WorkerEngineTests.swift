@@ -134,6 +134,16 @@ import Testing
         }
     }
 
+    @Test func aMeasuredSizeIsWrittenTheToolkitsWayWhateverTheLocale() async {
+        // In a process of its own, because the locale is the whole process's.
+        await #expect(processExitsWith: .success) {
+            UserDefaults.standard.setVolatileDomain(["AppleLocale": "de_DE"], forName: UserDefaults.argumentDomain)
+            try #require(12.5.formatted() == "12,5")
+            let reply = MeasureReply(size: [12.5, 1060, 25.456], volume_mm3: 1, triangles: 12, bodies: 1, flat_bottom_area_mm2: 1, openings: [])
+            #expect(reply.result.summary == "Measured the part: 12.5 x 1060 x 25.46 mm.")
+        }
+    }
+
     @Test func slicesInAWorkerOfItsOwn() async throws {
         try await withEngine { engine, fake in
             _ = try await engine.fullBuild(BuildOptions())
