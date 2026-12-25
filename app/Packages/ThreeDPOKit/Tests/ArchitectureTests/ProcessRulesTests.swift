@@ -9,7 +9,7 @@ import Testing
     func onlyChildProcessStartsProcesses(module: String) throws {
         // Simple word boundaries: by the default ones "Darwin.pipe" is a single word.
         let starting = /\bposix_spawn|\bProcess\(|\bDarwin\.write\(|\bpipe\(/.wordBoundaryKind(.simple)
-        let places = try AccessibilityRules.lines(of: module)
+        let places = try SourceLines.of(module)
             .filter { $0.text.contains(starting) }.map(\.place)
             .filter { module != "Core" || !$0.hasPrefix("\(Self.home):") }
         #expect(places == [], "Use ChildProcess, in Sources/Core/\(Self.home), to start a process and to write to it.")
