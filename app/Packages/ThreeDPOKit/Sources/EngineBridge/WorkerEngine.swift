@@ -11,7 +11,7 @@ import Foundation
 public actor WorkerEngine: Engine {
     public nonisolated let design: DesignLocation
 
-    /// What `describeFace` and `resolve` refer to: enough to build it again in a new worker.
+    /// What `describeFace`, `describeSpot` and `resolve` refer to: enough to build it again in a new worker.
     private struct LastBuild {
         var overrides: [String: ParameterValue]
         var code: Data?
@@ -94,11 +94,23 @@ public actor WorkerEngine: Engine {
     // MARK: pointing at geometry
 
     public func describeFace(_ pick: FacePick) async throws -> FaceReference {
+        try await describe(Self.fields(of: pick)).reference
+    }
+
+    public func describeSpot(_ pick: FacePick) async throws -> SpotReference? {
+        try await describe(Self.fields(of: pick).merging(["spot": true]) { $1 }).spotReference
+    }
+
+    private func describe(_ fields: [String: JSONValue]) async throws -> DescribeReply {
         try await recallLastBuild()
+        return try await request(.describe, fields, limit: configuration.timeLimits.quick, as: DescribeReply.self)
+    }
+
+    private static func fields(of pick: FacePick) -> [String: JSONValue] {
         var fields: [String: JSONValue] = ["face": .number(Double(pick.face))]
-        fields["point"] = pick.point.map(Self.json)
-        fields["normal"] = pick.normal.map(Self.json)
-        return try await request(.describe, fields, limit: configuration.timeLimits.quick, as: DescribeReply.self).reference
+        fields["point"] = pick.point.map(json)
+        fields["normal"] = pick.normal.map(json)
+        return fields
     }
 
     public func resolve(_ signature: FaceSignature) async throws -> Int? {
@@ -192,7 +204,7 @@ public actor WorkerEngine: Engine {
         }
         lastBuild = LastBuild(overrides: overrides, code: code, launch: reply.launch)
         return LiveMesh(mesh: mesh, size: reply.value.size, seconds: reply.value.seconds.total,
-                        bodies: reply.value.bodies ?? [], filaments: reply.value.filaments ?? [])
+                        bodies: reply.value.bodies ?? [], filaments: reply.value.filaments ?? [], colourCost: reply.value.colour_cost)
     }
 
     /// Runs a build that writes a viewport mesh, and reads the mesh.

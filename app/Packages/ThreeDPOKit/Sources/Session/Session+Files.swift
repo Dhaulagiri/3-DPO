@@ -61,6 +61,11 @@ extension Session {
     public func setPrinter(_ settings: PrinterSettings) {
         guard !state.isTurnRunning, !isClosed, settings != printer else { return }
         commitTweakNow()
+        adopt(settings)
+    }
+
+    /// Saves the settings, and builds and slices with them.
+    func adopt(_ settings: PrinterSettings) {
         keep(settings)
         work.add { [self] _ in
             await prepare()
@@ -75,6 +80,7 @@ extension Session {
             guard package.head != nil else { return rest() }
             await build(renderPreview: false, sameCode: true)
             if let built { attach(nil, to: built.hash) }
+            await refreshColours()
             if state.sliceIsCurrent { rest() } else { startSlice() }
         }
     }

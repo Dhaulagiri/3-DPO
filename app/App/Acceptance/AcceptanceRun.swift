@@ -9,6 +9,7 @@ import Core
 ///     THREEDPO_ACCEPTANCE              the report folder
 ///     THREEDPO_ACCEPTANCE_AGENT        claude or codex: the agent of every design it starts
 ///     THREEDPO_ACCEPTANCE_PHASE        new, reopened or model: see `Phase`
+///     THREEDPO_ACCEPTANCE_EXAMPLE      for the example phase: the name of one of `StarterExample.all`
 ///     THREEDPO_ACCEPTANCE_TURN_LIMIT   how many seconds an agent's turn may take; 600 if left out
 ///
 /// With the first one set the agents are live, unless `THREEDPO_REHEARSAL` or `THREEDPO_SCRIPTED`
@@ -30,6 +31,8 @@ final class AcceptanceRun {
         case reopened
         /// Starts two more designs, each from a model file.
         case model
+        /// On its own, instead of the others: sends one of the starter examples.
+        case example
     }
 
     struct Request {
@@ -38,6 +41,7 @@ final class AcceptanceRun {
         var agent: AgentKind
         var phase: Phase
         var turnLimit: Duration
+        var example: StarterExample?
 
         private static func value(_ ending: String = "") -> String? {
             ProcessInfo.processInfo.environment[variable + ending].flatMap { $0.isEmpty ? nil : $0 }
@@ -49,7 +53,9 @@ final class AcceptanceRun {
         /// `nil` if a variable is missing or says something else, and then nothing is run.
         static func read() -> Request? {
             guard let folder, let agent = value("_AGENT").flatMap(AgentKind.init), let phase = value("_PHASE").flatMap(Phase.init) else { return nil }
-            return Request(folder: folder, agent: agent, phase: phase, turnLimit: .seconds(value("_TURN_LIMIT").flatMap(Int.init) ?? 600))
+            let example = value("_EXAMPLE").flatMap { name in StarterExample.all.first { $0.name == name } }
+            guard phase != .example || example != nil else { return nil }
+            return Request(folder: folder, agent: agent, phase: phase, turnLimit: .seconds(value("_TURN_LIMIT").flatMap(Int.init) ?? 600), example: example)
         }
     }
 
@@ -73,6 +79,8 @@ final class AcceptanceRun {
         Step(number: 7, name: "print-file", phase: .reopened) { try await $0.printFile() },
         Step(number: 8, name: "model-file", phase: .model) { try await $0.modelFile() },
         Step(number: 9, name: "supports", phase: .model) { try await $0.supports() },
+        Step(number: 1, name: "example", phase: .example) { try await $0.example() },
+        Step(number: 2, name: "example-print-file", phase: .example) { try await $0.printFile() },
     ]
 
     struct CannotRun: Error { var reason: String }
@@ -156,7 +164,12 @@ final class AcceptanceRun {
 
     /// Ends the launch with nothing of the run left for the app to bring back or to ask about.
     private func finish() async {
-        await putAway(as: request.phase == .model ? "Model with Supports.3dpo" : "Tray.3dpo")
+        let name = switch request.phase {
+        case .new, .reopened: "Tray"
+        case .model: "Model with Supports"
+        case .example: "Example"
+        }
+        await putAway(as: "\(name).3dpo")
     }
 
     /// Saves the design in the report folder, where the next phase finds the tray, and closes it.
@@ -302,8 +315,14 @@ final class AcceptanceRun {
         if let figures = state.sliceSummary {
             facts["figures"] = [
                 "seconds": figures.seconds, "grams": figures.grams, "metres": figures.metres, "layers": figures.layers,
+                "filaments": figures.filaments.map { ["name": $0.name, "colour": $0.colour ?? "", "grams": $0.grams, "purged": $0.wastedGrams ?? 0] as [String: Any] },
+                "changes": figures.filamentChanges ?? 0, "purged": figures.wastedGrams ?? 0, "changeSeconds": figures.changeSeconds ?? 0,
                 "warning": figures.warning, "areCurrent": state.sliceIsCurrent, "shown": figures.figures(in: state.units),
             ]
+        }
+        facts["bodies"] = state.bodies.map { ["label": $0.label, "colour": $0.colour ?? "", "slot": $0.slot] as [String: Any] }
+        if let cost = state.colourCost {
+            facts["estimate"] = ["changes": cost.changes, "minutes": cost.minutes, "grams": cost.grams, "pieces": cost.bodies.map { ["label": $0.label, "changes": $0.changes] as [String: Any] }] as [String: Any]
         }
         return facts
     }

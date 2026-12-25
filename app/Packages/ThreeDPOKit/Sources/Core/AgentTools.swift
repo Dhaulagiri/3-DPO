@@ -24,7 +24,8 @@ public enum AgentTools {
     public static let build = AgentTool(
         name: "3dpo_build",
         description: "Build the design in this folder through the app: export STEP and STL, run 3-DPO's checks, "
-            + "draw out/preview.png, and show the part to the user. Returns the check report and the preview path.",
+            + "draw out/preview.png, and show the part to the user. Returns the check report and the preview path, "
+            + "and for a design in several colours which body causes how many changes of filament.",
         inputSchema: ["type": "object", "properties": [:]])
 
     public static let slice = AgentTool(

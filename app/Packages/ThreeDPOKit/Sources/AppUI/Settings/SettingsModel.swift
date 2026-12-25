@@ -61,6 +61,13 @@ public final class SettingsModel {
         use(settings)
     }
 
+    /// - Parameter slots: How many filaments the printer can change between. None without an AMS.
+    func choose(amsSlots slots: Int) {
+        guard let printer, !printer.isBusy, var settings = printer.settings, settings.amsSlots != slots else { return }
+        settings.amsSlots = slots
+        use(settings)
+    }
+
     /// Gives a design whose settings cannot be read the usual ones.
     func useUsualPrinter() {
         guard let printer, !printer.isBusy else { return }

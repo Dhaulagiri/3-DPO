@@ -26,6 +26,7 @@ SIZE = re.compile(
 NOT_A_SIZE = re.compile(
     rf"#\d+(?![0-9A-F])(?: of \d+)?|{NUMBER} degrees|{NUMBER}%|\d+ solid\(s\)(?:, expected \d+)?"
     r"|“[^”]*”|#[0-9A-F]{6}|\d+ (?:layers deep|bodies|filament\(s\)|filaments|separate pieces|more)|change between \d+"
+    rf"|\d+ changes? of filament|\d+ (?:h|min|layers,)|{NUMBER} g of purged filament|about \d+ of them"
     rf"|(?:normal|facing|along) \({NUMBER}(?:, {NUMBER})+\)|There is no opening \d+\. The part has \d+, counted from 0"
 )
 

@@ -67,6 +67,7 @@ extension Session {
             parameterEffects = report.parameterEffects
             state.faces = report.faces
             state.bodies = report.bodies
+            state.colourCost = report.colourCost
             show(report.mesh, size: report.size, whole: showingWhole)
             state.checks = report.checks
             state.buildError = nil

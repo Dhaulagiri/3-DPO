@@ -51,3 +51,31 @@ rim.label, rim.color = "rim", Color("orange")
 
 part = Compound(children=[tag, name, rim])
 '''
+
+# Laid out as dearly as can be, with colour in every layer.
+POST = '''"""post: a small garden marker with a stripe up its front and two eyes."""
+
+from build123d import *
+
+# --- parameters (mm) ---
+WIDTH = 24  # 16..40
+HEIGHT = 30  # 20..80
+STRIPE_WIDTH = 6  # 3..12
+INLAY_DEPTH = 0.8  # 0.6..2
+
+EXPECT = {
+    "size": (WIDTH, WIDTH, HEIGHT),
+    "volume": (0.95 * WIDTH**2 * HEIGHT, 1.02 * WIDTH**2 * HEIGHT),
+}
+
+front = -WIDTH / 2 + INLAY_DEPTH / 2
+stripe = Pos(0, front, HEIGHT / 2) * Box(STRIPE_WIDTH, INLAY_DEPTH, HEIGHT)
+face = Plane((0, -WIDTH / 2, HEIGHT - 8), x_dir=(1, 0, 0), z_dir=(0, 1, 0))
+eyes = extrude(face * (Pos(-7.5, 0) * Circle(2.5) + Pos(7.5, 0) * Circle(2.5)), INLAY_DEPTH)
+post = Pos(0, 0, HEIGHT / 2) * Box(WIDTH, WIDTH, HEIGHT) - stripe - eyes
+post.label, post.color = "post", Color("#6FA36B")
+stripe.label, stripe.color = "stripe", Color("#F4E3BC")
+eyes.label, eyes.color = "eyes", Color("#1A1A1A")
+
+part = Compound(children=[post, stripe, eyes])
+'''

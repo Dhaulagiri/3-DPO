@@ -21,7 +21,7 @@ public struct DesignLocation: Hashable, Sendable {
 }
 
 /// Builds, measures and slices one design. An engine belongs to one design and keeps the last
-/// thing it built, which `describeFace` and `resolve` refer to. Calls are answered in order.
+/// thing it built, which `describeFace`, `describeSpot` and `resolve` refer to. Calls are answered in order.
 ///
 /// A method throws `EngineError` when the engine itself could not do the work. A design that
 /// does not build is not an error: it comes back as a result, and the next call works.
@@ -44,6 +44,10 @@ public protocol Engine: Sendable {
 
     /// Describes a clicked face of the last build.
     func describeFace(_ pick: FacePick) async throws -> FaceReference
+
+    /// Describes a spot on a face of the last build, for a pin. `nil` if the point is not on that
+    /// face, which means that the part has been built again since it was picked.
+    func describeSpot(_ pick: FacePick) async throws -> SpotReference?
 
     /// Finds a face again in the last build. Returns its index, or `nil` if nothing matches.
     func resolve(_ signature: FaceSignature) async throws -> Int?
@@ -118,13 +122,16 @@ public struct LiveMesh: Sendable {
     public var bodies: [DesignBody]
     /// What the part is to be printed in, by slot. One filament has no colour.
     public var filaments: [ProjectFilament]
+    /// What the colours will cost. `nil` for one filament.
+    public var colourCost: ColourCost?
 
-    public init(mesh: ViewportMesh, size: [Double], seconds: Double, bodies: [DesignBody] = [], filaments: [ProjectFilament] = []) {
+    public init(mesh: ViewportMesh, size: [Double], seconds: Double, bodies: [DesignBody] = [], filaments: [ProjectFilament] = [], colourCost: ColourCost? = nil) {
         self.mesh = mesh
         self.size = size
         self.seconds = seconds
         self.bodies = bodies
         self.filaments = filaments
+        self.colourCost = colourCost
     }
 }
 
@@ -155,11 +162,13 @@ public struct BuildReport: Sendable {
     public var bodies: [DesignBody]
     /// What the part is to be printed in, by slot. One filament has no colour.
     public var filaments: [ProjectFilament]
+    /// What the colours will cost. `nil` for one filament.
+    public var colourCost: ColourCost?
 
     public init(
         size: [Double], volume: Double, triangles: Int, checks: [Check], mesh: ViewportMesh, stl: URL,
         step: URL? = nil, preview: URL? = nil, parameterEffects: [ParameterEffect] = [], faces: [NamedFace] = [],
-        bodies: [DesignBody] = [], filaments: [ProjectFilament] = []
+        bodies: [DesignBody] = [], filaments: [ProjectFilament] = [], colourCost: ColourCost? = nil
     ) {
         self.size = size
         self.volume = volume
@@ -173,6 +182,7 @@ public struct BuildReport: Sendable {
         self.faces = faces
         self.bodies = bodies
         self.filaments = filaments
+        self.colourCost = colourCost
     }
 
     public var checksFailed: Bool { checks.contains { $0.status == .fail } }

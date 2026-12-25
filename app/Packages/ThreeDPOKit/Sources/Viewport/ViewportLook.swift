@@ -34,6 +34,21 @@ public struct ViewportLook: Equatable, Sendable {
     var gridWidth: Float = 0.75
     /// The width of the line round the whole of what is seen of the part, in points.
     var outline: Float = 1.6
+    /// The least a body's brightest channel is drawn with. On a body as dark as the ink, its edges
+    /// would be lost.
+    var darkestBody: Float = 0.27
+    var selection = SelectionMark()
+
+    /// How the selected face of a part in several colours is told from the rest, whatever the colour
+    /// of its body, orange included: hatched, as a drawing marks a cut, and with a line round it that
+    /// is ink on white. All in points.
+    struct SelectionMark: Equatable, Sendable {
+        /// From one line of the hatching to the next, and how wide each is.
+        var pitch: Float = 10
+        var hatch: Float = 2
+        var line: Float = 2
+        var ground: Float = 5
+    }
 
     /// Colours as sRGB components with alpha. The GPU blends in linear light, where a little white
     /// over dark shows far more than the same amount of black over light; hence the uneven alphas.
@@ -55,6 +70,14 @@ public struct ViewportLook: Equatable, Sendable {
         var ambient: Float = 0.72
         /// How much light the part takes from itself: its shadow on itself, and its corners.
         var shadow: Float = 0.42
+    }
+
+    /// What a body in the filament colour `#RRGGBB` is drawn in. `nil` for one without a colour, which
+    /// is drawn as a part in one filament is.
+    func body(_ colour: String?) -> SIMD4<Float>? {
+        guard let colour, colour.count == 7, colour.hasPrefix("#"), let hex = UInt32(colour.dropFirst(), radix: 16) else { return nil }
+        let own = SIMD3(Float(hex >> 16), Float(hex >> 8 & 0xFF), Float(hex & 0xFF)) / 255
+        return SIMD4(own + max(0, darkestBody - own.max()), 1)
     }
 
     func palette(_ appearance: ViewportAppearance, isHighContrast: Bool) -> Palette {

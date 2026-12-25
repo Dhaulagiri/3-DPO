@@ -15,13 +15,17 @@ struct WorkingFolder: Sendable {
 
     /// Both agents find their instructions under their own file name.
     static let instructionFiles = ["AGENTS.md", "CLAUDE.md"]
+    /// What an agent reads before it designs in several colours. The instructions name it.
+    static let guideFile = "COLOR-GUIDE.md"
     static let attachmentsFolder = "attachments"
+    static let pinPicturesFolder = "pins"
 
     /// Makes the folder, or brings one that is already there into line with the document.
-    func prepare(code: String, printerSettings: String, instructions: String, sources: [String: Data]) throws {
+    func prepare(code: String, printerSettings: String, instructions: String, colorGuide: String, sources: [String: Data]) throws {
         try FileManager.default.createDirectory(at: design.folder, withIntermediateDirectories: true)
         try write(printerSettings: printerSettings)
         try write(instructions: instructions)
+        if !colorGuide.isEmpty { try write(Data(colorGuide.utf8), to: url.appending(component: Self.guideFile)) }
         for (name, data) in sources { try write(data, to: design.folder.appending(component: name)) }
         try write(code: code)
     }
@@ -63,6 +67,17 @@ struct WorkingFolder: Sendable {
                 return nil
             }
         }
+    }
+
+    /// Puts the picture of a request's pins where the agent can open it, and returns its path
+    /// relative to the folder. Each has a name of its own, because the conversation still names
+    /// the earlier ones.
+    func write(pinPicture: Data) throws -> String {
+        let folder = url.appending(component: Self.pinPicturesFolder)
+        var number = 1
+        while FileManager.default.fileExists(atPath: folder.appending(component: "request-\(number).png").path) { number += 1 }
+        try write(pinPicture, to: folder.appending(component: "request-\(number).png"))
+        return "./\(Self.pinPicturesFolder)/request-\(number).png"
     }
 
     /// Where the app keeps the sliced file: beside the working folder, not in it. The slicer

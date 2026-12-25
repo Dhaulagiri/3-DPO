@@ -45,6 +45,11 @@ def app_instructions(name: str, units: str = "imperial") -> str:
     return text
 
 
+def color_guide() -> str:
+    """The COLOR-GUIDE.md the app puts beside it. The instructions say when to read it."""
+    return (Path(__file__).parent / "templates" / "COLOR-GUIDE.md").read_text()
+
+
 def app_templates(name: str) -> dict:
     """What the app needs to set up a design's working folder.
 
@@ -55,6 +60,7 @@ def app_templates(name: str) -> dict:
     return {
         "part": PART_TEMPLATE.format(name=name),
         "instructions": {units: app_instructions(name, units) for units in UNITS},
+        "color_guide": color_guide(),
         "printer": printer.read_text() if printer.is_file() else None,
     }
 

@@ -88,8 +88,19 @@ def face_info(part, i: int, faces=None, neighbours=True) -> FaceInfo:
 def describe(part, i: int) -> str:
     """Format A: the face's type, size, place and neighbours, and the whole part's box."""
     faces = part.faces()
-    info = face_info(part, i, faces)
-    lines = [f"Selected face #{i} of {len(faces)} (index in part.faces())."]
+    lines = [f"Selected face #{i} of {len(faces)} (index in part.faces()).", *description_lines(face_info(part, i, faces), faces)]
+    box = part.bounding_box()
+    lines.append(
+        f"Whole part: x {_r(box.min.X)}..{_r(box.max.X)} mm, y {_r(box.min.Y)}..{_r(box.max.Y)} mm, "
+        f"z {_r(box.min.Z)}..{_r(box.max.Z)} mm ({_r(box.size.X)} x {_r(box.size.Y)} x {_r(box.size.Z)} mm). "
+        "Z is up; the part prints on its z-min face."
+    )
+    return "\n".join(lines)
+
+
+def description_lines(info: FaceInfo, faces) -> list[str]:
+    """The lines of `describe` about the face itself."""
+    lines = []
     if info.kind == "plane":
         lines.append(f"- type: flat face, outward normal {_direction(info.normal)}")
     elif info.kind == "cylinder":
@@ -115,13 +126,7 @@ def describe(part, i: int) -> str:
     if info.neighbours:
         more = "; ..." if len(info.neighbours) > 8 else ""
         lines.append("- borders: " + "; ".join(_short(j, faces[j]) for j in info.neighbours[:8]) + more)
-    box = part.bounding_box()
-    lines.append(
-        f"Whole part: x {_r(box.min.X)}..{_r(box.max.X)} mm, y {_r(box.min.Y)}..{_r(box.max.Y)} mm, "
-        f"z {_r(box.min.Z)}..{_r(box.max.Z)} mm ({_r(box.size.X)} x {_r(box.size.Y)} x {_r(box.size.Z)} mm). "
-        "Z is up; the part prints on its z-min face."
-    )
-    return "\n".join(lines)
+    return lines
 
 
 def label(part, i: int) -> str:

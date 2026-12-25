@@ -97,6 +97,7 @@ sliced = {
     "id": plate,
     "total_predication": 780.5,
     "filament_change_times": 2 * (len(slots) - 1),
+    "feature_type_times": {"Flush": 180.0 if len(slots) > 1 else 0, "Prime tower": 20.0 if len(slots) > 1 else 0, "Outer wall": 300.0},
     "filaments": [{"id": slot, "total_used_g": 2.06, "main_used_g": 2.06 - wasted} for slot in slots],
     "warning_message": "",
     "objects": [],

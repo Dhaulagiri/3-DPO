@@ -79,6 +79,7 @@ import Testing
         let files = bench.workingFolder
         #expect(try String(contentsOf: files.appending(component: "AGENTS.md"), encoding: .utf8) == "The user reads sizes in inches.")
         #expect(try String(contentsOf: files.appending(component: "CLAUDE.md"), encoding: .utf8) == "The user reads sizes in inches.")
+        #expect(try String(contentsOf: files.appending(component: "COLOR-GUIDE.md"), encoding: .utf8) == "How to lay colour out.")
         // The printer's settings are the document's, as they are.
         #expect(try String(contentsOf: files.appending(component: "printer.toml"), encoding: .utf8) == Bench.template.printerSettings)
         #expect(bench.package.printerSettings == Bench.template.printerSettings)

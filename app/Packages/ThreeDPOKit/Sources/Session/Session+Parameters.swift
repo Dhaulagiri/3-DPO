@@ -39,6 +39,7 @@ extension Session {
         guard !values.isEmpty else {
             // Back at the values in the code.
             state.failedValue = nil
+            state.colourCost = built?.report?.colourCost
             if state.previewing == nil, let current {
                 state.mesh = current.mesh
                 state.size = current.size
@@ -52,6 +53,7 @@ extension Session {
             case .built(let live):
                 state.failedValue = nil
                 state.sliceIsCurrent = false
+                state.colourCost = live.colourCost
                 if state.previewing == nil {
                     state.mesh = live.mesh
                     state.size = live.size
@@ -73,8 +75,9 @@ extension Session {
     // MARK: making it an iteration
 
     /// Makes the pending values an iteration now, without waiting for the pause to end: before
-    /// anything else that changes the design.
+    /// anything else that changes the design. A choice of colour that is waiting is saved as well.
     func commitTweakNow() {
+        commitColoursNow()
         guard commitTimer != nil else { return }
         commitTimer?.cancel()
         commitTimer = nil

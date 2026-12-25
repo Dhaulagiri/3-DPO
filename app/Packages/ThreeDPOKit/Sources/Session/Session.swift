@@ -15,8 +15,9 @@ import Foundation
 /// follows and its figures are added to the iteration when they arrive.
 ///
 /// The parts are in extensions: `Session+Turn` talks to the agent, `Session+Build` builds,
-/// slices and records, `Session+Parameters` handles the controls, `Session+Selection` the
-/// clicked face, `Session+History` going back, previews and undo, `Session+Files` the print
+/// slices and records, `Session+Parameters` handles the controls, `Session+Colours`
+/// what each body is printed in, `Session+Selection` the clicked face, `Session+Pins` the pins
+/// of a request, `Session+History` going back, previews and undo, `Session+Files` the print
 /// file and imported models, and `Session+Mesh` measuring and changing an imported model.
 @MainActor
 public final class Session: DesignActions {
@@ -65,6 +66,10 @@ public final class Session: DesignActions {
     var liveGeneration = 0
     var lastChangedParameter: String?
     var commitTimer: Task<Void, Never>?
+
+    // A body's colour or filament that is not yet saved. See Session+Colours.
+    var colourChange: ColourChange?
+    var colourTimer: Task<Void, Never>?
 
     // The clicked face. See Session+Selection.
     /// Counts clicks, so that an answer about an earlier click is dropped.
@@ -155,6 +160,8 @@ public final class Session: DesignActions {
         if turn != nil { abandonTurn() }
         commitTimer?.cancel()
         commitTimer = nil
+        colourTimer?.cancel()
+        colourTimer = nil
         slicing?.cancel()
         earlierBuild?.cancel()
         if let unitsObserver { NotificationCenter.default.removeObserver(unitsObserver) }
@@ -169,10 +176,10 @@ public final class Session: DesignActions {
         await earlierEngine?.shutdown()
     }
 
-    /// True while anything is in progress: a turn, a build, a slice, or a parameter change that
-    /// is not yet an iteration.
+    /// True while anything is in progress: a turn, a build, a slice, or a change made with a control
+    /// that is not yet recorded.
     public var isBusy: Bool {
-        state.isTurnRunning || !work.isIdle || commitTimer != nil || slicing != nil || earlierBuildsRunning > 0
+        state.isTurnRunning || !work.isIdle || commitTimer != nil || colourTimer != nil || slicing != nil || earlierBuildsRunning > 0
     }
 
     /// Returns once nothing is in progress.
@@ -184,7 +191,7 @@ public final class Session: DesignActions {
     /// parameter change to become an iteration, so that an undo never lands in the middle of one.
     /// A value that does not build never becomes an iteration, so it does not hold them up.
     public var allowsUndo: Bool {
-        !state.isTurnRunning && commitTimer == nil && work.isIdle && (state.pendingValues.isEmpty || state.failedValue != nil)
+        !state.isTurnRunning && commitTimer == nil && colourTimer == nil && work.isIdle && (state.pendingValues.isEmpty || state.failedValue != nil)
     }
 
     /// The design's name, as the document knows it.
@@ -201,7 +208,7 @@ public final class Session: DesignActions {
     func prepare() async {
         guard !isPrepared else { return }
         do {
-            try folder.prepare(code: package.code, printerSettings: printerSettings(), instructions: instructions(), sources: sourceFiles())
+            try folder.prepare(code: package.code, printerSettings: printerSettings(), instructions: instructions(), colorGuide: environment.template.colorGuide, sources: sourceFiles())
         } catch {
             fail("The design’s working folder could not be made: \(error.localizedDescription)", status: "The design could not be opened")
             return
@@ -285,6 +292,12 @@ public final class Session: DesignActions {
         editor.restoreVersion(version)
     }
 
+    /// Makes one undo step of a choice kept beside the code, such as a body's colour. It is no
+    /// iteration and leaves the history as it is, so it is not the work of a job and has no ticket.
+    func recordChoice<Choice: Sendable>(_ name: String, from: Choice, to: Choice, apply: @escaping @MainActor (Choice) -> Void) {
+        editor.recordChoice(name, from: from, to: to, apply: apply)
+    }
+
     // MARK: the document
 
     private func packageChanged(_ change: DesignPackage.Change) {
@@ -329,8 +342,8 @@ public final class Session: DesignActions {
     // MARK: the conversation log
 
     @discardableResult
-    func log(_ kind: TranscriptItem.Kind) -> TranscriptItem {
-        let item = TranscriptItem(kind)
+    func log(_ kind: TranscriptItem.Kind, pinned: PinnedRequest? = nil) -> TranscriptItem {
+        let item = TranscriptItem(kind, pinned: pinned)
         package.append(item)
         return item
     }

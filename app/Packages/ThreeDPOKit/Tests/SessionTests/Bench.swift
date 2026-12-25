@@ -32,7 +32,8 @@ final class Bench {
     static let template = DesignTemplate(
         code: "\"\"\"part: describe what the part is for.\"\"\"\n\nLENGTH = 40\nWIDTH = 20\nHEIGHT = 10\n",
         printerSettings: "[printer]\nmodel = \"P2S\"\n",
-        instructions: [.imperial: "The user reads sizes in inches.", .metric: "The user reads sizes in millimetres."])
+        instructions: [.imperial: "The user reads sizes in inches.", .metric: "The user reads sizes in millimetres."],
+        colorGuide: "How to lay colour out.")
 
     /// A new design. `fixtures` and `scripts` are the agent sessions it may start, in order.
     convenience init(
@@ -109,6 +110,11 @@ final class Bench {
             }
             try await Task.sleep(for: .milliseconds(2))
         }
+    }
+
+    /// What the agent was sent, prompt by prompt.
+    func sent() async -> [String] {
+        await launcher.sessions.last?.notes.compactMap { if case .prompt(let text) = $0 { text } else { nil } } ?? []
     }
 
     /// Sends a prompt and waits for everything that follows from it.
@@ -247,6 +253,8 @@ actor FaceEngine: Engine {
         let face = faces[pick.face]
         return FaceReference(label: "The \(face.name)", description: "The \(face.name) of the block.", signature: face.signature)
     }
+
+    func describeSpot(_ pick: FacePick) async throws -> SpotReference? { try await fake.describeSpot(pick) }
 
     /// The nearest face of the same kind, however far away: what the toolkit does.
     func resolve(_ signature: FaceSignature) async throws -> Int? {

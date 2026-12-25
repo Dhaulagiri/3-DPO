@@ -44,6 +44,8 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
             needsDisplay = true
         }
     }
+    /// The filament colours of the mesh's bodies, in its order, once they are no longer the mesh's own.
+    var bodyColours: [String?]? { didSet { if bodyColours != oldValue { needsDisplay = true } } }
     /// Where next and previous face step from: the highlight, or a face picked since, whose
     /// highlight may still be on its way.
     private var current: Int?
@@ -182,7 +184,7 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
         if let geometry {
             let pixels = SIMD2(Float(drawableSize.width), Float(drawableSize.height))
             let shot = SceneRenderer.Shot(camera: camera, lens: lens, scale: pixels.x / lens.width, theme: theme,
-                                          highlight: highlight, showsBed: true, isMoving: isMoving)
+                                          highlight: highlight, bodyColours: bodyColours, showsBed: true, isMoving: isMoving)
             renderer.encode(geometry, shot, pixels: pixels, into: encoder)
         } else {
             renderer.drawBackdrop(theme, pixels: SIMD2(Float(drawableSize.width), Float(drawableSize.height)), into: encoder)

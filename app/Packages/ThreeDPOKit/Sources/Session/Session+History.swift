@@ -95,7 +95,7 @@ extension Session {
             let location = DesignLocation(workingFolder: self.earlierFolder, name: self.folder.design.name)
             let earlier = WorkingFolder(design: location)
             do {
-                try earlier.prepare(code: code, printerSettings: self.printerSettings(), instructions: "", sources: self.sourceFiles())
+                try earlier.prepare(code: code, printerSettings: self.printerSettings(), instructions: "", colorGuide: "", sources: self.sourceFiles())
             } catch {
                 return self.fail("Iteration \(number) could not be rebuilt: \(error.localizedDescription)", status: "Iteration \(number) could not be shown")
             }
@@ -132,6 +132,7 @@ extension Session {
     /// The step is added at once, not behind whatever the design is doing: by now the file on
     /// disk has been replaced, and the document must know that before it is next saved.
     public func restoreVersion(_ version: DesignPackage) {
+        commitColoursNow()
         commitTimer?.cancel()
         commitTimer = nil
         if state.isTurnRunning { stop() }
@@ -163,6 +164,7 @@ extension Session {
             state.mesh = nil
             state.faces = []
             state.bodies = []
+            state.colourCost = nil
             state.size = nil
             state.parameters = []
             state.checks = []
@@ -197,6 +199,7 @@ extension Session {
         state.sliceIsCurrent = figures(of: head) != nil
 
         guard case .built(let report) = await build(renderPreview: false) else { return rest() }
+        if package.head == head.id { await refreshColours() }
         if package.cachedFile(PackageLayout.Cached.mesh, of: head.id) == nil, package.head == head.id {
             // Its 3D data had been dropped, or the cache was deleted. It is the head again, so it keeps them.
             package.attach(cachedFiles: cachedFiles(report), to: head.id)

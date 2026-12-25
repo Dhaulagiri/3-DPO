@@ -19,10 +19,11 @@ public actor FakeEngine: Engine {
     public nonisolated let design: DesignLocation
 
     /// The name of every call, in order: "live", "full", "params", "apply", "describe",
-    /// "resolve", "import", "mesh", "slice", "help".
+    /// "spot", "resolve", "import", "mesh", "slice", "help".
     public private(set) var calls: [String] = []
     private var overhangs = false
     private var isColoured = false
+    private var dearColours = false
     /// Parameter values that do not build, for `liveRebuild` and `apply` followed by a build.
     private var valuesThatDoNotBuild: [String: Double] = [:]
     private var sliceError: String?
@@ -56,6 +57,9 @@ public actor FakeEngine: Engine {
     /// Builds every part in two colours, as one with `coloursMarker` in its code is.
     public func setColoured(_ isColoured: Bool) { self.isColoured = isColoured }
 
+    /// Has the check of what the colours cost warn.
+    public func setDearColours(_ dear: Bool) { dearColours = dear }
+
     /// Makes the next slices fail with this message, or work again with `nil`.
     public func setSliceError(_ message: String?) {
         sliceError = message
@@ -79,7 +83,7 @@ public actor FakeEngine: Engine {
         if let failure = failure(for: values) { return .doesNotBuild(failure) }
         let size = Self.size(from: values)
         let (bodies, filaments) = colours()
-        return .built(LiveMesh(mesh: Self.box(size, bodies), size: size, seconds: 0.001, bodies: bodies, filaments: filaments))
+        return .built(LiveMesh(mesh: Self.box(size, bodies), size: size, seconds: 0.001, bodies: bodies, filaments: filaments, colourCost: Self.cost(size, bodies, filaments)))
     }
 
     public func fullBuild(_ options: BuildOptions) async throws -> FullBuild {
@@ -121,11 +125,15 @@ public actor FakeEngine: Engine {
         }
         let isImported = code.contains(Self.importedMarker)
         let (bodies, filaments) = colours()
+        let cost = Self.cost(size, bodies, filaments)
+        if let cost {
+            checks.append(Check(name: ColourCost.check, status: dearColours ? .warn : .ok, detail: "about \(cost.changes) changes of filament"))
+        }
         return .built(BuildReport(size: size, volume: volume, triangles: 12, checks: checks,
                                   mesh: isImported ? MeshFixtures.plainBox(size: size) : Self.box(size, bodies),
                                   stl: stl, step: nil, preview: preview, parameterEffects: isImported ? [] : effects,
                                   faces: isImported ? [] : Self.faceNames.map { NamedFace(label: "Flat face on the \($0)", place: "of the box") },
-                                  bodies: bodies, filaments: filaments))
+                                  bodies: bodies, filaments: filaments, colourCost: cost))
     }
 
     public func parameters() async throws -> ParameterList {
@@ -154,6 +162,38 @@ public actor FakeEngine: Engine {
         return FaceReference(label: "Flat face on the \(name)", description: "A flat face on the \(name) of the box.",
                              signature: FaceSignature(type: "plane", vector: [Double(pick.face)]),
                              body: name == "top" ? bodies.last?.label : bodies.first?.label)
+    }
+
+    /// In the toolkit's words, or as many of them as a box needs.
+    public func describeSpot(_ pick: FacePick) async throws -> SpotReference? {
+        calls.append("spot")
+        guard let point = pick.point, point.count == 3 else { return nil }
+        let size = Self.size(from: Self.numbers(in: code()))
+        // The box is centred in x and y and stands on the bed.
+        let low = [-size[0] / 2, -size[1] / 2, 0], high = [size[0] / 2, size[1] / 2, size[2]]
+        func mm(_ value: Double) -> String { String(format: "%.2f mm", value) }
+        let position = "position (\(point.map { String(format: "%.2f", $0) }.joined(separator: ", "))) mm"
+        if code().contains(Self.importedMarker) {
+            let sides = (0..<3).map { "\(mm(point[$0] - low[$0])) from the \(Self.faceNames[$0 * 2]) and \(mm(high[$0] - point[$0])) from the \(Self.faceNames[$0 * 2 + 1])" }
+            return SpotReference(
+                label: "Point on the model",
+                description: "- a point on the surface of an imported mesh\n- \(position)\n- from the sides of the model's bounding box: \(sides.joined(separator: ", "))",
+                point: point, normal: pick.normal, signature: FaceSignature(type: "point", vector: point))
+        }
+        guard Self.faceNames.indices.contains(pick.face) else { return nil }
+        let axis = pick.face / 2, isHigh = pick.face % 2 == 1
+        guard abs(point[axis] - (isHigh ? high : low)[axis]) <= 0.5 else { return nil }
+        var normal = [0.0, 0, 0]
+        normal[axis] = isHigh ? 1 : -1
+        let edges = (0..<3).filter { $0 != axis }.map { side in
+            let (before, after) = (point[side] - low[side], high[side] - point[side])
+            return "\(mm(min(before, after))) from the \(Self.faceNames[side * 2 + (after < before ? 1 : 0)]) edge"
+        }
+        let name = Self.faceNames[pick.face]
+        return SpotReference(
+            label: "Flat face on the \(name)",
+            description: "- face #\(pick.face) of 6, the flat face on the \(name) of the box\n- \(position), where the surface is facing \(isHigh ? "+" : "-")\(["X", "Y", "Z"][axis])\n- \(edges.joined(separator: " and ")) of this face",
+            point: point, normal: normal, signature: FaceSignature(type: "plane", vector: [Double(pick.face)]))
     }
 
     public func resolve(_ signature: FaceSignature) async throws -> Int? {
@@ -229,7 +269,7 @@ public actor FakeEngine: Engine {
         let summary = SliceSummary(
             seconds: (300 + volume * 0.4).rounded(), grams: filaments.map(\.grams).reduce(0, +), metres: metres, layers: Int((Self.size(from: Self.numbers(in: code()))[2] / 0.2).rounded()),
             presets: SlicePresets(machine: "Bambu Lab P2S 0.4 nozzle", process: "0.20mm Standard @BBL P2S", plate: "Textured PEI Plate"),
-            filaments: filaments, supports: supports, filamentChanges: several ? 2 : 0, wastedGrams: several ? 2 : 0, bodies: bodies)
+            filaments: filaments, supports: supports, filamentChanges: several ? 2 : 0, wastedGrams: several ? 2 : 0, changeSeconds: several ? 200 : 0, bodies: bodies)
         return SliceResult(summary: summary, file: file)
     }
 
@@ -273,6 +313,16 @@ public actor FakeEngine: Engine {
             return DesignBody(label: label, colour: colour, designColour: designs, slot: slot)
         }
         return (bodies, filaments)
+    }
+
+    /// The lid goes through the top 2 mm, beside the block, so each of its layers takes a change.
+    private static func cost(_ size: [Double], _ bodies: [DesignBody], _ filaments: [ProjectFilament]) -> ColourCost? {
+        guard let block = bodies.first, let lid = bodies.last, bodies.count > 1 else { return nil }
+        let changes = filaments.count > 1 ? 10 : 0, height = size[2]
+        return ColourCost(
+            changes: changes, minutes: Double(changes) * 1.5, grams: Double(changes) * 0.5, main: block.label,
+            bodies: [.init(label: block.label, layers: Int((height / 0.2).rounded()), low: 0, high: height, changes: 0),
+                     .init(label: lid.label, layers: 10, low: height - 2, high: height, changes: changes)])
     }
 
     private static func box(_ size: [Double], _ bodies: [DesignBody]) -> ViewportMesh {

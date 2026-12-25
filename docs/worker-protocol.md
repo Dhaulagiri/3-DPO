@@ -130,6 +130,28 @@ Either may be left out. `colour` is `#RRGGBB`. A label the design does not have 
 
 `ams_slots` under `[printer]` is how many filaments the printer can change between, and 4, one AMS, if it is left out. 0 is a printer without an AMS, which prints in one. A design that needs more filaments than there are fails a check.
 
+### What the colours cost
+
+A build says what the colours of a design in bodies will cost, without slicing it. It is an estimate: the changes are counted from the layers each body is in, and each is reckoned at a minute and a half and 0.43 g, with something for the prime tower, which has to reach the last of them, or at what one took in the design's last slice if that had about as many.
+
+```json
+{"colour_cost": {"changes": 154, "minutes": 239.6, "grams": 70.8, "main": "body",
+                 "bodies": [{"label": "eyes", "layers": 50, "low": 10.32, "high": 20.32, "changes": 32}],
+                 "shared": {"labels": ["horns", "spots", "eyes"], "changes": 124}}}
+```
+
+| Field | |
+|---|---|
+| `changes` | How many times the printer will change filament. |
+| `minutes`, `grams` | What the changes add to the print, and the filament they purge. |
+| `main` | The label of the body in the main colour, which is the one in the most layers. |
+| `bodies` | One entry for each label, in the design's order: how many layers it is in, from `low` to `high` mm above the bed, and how many `changes` would not be needed if it were in the main colour. |
+| `shared` | Pieces of one filament that lie in the same layers, and the changes that would not be needed if all of them were in the main colour. `null` unless that is much more than any one piece accounts for. |
+
+The entries of `bodies` do not add up to `changes`. Two pieces of one colour in the same layers each account for none, because the other would still need them.
+
+It is `null` for a design in one filament. If it has bodies, a full build also has the check `colour changes`, which is a warning above 40 of them.
+
 ## Building
 
 ### `live`
@@ -147,6 +169,7 @@ The slider path. Rebuild with some parameter values replaced, and write the view
 | `size` | `[x, y, z]` of the bounding box in mm. |
 | `volume` | mm³ for a mesh design, `null` for a CAD design, where it is left to the full build. |
 | `bodies`, `filaments` | As under "Bodies and filaments". |
+| `colour_cost` | As under "What the colours cost", or `null`. |
 | `seconds` | `{"exec": …, "total": …}`. |
 
 ### `full`
@@ -166,6 +189,7 @@ The toolkit's own build: STEP, STL, every check, the viewport mesh, and on reque
 | `volume_mm3` | |
 | `solids` | Number of separate solids. Bodies that touch are separate. |
 | `bodies`, `filaments` | As under "Bodies and filaments". |
+| `colour_cost` | As under "What the colours cost", or `null`. |
 | `triangles` | Triangles in the STL. |
 | `checks` | `[{"name", "status", "detail"}]`, with `status` one of `ok`, `warn`, `fail`, `stale`. |
 | `failed` | True if any check has status `fail`. |
@@ -250,7 +274,7 @@ Describe a clicked face.
 {"id": 5, "op": "describe", "face": 12, "point": [10.0, 4.2, 25.0], "normal": [0, 0, 1]}
 ```
 
-`face` is the face id from the viewport mesh. `point` and `normal` are optional.
+`face` is the face id from the viewport mesh. `point` and `normal` are optional, and so is `spot`, described below.
 
 | Reply field | |
 |---|---|
@@ -260,6 +284,31 @@ Describe a clicked face.
 | `body` | The body the face belongs to, as under "Bodies and filaments", or `null` for a design in one filament. |
 
 For a mesh design there are no CAD faces. The reply describes the clicked point, and the signature is `{"type": "point", "vec": [x, y, z]}`.
+
+**A spot on the face.** A pin says *where on* a face something is meant. For that the request has `"spot": true` with the `point`:
+
+```json
+{"id": 5, "op": "describe", "face": 5, "point": [12.0, 5.0, 10.0], "normal": [0, 0, 1], "spot": true}
+```
+
+The reply then has one more field, and the others are as they are without it. `spot` is an object, or `null` if the point is more than 0.5 mm away from that face, which happens when the part has been built again since the point was chosen:
+
+| `spot` field | |
+|---|---|
+| `point` | The nearest point of the face itself, in mm in the design's own coordinates. The viewport mesh is made of flat triangles, so a click on a round face lies a little inside it. |
+| `normal` | The way the surface faces there, of length 1. For a mesh design it is the request's own, or `null`. |
+| `text` | What the agent is told about the spot, as lines that begin `- `. |
+
+`text` has, for a designed part:
+
+- the face as in the description above: its number, type, size, place and neighbours, and the body it is on;
+- the position and the way the surface faces there;
+- on a flat face, the distance to its nearest edge in each direction, by name: left is -X, right +X, front -Y, back +Y, bottom -Z and top +Z. On a face that slopes, the edge further up is the upper one. Near a rounded corner, where an edge ends before it is level with the spot, the distance is to the line the edge is on, and the text says so. An edge with no such name is told by the face on its other side, and is listed if it is nearer than those with names;
+- on a cylinder, the distance from each end along its axis, and the angle around it;
+- up to four holes, bosses, fillets and other round faces within 15 mm, nearest first, with the distance to the surface of each. For a hole or a boss, the distance to its axis too;
+- the parameters that move the face. They are known after a `full` build and not after a `live` one, and are left out when they are not known.
+
+For a mesh design it has the position, the way the surface faces, and the distances to the six sides of the model's bounding box.
 
 ### `resolve`
 
@@ -330,6 +379,7 @@ To slice a 3MF project as its designer set it up, changing only the machine:
 | `filaments` | `[{"slot", "name", "grams", "metres", "colour", "wasted_grams"}]`, one per filament used. `colour` is `#RRGGBB` or `null`. |
 | `filament_changes` | How many times the printer changes filament during the print, 0 for one filament. |
 | `wasted_grams` | How much of `grams` does not end up in the part or its supports: what is flushed out of the nozzle at each change, and the prime tower. Each filament's own share is in `filaments`. |
+| `change_seconds` | How much of `seconds` goes on the changes: flushing the nozzle, and the prime tower. |
 | `bodies` | As under "Bodies and filaments". Empty for a project. |
 | `wall_seconds` | How long the slice took. |
 

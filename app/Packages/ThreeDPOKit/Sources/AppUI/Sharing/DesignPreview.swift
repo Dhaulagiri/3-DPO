@@ -58,6 +58,6 @@ public struct DesignPreview: View {
         guard let metrics = iteration.metrics else { return ["The part does not build"] }
         let failed = metrics.checks.count { $0.status == .fail }
         let checks = metrics.checks.isEmpty ? nil : failed == 0 ? "Checks passed" : failed == 1 ? "1 check failed" : "\(failed) checks failed"
-        return [metrics.slice?.figures(in: units), checks].compactMap(\.self)
+        return [metrics.slice?.figures(in: units), metrics.slice?.colourFigures, checks].compactMap(\.self)
     }
 }

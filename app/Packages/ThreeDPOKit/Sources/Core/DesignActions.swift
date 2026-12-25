@@ -8,6 +8,7 @@ public protocol DesignActions: AnyObject {
     // MARK: conversation
 
     /// Sends a prompt to the selected agent, with the current selection attached if there is one.
+    /// A prompt with a pin that is not on the current part is not sent, and the conversation says so.
     func send(_ prompt: Prompt)
     /// Stops the running turn.
     func stop()
@@ -52,6 +53,10 @@ public protocol DesignActions: AnyObject {
     /// the design; not an iteration or an undo step. Ignored during a turn, and while an imported
     /// project is printed with its designer's settings.
     func setSupports(_ supports: Supports)
+    /// Chooses the colour and the filament of one body of a design in several colours, by its label,
+    /// and builds and slices it again. An empty choice leaves both to the design. Saved with the
+    /// design; one undo step and not an iteration. Ignored while `parametersLocked` is true.
+    func setBody(_ label: String, to choice: BodyChoice)
     /// Slices the current part if its figures are stale and sets `DesignState.printFile`. It
     /// stops there. Opening Bambu Connect is a separate click that goes through a `LinkOpener`,
     /// and nothing in the app sends a job to the printer.
@@ -65,11 +70,27 @@ public struct Prompt: Hashable, Sendable {
     public var attachments: [URL]
     /// Plan mode: the agent proposes what it would do and changes nothing until told to go on.
     public var planFirst: Bool
+    /// Notes at spots on the part on screen.
+    public var pins: PinList
+    /// A picture of the part with those pins on it, numbered, as PNG data. The agent is given it
+    /// beside the pins. `nil` if there is none.
+    public var pinPicture: Data?
 
-    public init(_ text: String, attachments: [URL] = [], planFirst: Bool = false) {
+    public init(_ text: String, attachments: [URL] = [], planFirst: Bool = false, pins: PinList = PinList(), pinPicture: Data? = nil) {
         self.text = text
         self.attachments = attachments
         self.planFirst = planFirst
+        self.pins = pins
+        self.pinPicture = pinPicture
+    }
+
+    /// What is asked, in words: the text, or a sentence that points at the pins if the user wrote
+    /// only notes. `nil` if nothing is asked, and then there is nothing to send.
+    public var request: String? {
+        let written = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !written.isEmpty { return written }
+        guard pins.contains(where: { !$0.line.isEmpty }) else { return nil }
+        return pins.count == 1 ? "Make the change noted at the pin." : "Make the changes noted at the pins."
     }
 }
 

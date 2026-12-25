@@ -7,11 +7,15 @@ public struct TranscriptItem: Codable, Equatable, Sendable, Identifiable {
     public var id: UUID
     public var date: Date
     public var kind: Kind
+    /// The pins that went with what the user sent. `nil` for anything else, and in a document saved
+    /// before there were pins.
+    public var pinned: PinnedRequest?
 
-    public init(id: UUID = UUID(), date: Date = .now, _ kind: Kind) {
+    public init(id: UUID = UUID(), date: Date = .now, _ kind: Kind, pinned: PinnedRequest? = nil) {
         self.id = id
         self.date = date
         self.kind = kind
+        self.pinned = pinned
     }
 
     public enum Kind: Codable, Equatable, Sendable {

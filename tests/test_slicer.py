@@ -269,7 +269,7 @@ def test_each_body_is_really_printed_in_its_own_filament(tmp_path):
     out = tmp_path / "out"
     script = tmp_path / "part.py"
     script.write_text(coloured_designs.DOT)
-    build(script, out, (256, 256, 256))
+    result, _ = build(script, out, (256, 256, 256))
 
     with DockWatch() as dock:
         sliced = slice_model(load_config(tmp_path), out / "part.stl", out, "dot", bodies=saved(out))
@@ -283,7 +283,8 @@ def test_each_body_is_really_printed_in_its_own_filament(tmp_path):
     # The dot goes through the top 4 of the 25 layers, and its line runs half its width inside the edge.
     sizes = {tool: (right - left, back - front) for tool, (left, front, right, back) in printed_by(gcode).items()}
     assert sizes[0] == pytest.approx((40, 20), abs=0.6) and sizes[1] == pytest.approx((10, 10), abs=0.6)
-    assert sliced.filament_changes == 4 and "; FEATURE: Prime tower" in gcode
+    assert sliced.filament_changes == 4 == result.colour_cost["changes"] and "; FEATURE: Prime tower" in gcode
+    assert 60 < sliced.change_seconds / 4 < 180
     assert all(0 < used.wasted_grams < used.grams for used in sliced.filaments)
     assert sliced.wasted_grams < sliced.grams and sliced.warning == ""
 

@@ -148,13 +148,15 @@ enum Toolkit {
             ]
             #expect(!report.checksFailed, "\(report.checks)")
             #expect(live.bodies == bodies && report.bodies == bodies)
+            #expect(live.colourCost?.changes == 4 && live.colourCost == report.colourCost)
+            #expect(report.checks.first { $0.name == ColourCost.check }?.status == .ok)
             #expect(report.filaments.map(\.name) == ["Bambu PLA Basic", "Bambu PLA Matte"])
             #expect(report.mesh.bodies == bodies.map { .init(label: $0.label, colour: $0.colour) })
             let top = try #require(report.mesh.faces.first { $0.body == 1 })
             #expect(try await engine.describeFace(FacePick(face: top.index)).body == "left eye")
 
             let slice = try await engine.slice(SliceRequest()).summary
-            #expect(slice.bodies == bodies && slice.filamentChanges == 2 && slice.wastedGrams == 1)
+            #expect(slice.bodies == bodies && slice.filamentChanges == 2 && slice.wastedGrams == 1 && slice.changeSeconds == 200)
             #expect(slice.filaments.map(\.colour) == ["#FFFFFF", "#0000FF"])
             #expect(settings.made(slice) && PrinterSettings(toml: toml)?.made(slice) == false)
         }
@@ -180,6 +182,11 @@ enum Toolkit {
             }
             #expect(abs(report.size[0] - 60) < 0.01)
             #expect(!report.mesh.isCAD)
+
+            // It is 60 x 40 mm on a 2 mm base, and has no faces: a pin on it is a place in its bounding box.
+            let spot = try #require(try await engine.describeSpot(FacePick(face: 0, point: [10, 5, report.size[2]], normal: [0, 0, 1])))
+            #expect(spot.signature == FaceSignature(type: "point", vector: [10, 5, report.size[2]]))
+            #expect(spot.description.contains("40.00 mm from the left and 20.00 mm from the right, 25.00 mm from the front and 15.00 mm from the back"))
         }
     }
 

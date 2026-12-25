@@ -7,22 +7,7 @@ struct EmptyConversation: View {
     @Environment(\.look) private var look
     let model: WindowModel
 
-    /// The words of a prompt, which go to the agent as they are, so each system has round sizes
-    /// of its own instead of converted ones.
-    static func examples(in units: DisplayUnits) -> [String] {
-        switch units {
-        case .imperial: [
-            "A small-parts tray, 4 × 2.5 × 1 in, with three compartments.",
-            "A headphone hook that clips onto a 1 in desk edge.",
-            "A knob for a 0.25 in D-shaft, 1.25 in across.",
-        ]
-        case .metric: [
-            "A small-parts tray, 100 × 60 × 25 mm, with three compartments.",
-            "A headphone hook that clips onto a 25 mm desk edge.",
-            "A knob for a 6 mm D-shaft, 30 mm across.",
-        ]
-        }
-    }
+    static func examples(in units: DisplayUnits) -> [String] { StarterExample.all.map { $0.prompt(in: units) } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {

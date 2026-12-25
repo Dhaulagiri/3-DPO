@@ -136,6 +136,11 @@ enum Words {
         names.count == 1 ? "Change \(names[0])" : "Change \(names.count) Parameters"
     }
 
+    /// "Change Color of Lid": what Undo is called after another colour or filament for one body.
+    static func colourAction(_ change: ColourChange) -> String {
+        "Change \(change.isColour ? "Color" : "Filament") of \(change.label.prefix(1).uppercased() + change.label.dropFirst())"
+    }
+
     static func plain(_ number: Double) -> String {
         number == number.rounded() && abs(number) < 1e15 ? String(Int(number)) : String(format: "%g", number)
     }
@@ -172,7 +177,7 @@ enum AgentText {
         }
         for body in report.bodies {
             let filament = report.filaments.first { $0.slot == body.slot }?.name ?? "no filament"
-            lines.append("  body:    \(body.label), \(body.colour ?? "no colour"), \(filament) (slot \(body.slot))")
+            lines.append("  body:    \(body.label), \(body.colour ?? "no colour"), \(filament) (slot \(body.slot))\(share(of: body, report.colourCost))")
         }
         if let preview = report.preview {
             let path = preview.path.replacing(folder.url.path + "/", with: "./")
@@ -180,6 +185,14 @@ enum AgentText {
         }
         lines.append("The app now shows this part to the user.")
         return lines.joined(separator: "\n")
+    }
+
+    /// What a body's colour costs: ", 24 of the 26 changes of filament, in 23 layers from 13.32 to 18.05 mm up".
+    private static func share(of body: DesignBody, _ cost: ColourCost?) -> String {
+        guard let cost, cost.changes > 0, let piece = cost.bodies.first(where: { $0.label == body.label }) else { return "" }
+        let place = "in \(piece.layers) layers from \(Words.plain(piece.low)) to \(Words.plain(piece.high)) mm up"
+        if body.label == cost.main { return ", the main colour, \(place)" }
+        return ", \(piece.changes) of the \(cost.changes) changes of filament, \(place)"
     }
 
     static func failure(_ failure: BuildFailure) -> String {
@@ -219,6 +232,31 @@ enum AgentText {
             lines.append("opening \(index): \(number(opening.diameter)) mm across, along \(opening.axis), centre (\(size(opening.centre, ", "))) mm")
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// The pins of a request, as they follow the person's own words. The numbers are the ones the
+    /// person sees, so that "pin 2" in those words is the block that begins "Pin 2".
+    ///
+    /// - Parameter picture: Where the agent finds a picture of the part with the pins on it.
+    static func pins(_ pins: [(pin: Pin, spot: SpotReference)], picture: String?) -> String {
+        let what = pins.count == 1
+            ? "The user put a numbered pin on the part in the 3D view, with a note."
+            : "The user put \(pins.count) numbered pins on the part in the 3D view, each with a note."
+        var parts = ["\(what) Positions and distances are in millimetres, in the design’s own coordinates: left is -X, right +X, front -Y, back +Y, bottom -Z and top +Z."]
+        for (pin, spot) in pins {
+            parts.append("Pin \(pin.number)\nNote: \(pin.line.isEmpty ? "(none)" : pin.line)\n\(spot.description)")
+        }
+        if let picture { parts.append("The picture \(picture) shows the part with the pins on it. Open it before you change anything.") }
+        return parts.joined(separator: "\n\n")
+    }
+
+    static let coloursPrefix = "The user chose what the bodies are printed in with the app’s controls:"
+
+    /// The user's choices for the bodies as they are now. They are in `printer.toml`, so the code does
+    /// not say them.
+    static func colours(_ bodies: [String: BodyChoice]) -> String {
+        let chosen = bodies.sorted { $0.key < $1.key }.map { "“\($0.key)” in \([$0.value.colour, $0.value.filament].compactMap(\.self).joined(separator: ", "))" }
+        return "\(coloursPrefix) \(chosen.isEmpty ? "each as the code says" : chosen.joined(separator: "; ")). printer.toml has this, and it goes before the code."
     }
 
     static let movedPrefix = "The user moved the design through its history:"

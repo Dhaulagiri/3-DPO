@@ -63,6 +63,7 @@ private struct PrinterSection: View {
                     choice("Printer", \.model, settings, from: model.catalogue?.models.map(\.name))
                     choice("Nozzle", \.nozzle, settings, from: machine(settings)?.nozzles) { "\($0) mm" }
                     choice("Plate", \.plate, settings, from: machine(settings)?.plates)
+                    AMSPicker(slots: settings.amsSlots) { model.choose(amsSlots: $0) }
                 } header: {
                     Text("Printer for “\(printer.design)”")
                 }
@@ -110,6 +111,22 @@ private struct PrinterSection: View {
             if !offered.contains(now) { Text(shown(now)).tag(now) }
             ForEach(offered, id: \.self) { Text(shown($0)).tag($0) }
         }
+    }
+}
+
+/// How many filaments the printer can change between: four for each AMS it has.
+private struct AMSPicker: View {
+    let slots: Int
+    let choose: (Int) -> Void
+    private static let usual = [0, 4, 8, 12, 16]
+
+    var body: some View {
+        Picker("AMS slots", selection: Binding { slots } set: { if $0 != slots { choose($0) } }) {
+            ForEach((Self.usual + [slots].filter { !Self.usual.contains($0) }).sorted(), id: \.self) { number in
+                Text(number == 0 ? "None" : "\(number)").tag(number)
+            }
+        }
+        .help("The AMS changes filament by itself. A part can have as many colors as it has slots, and one color without an AMS.")
     }
 }
 

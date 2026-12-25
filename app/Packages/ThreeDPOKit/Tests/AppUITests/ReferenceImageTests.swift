@@ -29,6 +29,7 @@ import Testing
         case modelSource, modelChanges, printerCommands
         case supports, supportsMetric, supportsCheck, supportsConversation
         case facesListed
+        case colors, colorsEstimate, colorsCostly, colorsFace
 
         /// A model with everything a file can say about itself, and a page the user has pasted.
         @MainActor static func modelWithSource() -> DesignState {
@@ -239,6 +240,10 @@ import Testing
                 await window.settle()
                 await window.scrollInspectorToEnd()
                 return window
+            case .colors: return await window(DesignFixtures.nameTag(), .design)
+            case .colorsEstimate: return await window(DesignFixtures.postNotSliced(), .design)
+            case .colorsCostly: return await window(DesignFixtures.post(), .design)
+            case .colorsFace: return await window(DesignFixtures.nameTagWithSelection(), .design)
             case .failures:
                 let state = DesignFixtures.tray()
                 state.checks[1] = Check(name: "size", status: .fail, detail: "100 x 60 x 25 mm, expected 100 x 60 x 30 mm")
@@ -256,6 +261,21 @@ import Testing
                 return await window(state, sidebar: true)
             }
         }
+    }
+
+    /// The smallest a design's window can be.
+    enum SmallScene: String, CaseIterable { case smallEmpty, smallColors, smallColorsFace }
+
+    @Test(arguments: SmallScene.allCases, [false, true])
+    func theSmallestWindowMatchesItsReference(scene: SmallScene, dark: Bool) async throws {
+        let state = switch scene {
+        case .smallEmpty: DesignFixtures.empty()
+        case .smallColors: DesignFixtures.postNotSliced()
+        case .smallColorsFace: DesignFixtures.nameTagWithSelection()
+        }
+        let layout = WindowLayout(segment: scene == .smallEmpty ? .conversation : .design)
+        let window = await TestWindow(state, layout: layout, size: CGSize(width: 880, height: 560), dark: dark)
+        try await expectReference("\(scene.rawValue)-\(dark ? "dark" : "light")", settle: window.settle, picture: window.picture)
     }
 
     @Test(arguments: Scene.allCases, [false, true])

@@ -66,17 +66,40 @@ public final class DesignEditor {
 
     private var here: Point { Point(head: package.head, code: package.code) }
 
+    /// Makes one undo step of a choice kept beside the code, such as a body's colour, that has just
+    /// been made. It is no iteration: the code and the history stay as they are.
+    ///
+    /// - Parameter apply: Puts the design at either of the two again.
+    public func recordChoice<Choice: Sendable>(_ name: String, from: Choice, to: Choice, apply: @escaping @MainActor (Choice) -> Void) {
+        asOneStep { registerChoice(name, from: from, to: to, apply: apply) }
+    }
+
+    private func registerChoice<Choice: Sendable>(_ name: String, from: Choice, to: Choice, apply: @escaping @MainActor (Choice) -> Void) {
+        undoManager.registerUndo(withTarget: self) { editor in
+            MainActor.assumeIsolated {
+                editor.registerChoice(name, from: to, to: from, apply: apply)
+                editor.package.append(TranscriptItem(.note("\(editor.undoManager.isUndoing ? "Undid" : "Redid") \(name).")))
+                apply(from)
+            }
+        }
+        undoManager.setActionName(name)
+    }
+
     private func undoable(_ name: String, _ change: () -> Iteration) -> Iteration {
         let before = here
         let iteration = change()
+        asOneStep { registerMove(from: here, to: before, name: name) }
+        return iteration
+    }
+
+    private func asOneStep(_ register: () -> Void) {
         // Two iterations recorded in one pass of the run loop must still be two undo steps.
         let groupsByEvent = undoManager.groupsByEvent
         if undoManager.groupingLevel == 0 { undoManager.groupsByEvent = false }
         undoManager.beginUndoGrouping()
-        registerMove(from: here, to: before, name: name)
+        register()
         undoManager.endUndoGrouping()
         undoManager.groupsByEvent = groupsByEvent
-        return iteration
     }
 
     private func registerMove(from: Point, to: Point, name: String) {

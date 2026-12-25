@@ -3,11 +3,15 @@
 #
 #   scripts/acceptance.sh claude|codex <report-folder>
 #   scripts/acceptance.sh --rehearse [--trouble] claude|codex <report-folder>
+#   scripts/acceptance.sh [--rehearse] --example <name> claude|codex <report-folder>
 #
-# THE FIRST FORM STARTS A LIVE AGENT, which costs the owner's subscription. It is run once per agent
-# at a milestone. The second plays the agent's part with a stand-in and starts no agent. Building
+# WITHOUT --rehearse THIS STARTS A LIVE AGENT, which costs the owner's subscription. It is run once per agent
+# at a milestone. With it a stand-in plays the agent's part and no agent is started. Building
 # and slicing are real in both, unless THREEDPO_BAMBU_STUDIO names a stand-in for a rehearsal.
 # --trouble has the stand-in misbehave, to rehearse a run that fails.
+#
+# --example does one short run in place of the nine steps: a new design, one of the starter
+# examples (tray, hook, knob, dinosaur, bee), its print file, and a report of its colours and cost.
 #
 # No link is opened and nothing is printed. The report folder is made here, has to be new or empty,
 # and has to be outside the repository. It ends up with report.md, report.json, the pictures, the
@@ -20,11 +24,12 @@ repo=$(cd "$(dirname "$0")/.." && pwd -P)
 usage() { sed -n '2,/every step passed/s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 fail() { echo "acceptance: $1 Nothing was started." >&2; exit 2; }
 
-rehearse= trouble= limit=600
+rehearse= trouble= example= limit=600
 while [ $# -gt 0 ]; do
     case $1 in
         --rehearse) rehearse=yes ;;
         --trouble) trouble=yes limit=20 ;;
+        --example) [ $# -gt 1 ] || usage; example=$2 limit=1200; shift ;;
         -*) usage ;;
         *) break ;;
     esac
@@ -34,6 +39,8 @@ done
 agent=$1
 case $agent in claude|codex) ;; *) usage ;; esac
 [ -z "$trouble" ] || [ -n "$rehearse" ] || usage
+[ -z "$trouble" ] || [ -z "$example" ] || usage
+case $example in ''|tray|hook|knob|dinosaur|bee) ;; *) fail "There is no example called $example." ;; esac
 
 mkdir -p "$2"
 folder=$(cd "$2" && pwd -P)
@@ -86,7 +93,7 @@ trap clean EXIT
 trap 'exit 130' INT TERM HUP
 if [ -n "$rehearse" ]; then
     work=$(temp=${TMPDIR:-/tmp}; mktemp -d "${temp%/}/3dpo-rehearsal.XXXXXX")
-    cp "$repo/scripts/acceptance/tray.py" "$work/tray.py"
+    cp "$repo/scripts/acceptance/tray.py" "$repo/scripts/acceptance/bee.py" "$work/"
 fi
 
 # phase <name> <seconds>: one launch, from the environment a Mac gives an app opened in the Finder,
@@ -97,6 +104,7 @@ phase() {
         TMPDIR="${TMPDIR:-/tmp}" LANG="${LANG:-en_US.UTF-8}" PATH=/usr/bin:/bin:/usr/sbin:/sbin \
         THREEDPO_ACCEPTANCE="$folder" THREEDPO_ACCEPTANCE_AGENT="$agent" THREEDPO_ACCEPTANCE_PHASE="$1" \
         THREEDPO_ACCEPTANCE_TURN_LIMIT="$limit" THREEDPO_FAKE_LINKS_FILE="$folder/links.txt"
+    [ -z "$example" ] || set -- "$@" THREEDPO_ACCEPTANCE_EXAMPLE="$example"
     [ -z "$rehearse" ] || set -- "$@" THREEDPO_REHEARSAL="$work"
     [ -z "$trouble" ] || set -- "$@" THREEDPO_REHEARSAL_TROUBLE=1
     [ -z "${THREEDPO_BAMBU_STUDIO:-}" ] || set -- "$@" THREEDPO_BAMBU_STUDIO="$THREEDPO_BAMBU_STUDIO"
@@ -115,11 +123,15 @@ phase() {
     fi
 }
 # Each agent turn's limit, and time for the building, slicing and drawing around it.
-phase new $((2 * limit + 900))
-phase reopened $((limit + 600))
-phase model $((limit + 900))
+if [ -n "$example" ]; then
+    phase example $((limit + 900))
+else
+    phase new $((2 * limit + 900))
+    phase reopened $((limit + 600))
+    phase model $((limit + 900))
+fi
 
 status=0
-report write "$folder" "$agent" ${rehearse:+--rehearsal} ${THREEDPO_BAMBU_STUDIO:+--stand-in-slicer} || status=$?
+report write "$folder" "$agent" ${example:+--example} ${rehearse:+--rehearsal} ${THREEDPO_BAMBU_STUDIO:+--stand-in-slicer} || status=$?
 echo "Report: $folder/report.md"
 exit "$status"

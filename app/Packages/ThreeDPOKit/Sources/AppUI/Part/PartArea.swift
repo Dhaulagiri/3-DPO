@@ -19,6 +19,7 @@ struct PartArea: View {
                 shownWhole: state.meshShownWhole,
                 // Nil for a plain mesh, whose one face is the whole body.
                 highlight: state.selection?.face,
+                bodyColours: model.bodyColours,
                 hasSelection: state.selection != nil,
                 style: look.viewport,
                 gridSpacing: state.units.gridSpacing,
@@ -57,7 +58,8 @@ struct PartArea: View {
     private var summary: String {
         guard state.hasPart else { return "No part yet" }
         let faces = state.mesh.map { $0.isCAD ? "\($0.faces.count) faces" : "an imported model" }
-        return [state.size.map { state.units.spokenSizeText(millimetres: $0) }, faces, state.previewing == nil ? nil : "an earlier iteration"]
+        let colours = model.pieces.count > 1 ? model.pieces.map { "\($0.name) in \($0.colourName.lowercased())" }.joined(separator: ", ") : nil
+        return [state.size.map { state.units.spokenSizeText(millimetres: $0) }, faces, colours, state.previewing == nil ? nil : "an earlier iteration"]
             .compactMap { $0 }.joined(separator: ", ")
     }
 
@@ -66,7 +68,7 @@ struct PartArea: View {
         if let selection = state.selection, selection.face == face.index { return model.spokenName(of: selection) }
         // While a control is being moved the words are still those of the last full build.
         let words = state.pendingValues.isEmpty && state.shownFaces.indices.contains(face.index) ? state.shownFaces[face.index].label : nil
-        return face.spokenName(in: state.units, words: words.map(model.spoken))
+        return face.spokenName(in: state.units, words: words.map(model.spoken)) + (model.pieceName(ofFace: face.index).map { ", on \($0)" } ?? "")
     }
 }
 

@@ -15,6 +15,8 @@ struct Uniforms {
     float4 lights;         // shares: at the eye, the lamp, from everywhere; how far shadows go
     float4 lightBounds;    // the part's middle and radius, for the pictures the light has of it
     float4 fade;           // the grid's middle, and where it starts and ends growing faint
+    float4 hatch;          // the hatching over a face: its colour, and pixels from line to line; 0 for none
+    float hatchWidth;      // pixels
     uint lightStep;        // every direction of the light, or every so many while the part turns
 };
 
@@ -153,7 +155,13 @@ fragment float4 face_fragment(FaceVertex in [[stage_in]], bool front [[front_fac
     float lamp = max(dot(n, directions[sky_count].xyz), 0.0) * light.y;
     // A little more from above than from below.
     float around = light.x * (0.75 + 0.25 * n.z);
-    return float4(linear(u.color.rgb) * (u.lights.x * head + u.lights.y * lamp + u.lights.z * around), 1);
+    float3 own = linear(u.color.rgb);
+    if (u.hatch.w > 0) {
+        // Even on the screen, whichever way the face lies. Across the lines a pixel is 1 / sqrt(2) wide.
+        float across = abs(fract((in.position.x + in.position.y) / u.hatch.w) - 0.5) * u.hatch.w * 0.70710678;
+        own = mix(own, linear(u.hatch.rgb), clamp(u.hatchWidth * 0.5 + 0.5 - across, 0.0, 1.0));
+    }
+    return float4(own * (u.lights.x * head + u.lights.y * lamp + u.lights.z * around), 1);
 }
 
 // The back of the part, pushed out by the width of the line: what shows of it is an outline.
