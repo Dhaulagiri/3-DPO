@@ -3,7 +3,8 @@ import Foundation
 import Synchronization
 
 /// A child process that reads lines on its standard input and writes lines to its standard
-/// output. The agents and the geometry worker both run as this.
+/// output. The agents and the geometry worker both run as this, and nothing else in the package
+/// starts a process: Tests/ArchitectureTests fails if something does.
 ///
 /// It is a direct child of the app: not detached and not run through a shell. It starts as a
 /// program does from a terminal, with no signal blocked and none ignored, whatever thread of the

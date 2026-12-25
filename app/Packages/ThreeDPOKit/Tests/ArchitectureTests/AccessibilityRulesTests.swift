@@ -3,7 +3,7 @@ import Testing
 
 /// Rules for the views that hold for every line of them, and are easy to break by accident.
 @Suite struct AccessibilityRules {
-    private static func lines(of module: String) throws -> [(place: String, text: String)] {
+    static func lines(of module: String) throws -> [(place: String, text: String)] {
         let folder = ImportTable.sources.appending(component: module)
         let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)!
             .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
