@@ -87,6 +87,7 @@ public struct LiveAgentLauncher: AgentLauncher {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
                 try tools.text.write(to: tools.file, options: .atomic)
             },
+            started: launch.agentStarted,
             cleanUp: { try? FileManager.default.removeItem(at: folder) })
         return LiveAgentSession(
             wire: ClaudeWire(workingFolder: launch.workingFolder, resume: launch.resumeSessionID),
@@ -103,7 +104,8 @@ public struct LiveAgentLauncher: AgentLauncher {
             arguments: ["app-server"],
             environment: AgentEnvironment.child(of: configuration.environment, program: program, adding: ["CODEX_HOME": home.folder.path]),
             workingFolder: launch.workingFolder,
-            prepare: { try home.prepare() })
+            prepare: { try home.prepare() },
+            started: launch.agentStarted)
         let wire = CodexWire(.init(
             workingFolder: launch.workingFolder, resumeThreadID: launch.resumeSessionID, model: launch.model,
             toolRelay: launch.toolRelay, toolTimeLimit: configuration.toolTimeLimit))

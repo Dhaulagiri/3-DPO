@@ -130,7 +130,8 @@ extension Session {
 
     private func startAgent(_ kind: AgentKind, resuming resume: String?) async throws -> RunningAgent {
         let launch = AgentLaunch(
-            kind: kind, workingFolder: folder.url, resumeSessionID: resume, toolRelay: toolServer?.command, tools: tools)
+            kind: kind, workingFolder: folder.url, resumeSessionID: resume, toolRelay: toolServer?.command,
+            agentStarted: { [weak toolServer] in toolServer?.answer(onlyAgent: $0) }, tools: tools)
         let session = try environment.agents.makeSession(launch)
         // Set before starting: Codex says which session it is while it starts.
         let running = RunningAgent(session: session, kind: kind, isNew: resume == nil)

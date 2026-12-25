@@ -6,8 +6,8 @@ import Synchronization
 /// standard output.
 ///
 /// The agent is a direct child of the app and stays one: it is not detached, started twice over or
-/// run through a shell. The tool server relies on that, because it answers a tool call only from a
-/// descendant of the app.
+/// run through a shell. The tool server relies on that, because it answers a tool call only from
+/// this process and its descendants.
 ///
 /// It starts as a program does from a terminal: no signal blocked, none ignored, whatever the
 /// thread that starts it has blocked.

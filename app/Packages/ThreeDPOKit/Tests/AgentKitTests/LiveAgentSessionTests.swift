@@ -1,6 +1,7 @@
 @testable import AgentKit
 import Core
 import Foundation
+import Synchronization
 import TestSupport
 import Testing
 
@@ -100,7 +101,7 @@ import Testing
         let standIn = try StandInAgent(.claude, cases: ["start"])
         _ = try await Self.run(standIn)
         let started = try standIn.started()
-        // a direct child in a group of its own: the tool server answers only the app's descendants
+        // a direct child in a group of its own: the tool server answers only it and its descendants
         #expect(started["parent"]?.intValue == Int(getpid()))
         #expect(started["group"] == started["pid"])
         #expect(started["folder"]?.stringValue == standIn.work.path)
@@ -141,6 +142,18 @@ import Testing
         #expect(value(of: "--setting-sources") == "")
         // which also keeps Claude from finding its instructions by itself
         #expect(value(of: "--append-system-prompt-file") == instructions.path)
+    }
+
+    /// The tool server answers only the process it is told of here.
+    @Test(arguments: [AgentKind.claude, .codex]) func whoeverStartsAnAgentIsToldItsProcess(agent: AgentKind) async throws {
+        let standIn = try StandInAgent(agent, cases: ["start"])
+        let told = Mutex<[Int32]>([])
+        var launch = Self.launch(standIn)
+        launch.agentStarted = { pid in told.withLock { $0.append(pid) } }
+        let session = try Self.launcher(standIn).makeSession(launch)
+        try await session.start()
+        #expect(told.withLock { $0.map(Int.init) } == [try standIn.started()["pid"]?.intValue])
+        await session.close()
     }
 
     @Test func theDenyListKeepsClaudeFromPrintingGitAndTheWeb() {

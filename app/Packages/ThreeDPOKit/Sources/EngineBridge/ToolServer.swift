@@ -10,12 +10,13 @@ import Synchronization
 /// a random token. One connection carries one call: a line `{"token", "tool", "arguments"}` one
 /// way and a `ToolResult` line back. If the relay hangs up first, the call's task is cancelled.
 ///
-/// Three things have to hold before a call is passed on. The caller runs as this user; it was
-/// started by this app, directly or through the agent; and it knows the token. The first keeps
-/// other users out even if the folder were open, and the second keeps out this user's other
-/// programs, which could read the token file.
+/// Three things have to hold before a call is passed on. The caller runs as this user; it is this
+/// design's agent or was started by it; and it knows the token. The first keeps other users out
+/// even if the folder were open, and the second keeps out this user's other programs, the agents
+/// of other open designs among them, which could all read the token file.
 ///
-/// Make one per open document, and `stop()` it when the document closes.
+/// Make one per open document, and `stop()` it when the document closes. It refuses every call
+/// until `answer(onlyAgent:)` has said which process the agent is.
 public final class ToolServer: Sendable {
     public enum StartError: LocalizedError, Equatable {
         case relayMissing(lookedIn: String)
@@ -51,6 +52,8 @@ public final class ToolServer: Sendable {
         var listener: (any DispatchSourceRead)?
         var connections: Set<Int32> = []
         var stopped = false
+        /// This design's agent, once one has started.
+        var agent: pid_t?
     }
     private let state = Mutex(State())
 
@@ -81,6 +84,15 @@ public final class ToolServer: Sendable {
     }
 
     deinit { stop() }
+
+    /// Answers the agent with this process id and what it starts from now on, and no other process.
+    /// The process must be a child of this one, as an agent of the app's is.
+    public func answer(onlyAgent agent: pid_t) {
+        state.withLock { $0.agent = agent }
+    }
+
+    /// The process whose calls are answered.
+    var agent: pid_t? { state.withLock { $0.agent } }
 
     /// Closes the channel. Calls in progress are cancelled and get no answer.
     public func stop() {
@@ -164,8 +176,8 @@ public final class ToolServer: Sendable {
         // An accepted socket inherits the listener's non-blocking mode.
         _ = fcntl(connection, F_SETFL, 0)
 
-        guard Self.wasStartedByThisApp(connection) else {
-            return Self.send(ToolResult(isError: true, text: "Refused: 3-DPO did not start this program."), to: connection)
+        guard let agent, Self.caller(on: connection, descendsFrom: agent) else {
+            return Self.send(ToolResult(isError: true, text: "Refused: this design's agent did not start this program."), to: connection)
         }
         var patience = timeval(tv_sec: 10, tv_usec: 0)
         setsockopt(connection, SOL_SOCKET, SO_RCVTIMEO, &patience, socklen_t(MemoryLayout<timeval>.size))
@@ -227,8 +239,8 @@ public final class ToolServer: Sendable {
 
     // MARK: who is calling
 
-    /// Whether the process at the other end runs as this user and descends from this process.
-    private static func wasStartedByThisApp(_ connection: Int32) -> Bool {
+    /// Whether the process at the other end runs as this user and is `agent` or descends from it.
+    private static func caller(on connection: Int32, descendsFrom agent: pid_t) -> Bool {
         var (user, group) = (uid_t.max, gid_t.max)
         guard getpeereid(connection, &user, &group) == 0, user == geteuid() else { return false }
         var caller: pid_t = 0
@@ -236,7 +248,7 @@ public final class ToolServer: Sendable {
         guard getsockopt(connection, SOL_LOCAL, LOCAL_PEERPID, &caller, &size) == 0 else { return false }
         // Process 1 adopts a process whose parent has ended, so the climb ends there at the latest.
         while caller > 1 {
-            if caller == getpid() { return true }
+            if caller == agent { return true }
             guard let parent = parent(of: caller), parent != caller else { return false }
             caller = parent
         }
