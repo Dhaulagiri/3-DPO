@@ -109,6 +109,8 @@ public struct ViewportMesh: Sendable, Equatable {
 
     // MARK: reading
 
+    /// The file may come from a design's own code or from someone else's document, so nothing it
+    /// says is trusted: whatever reads the arrays afterwards relies on what is checked here.
     public init(data: Data) throws {
         let data = data.startIndex == 0 ? data : Data(data)
         guard data.count >= 12, data.prefix(4) == Self.magic else { throw FormatError.notAMesh }
@@ -124,22 +126,28 @@ public struct ViewportMesh: Sendable, Equatable {
         }
         let blobStart = 12 + headerLength
         let wanted = [
-            ("positions", header.vertexCount * 12), ("normals", header.vertexCount * 12),
-            ("indices", header.triangleCount * 12), ("edgePoints", header.edgePointCount * 12),
+            ("positions", header.vertexCount), ("normals", header.vertexCount),
+            ("indices", header.triangleCount), ("edgePoints", header.edgePointCount),
         ]
-        for (name, bytes) in wanted {
+        // Twelve bytes each: three floats, or three indices.
+        for (name, count) in wanted {
             guard let buffer = header.buffers[name] else { throw FormatError.inconsistent("no \(name) buffer") }
-            guard buffer.byteLength == bytes else { throw FormatError.inconsistent("\(name) has \(buffer.byteLength) bytes, expected \(bytes)") }
-            guard buffer.offset >= 0, blobStart + buffer.offset + buffer.byteLength <= data.count else { throw FormatError.truncated }
+            guard buffer.byteLength % 12 == 0, buffer.byteLength / 12 == count else {
+                throw FormatError.inconsistent("\(name) has \(buffer.byteLength) bytes, expected 12 for each of \(count)")
+            }
+            guard Self.fits(buffer.offset, buffer.byteLength, within: data.count - blobStart) else { throw FormatError.truncated }
         }
-        for face in header.faces where face.triStart < 0 || face.triCount < 0 || face.triStart + face.triCount > header.triangleCount {
-            throw FormatError.inconsistent("face \(face.index) runs past the triangles")
+        for face in header.faces {
+            guard face.index >= 0, Int32(exactly: face.index) != nil else { throw FormatError.inconsistent("no face can be number \(face.index)") }
+            guard Self.fits(face.triStart, face.triCount, within: header.triangleCount) else {
+                throw FormatError.inconsistent("face \(face.index) runs past the triangles")
+            }
         }
         for face in header.faces {
             guard let body = face.body else { continue }
             guard header.bodies?.indices.contains(body) == true else { throw FormatError.inconsistent("face \(face.index) is on no body") }
         }
-        for edge in header.edges where edge.pointStart < 0 || edge.pointCount < 0 || edge.pointStart + edge.pointCount > header.edgePointCount {
+        for edge in header.edges where !Self.fits(edge.pointStart, edge.pointCount, within: header.edgePointCount) {
             throw FormatError.inconsistent("edge \(edge.index) runs past the edge points")
         }
         guard header.bounds.count == 2, header.bounds.allSatisfy({ $0.count == 3 }) else {
@@ -160,6 +168,19 @@ public struct ViewportMesh: Sendable, Equatable {
         edgePointCount = header.edgePointCount
         boundsMin = SIMD3(header.bounds[0].map(Float.init))
         boundsMax = SIMD3(header.bounds[1].map(Float.init))
+        let highest = withBytes(of: .indices) { bytes in
+            stride(from: 0, to: bytes.count, by: 4).reduce(into: UInt32(0)) { highest, at in
+                highest = max(highest, UInt32(littleEndian: bytes.loadUnaligned(fromByteOffset: at, as: UInt32.self)))
+            }
+        }
+        guard triangleCount == 0 || Int(highest) < vertexCount else {
+            throw FormatError.inconsistent("a triangle uses vertex \(highest) of \(vertexCount)")
+        }
+    }
+
+    /// Whether `start ..< start + count` lies in `0 ..< limit`, for numbers too large to add as well.
+    private static func fits(_ start: Int, _ count: Int, within limit: Int) -> Bool {
+        start >= 0 && count >= 0 && start <= limit && count <= limit - start
     }
 
     public init(contentsOf url: URL) throws {
