@@ -29,6 +29,7 @@ import Testing
         case modelSource, modelChanges, printerCommands
         case supports, supportsMetric, supportsCheck, supportsConversation
         case facesListed
+        case modelChosen, modelRejected
         case colors, colorsEstimate, colorsCostly, colorsFace
 
         /// A model with everything a file can say about itself, and a page the user has pasted.
@@ -189,6 +190,17 @@ import Testing
                 window.model.planFirst = true
                 await window.settle()
                 return window
+            case .modelChosen, .modelRejected:
+                let state = DesignFixtures.tray()
+                // As long a name as there is likely to be.
+                if self == .modelChosen { (state.agent, state.agentModel) = (.codex, nil) }
+                state.chosenModel = self == .modelChosen ? "gpt-9.1-stand-in-large" : "large"
+                if self == .modelRejected {
+                    state.rejectedModel = "large"
+                    state.transcript.append(TranscriptItem(.user(text: "Make it taller", selection: nil, attachments: [])))
+                    state.transcript.append(TranscriptItem(.error(AgentFailure.rejected(model: "large", by: .claude).message)))
+                }
+                return await window(state)
             case .turnRunning: return await window(DesignFixtures.trayTurnRunning())
             case .planWaiting:
                 let state = DesignFixtures.tray()
@@ -261,6 +273,24 @@ import Testing
                 return await window(state, sidebar: true)
             }
         }
+    }
+
+    /// However far a spinner has turned, a picture shows it the same way round, and it is there.
+    @Test(arguments: [Scene.colorsEstimate, .agentMessage])
+    func aSpinnerIsDrawnTheSameEachTime(scene: Scene) async throws {
+        let window = await scene.window(dark: false)
+        let still = try window.picture()
+        for turned in [10, 130, 290] {
+            let spinners = TestWindow.spinners(in: window.window)
+            try #require(!spinners.isEmpty)
+            for spinner in spinners { spinner.startAnimation(nil) }
+            try await Task.sleep(for: .milliseconds(turned))
+            await window.settle()
+            #expect(try window.picture().pixelsDiffering(from: still, by: Self.threshold) == 0)
+        }
+        for spinner in TestWindow.spinners(in: window.window) { spinner.isHidden = true }
+        await window.settle()
+        #expect(try window.picture().pixelsDiffering(from: still, by: Self.threshold) > 0)
     }
 
     /// The smallest a design's window can be.

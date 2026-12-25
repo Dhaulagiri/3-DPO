@@ -17,15 +17,16 @@ import Testing
         var environment = ProcessInfo.processInfo.environment.filter { name, _ in
             !AgentEnvironment.prefixesLeftOut.contains { name.hasPrefix($0) }
         }
-        let theirs = standIn.folder.appending(path: "their-codex")
+        let ours = standIn.folder.appending(path: "our-codex")
         environment.merge([
             "CLAUDECODE": "1", "CLAUDE_CODE_ENTRYPOINT": "cli", "ANTHROPIC_API_KEY": "not-a-key",
-            "OPENAI_API_KEY": "not-a-key", "CODEX_HOME": theirs.path, "THREEDPO_KEPT": "yes",
+            "OPENAI_API_KEY": "not-a-key", "CODEX_HOME": "/their-codex", "THREEDPO_KEPT": "yes",
         ]) { _, new in new }
-        try FileManager.default.createDirectory(at: theirs, withIntermediateDirectories: true)
-        if signedIn { try Data("stand-in for a login".utf8).write(to: theirs.appending(path: "auth.json")) }
+        try FileManager.default.createDirectory(at: ours, withIntermediateDirectories: true)
+        if signedIn { try Data("stand-in for a login".utf8).write(to: ours.appending(path: "auth.json")) }
         var configuration = LiveAgentLauncher.Configuration(claude: standIn.program, codex: standIn.program, environment: environment)
-        configuration.codexHome = standIn.folder.appending(path: "our-codex")
+        configuration.codexHome = ours
+        configuration.codexKeyHome = standIn.folder.appending(path: "our-codex-with-key")
         return LiveAgentLauncher(configuration)
     }
 
@@ -196,7 +197,7 @@ import Testing
         #expect(resume["params"]?["excludeTurns"] == true)
     }
 
-    @Test func codexIsStartedInItsOwnHomeWithALinkToTheLogin() async throws {
+    @Test func codexIsStartedInItsOwnHomeWithTheSignInMadeForIt() async throws {
         let standIn = try StandInAgent(.codex, cases: ["start"])
         _ = try await Self.run(standIn)
         let started = try standIn.started()
@@ -211,8 +212,8 @@ import Testing
         #expect(environment.keys.filter { $0.hasPrefix("CLAUDE") || $0.hasPrefix("ANTHROPIC") || $0.hasPrefix("OPENAI") }.isEmpty)
         #expect(environment.keys.filter { $0.hasPrefix("CODEX") } == ["CODEX_HOME"])
         // what it found there when it started
-        #expect(started["files"]?["login"]?.stringValue == standIn.folder.appending(path: "their-codex/auth.json").path)
-        #expect(started["files"]?["settings"]?.stringValue == CodexHome.settings)
+        #expect(started["files"]?["login"] == "a file")
+        #expect(started["files"]?["settings"]?.stringValue == CodexHome.settings(for: .signIn))
         // and the limit on a tool call went with the tool server
         let thread = try #require(try standIn.received().first { $0["method"] == "thread/start" })
         #expect(thread["params"]?["config"]?["mcp_servers"]?["3dpo"]?["tool_timeout_sec"] == 1200)
@@ -222,7 +223,7 @@ import Testing
     @Test func withoutACodexLoginNothingIsStarted() async throws {
         let standIn = try StandInAgent(.codex, cases: ["start"])
         let session = try Self.launcher(standIn, signedIn: false).makeSession(Self.launch(standIn))
-        await #expect(throws: AgentFailure(message: "Codex is not signed in. Run “codex login” in Terminal, then try again.", sessionEnded: true)) {
+        await #expect(throws: AgentFailure(message: "Codex is not signed in for 3-DPO. Open Settings and choose Agents to see how to sign in, then try again.", sessionEnded: true)) {
             try await session.start()
         }
         #expect(try standIn.notes().isEmpty)

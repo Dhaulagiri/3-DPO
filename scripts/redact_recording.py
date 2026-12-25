@@ -57,6 +57,8 @@ ID_KEY = re.compile(
 )
 # Values that name the person, their organisation or their Mac, or describe their account.
 NAMED_KEYS = {"organization", "organizationName", "email", "emailAddress", "hostname", "subscriptionType", "planType", "plan_type", "credential_expires_at"}
+# Keys and tokens by the name they go under, whatever shape they have.
+SECRET_KEYS = {"access_token", "refresh_token", "id_token", "apiKey", "api_key", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CODEX_API_KEY"}
 
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 HOME = re.compile(r"(?<![\w.-])/(?:Users|home)/(?!Shared\b)[^/\s\"'`:,;)\]}>]+")
@@ -222,7 +224,7 @@ class Scrubber:
             o = {**o, "params": {**params, "serverName": self.replaced("<redacted>")}}  # the Mac's name on the network
         out = {}
         for key, v in o.items():
-            if isinstance(v, str) and v and (ID_KEY.match(key) or key in NAMED_KEYS):
+            if isinstance(v, str) and v and (ID_KEY.match(key) or key in NAMED_KEYS | SECRET_KEYS):
                 out[key] = self.replaced("<redacted>")
             elif key in LISTS and isinstance(v, list):
                 out[key] = self.counted(v)
@@ -323,8 +325,8 @@ def walk(v, where: str, found: list[str]) -> None:
     if v.get("method") == "remoteControl/status/changed" and isinstance(params, dict) and params.get("serverName") not in (None, "", "<redacted>"):
         found.append(f"{where}: the Mac's name on the network under \"serverName\"")
     for key, item in v.items():
-        if isinstance(item, str) and item and (ID_KEY.match(key) or key in NAMED_KEYS) and item != "<redacted>":
-            found.append(f"{where}: an id or name under \"{key}\"")
+        if isinstance(item, str) and item and (ID_KEY.match(key) or key in NAMED_KEYS | SECRET_KEYS) and item != "<redacted>":
+            found.append(f"{where}: an id, name or key under \"{key}\"")
         if isinstance(item, list) and (key in LISTS or key in ("tools", "mcp_servers")):
             for entry in item:
                 name = entry_name(entry)

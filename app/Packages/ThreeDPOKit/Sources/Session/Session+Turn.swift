@@ -6,6 +6,8 @@ import Foundation
 struct RunningAgent {
     var session: any AgentSession
     var kind: AgentKind
+    /// The model it was asked to use, or `nil` for its default.
+    var model: String?
     /// It has no memory of this design: a conversation that is starting, not one picked up
     /// again. Its first prompt says what it cannot know.
     var isNew: Bool
@@ -55,6 +57,7 @@ extension Session {
         state.isTurnRunning = true
         state.planIsWaiting = false
         record.planIsWaiting = false
+        state.rejectedModel = nil
         state.activity = Activity(.agentWorking, "Starting \(state.agent.displayName)…")
         Task { await begin(text, selection: selection, prompt: prompt, after: ready) }
     }
@@ -83,7 +86,18 @@ extension Session {
         }
         state.agent = agent
         state.agentModel = nil
+        state.chosenModel = record.models[agent]
+        state.rejectedModel = nil
         record.agent = agent
+    }
+
+    public func selectModel(_ model: String?) {
+        guard !state.isTurnRunning, model != state.chosenModel else { return }
+        record.models[state.agent] = model
+        state.chosenModel = model
+        state.rejectedModel = nil
+        // What the window says is at work, until the agent says it again.
+        state.agentModel = nil
     }
 
     // MARK: starting a turn
@@ -113,6 +127,7 @@ extension Session {
             if isClosed { return abandonTurn() }
             if self.turn?.stopAsked == true { return turnEnded(.cancelled) }
             let reason = (error as? AgentFailure)?.message ?? error.localizedDescription
+            state.rejectedModel = (error as? AgentFailure)?.rejectedModel
             fail(reason, status: "\(turn.agent.displayName) could not start")
             abandonTurn()
         }
@@ -131,9 +146,14 @@ extension Session {
     }
 
     /// The session for an agent: the one that is running, or a new one that picks up the
-    /// conversation this design had with that agent before.
+    /// conversation this design had with that agent before. Another model means a new one too:
+    /// both agents take a model for a conversation they pick up again, and carry on with it.
     private func agentSession(for kind: AgentKind) async throws -> RunningAgent {
-        if let agent, agent.kind == kind { return agent }
+        if let agent, agent.kind == kind {
+            if agent.model == record.models[kind] { return agent }
+            self.agent = nil
+            await agent.session.close()
+        }
         if let other = agent {
             agent = nil
             await other.session.close()
@@ -145,8 +165,14 @@ extension Session {
         } catch where !isCalledOff {
             // The agent no longer has that conversation, or cannot start at all. Starting afresh
             // settles which: the second failure is the one to report.
+            // A model it cannot use is no reason to give the conversation up.
+            if (error as? AgentFailure)?.rejectedModel != nil { throw error }
             record.agentSessions[kind] = nil
-            let agent = try await startAgent(kind, resuming: nil)
+            let agent: RunningAgent
+            do { agent = try await startAgent(kind, resuming: nil) } catch {
+                record.agentSessions[kind] = resume
+                throw error
+            }
             log(.note("\(kind.displayName) could not pick up the earlier conversation, so it starts a new one."))
             return agent
         }
@@ -154,12 +180,15 @@ extension Session {
 
     private func startAgent(_ kind: AgentKind, resuming resume: String?) async throws -> RunningAgent {
         guard !isCalledOff else { throw CancellationError() }
+        let model = record.models[kind]
         let launch = AgentLaunch(
-            kind: kind, workingFolder: folder.url, resumeSessionID: resume, toolRelay: toolServer?.command,
+            kind: kind, workingFolder: folder.url, resumeSessionID: resume, model: model,
+            returnsToDefaultModel: resume != nil && model == nil && record.sessionModels[kind] != nil,
+            toolRelay: toolServer?.command,
             agentStarted: { [weak toolServer] in toolServer?.answer(onlyAgent: $0) }, tools: tools)
         let session = try environment.agents.makeSession(launch)
         // Set before starting: Codex says which session it is while it starts.
-        let running = RunningAgent(session: session, kind: kind, isNew: resume == nil)
+        let running = RunningAgent(session: session, kind: kind, model: model, isNew: resume == nil)
         agent = running
         Task { [weak self] in
             for await event in session.events { self?.handle(event, from: session) }
@@ -174,6 +203,7 @@ extension Session {
             await session.close()
             throw error
         }
+        record.sessionModels[kind] = model
         return running
     }
 
@@ -233,8 +263,11 @@ extension Session {
             setPermission(id, to: .withdrawn)
         case .turnFinished(let result):
             turnEnded(result.status)
+        case .modelSwitched(let asked, let answered):
+            log(.note("\(name) had \(AgentKind.shownModel(answered)) answer this request in place of \(AgentKind.shownModel(asked))."))
         case .error(let failure):
             turn?.streaming = nil
+            if let model = failure.rejectedModel { state.rejectedModel = model }
             log(.error(Words.shortened(failure.message)))
             if failure.sessionEnded { agentIsGone(session) }
         }

@@ -113,7 +113,7 @@ import Testing
         #expect(EmptyConversation.disclosure(for: .claude).contains("Anthropic"))
         #expect(EmptyConversation.disclosure(for: .codex).contains("OpenAI"))
         for agent in AgentKind.allCases {
-            for sent in ["messages", "code", "build results", "your own \(agent.displayName) login"] {
+            for sent in ["messages", "code", "build results", "your own account", "counts against your plan"] {
                 #expect(EmptyConversation.disclosure(for: agent).contains(sent))
             }
         }

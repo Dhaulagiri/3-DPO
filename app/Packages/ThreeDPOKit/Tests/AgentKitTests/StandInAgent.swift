@@ -124,7 +124,7 @@ final class StandInAgent {
         home = os.environ.get("CODEX_HOME")
         if home:
             link = os.path.join(home, "auth.json")
-            files["login"] = os.readlink(link) if os.path.islink(link) else None
+            files["login"] = "a link" if os.path.islink(link) else "a file" if os.path.exists(link) else None
             files["settings"] = read(os.path.join(home, "config.toml"))
         note("started", {
             "arguments": arguments, "pid": os.getpid(), "parent": os.getppid(), "group": os.getpgrp(),

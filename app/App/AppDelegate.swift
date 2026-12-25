@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SettingsPresenting {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.activate()
         AppSetup.shared.lookAgain = { AppEnvironment.lookAgain() }
+        AppSetup.shared.glance = { AppEnvironment.shared.configuration.environmentReport() }
         AppSetup.shared.readCatalogue = { AppEnvironment.readCatalogue() }
         if AcceptanceRun.startIfAsked() { return }
         ScriptedFiles.makeIfAsked()
@@ -36,7 +37,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SettingsPresenting {
         ScriptedRun.startIfAsked()
         ScriptedHandoff.startIfAsked()
         ScriptedIntents.startIfAsked()
+        ScriptedInstall.startIfAsked()
     }
+
+    func applicationDidBecomeActive(_ notification: Notification) { AppSetup.shared.noticeWhatAppeared() }
 
     /// An acceptance run makes its designs itself, with the menu.
     func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool { !AcceptanceRun.Request.isAsked }

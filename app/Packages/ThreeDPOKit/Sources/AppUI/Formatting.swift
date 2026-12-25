@@ -36,13 +36,7 @@ extension AgentKind {
     /// "Claude" for a model called "claude", and a name of some other kind as it is.
     func subtitle(model: String?) -> String {
         guard let model, !model.isEmpty, model.lowercased() != rawValue else { return displayName }
-        if let match = model.lowercased().wholeMatch(of: /claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[.*\])?/) {
-            let version = [match.output.2, match.output.3].compactMap { $0.map(String.init) }.joined(separator: ".")
-            return "Claude \(match.output.1.capitalized) \(version)"
-        }
-        if model.lowercased().hasPrefix("gpt-") {
-            return "\(displayName) · GPT-" + model.dropFirst(4).split(separator: "-").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
-        }
+        if let name = AgentKind.modelName(from: model) { return self == .claude ? "Claude \(name)" : "\(displayName) · \(name)" }
         return model.lowercased().hasPrefix(rawValue) ? model : "\(displayName) · \(model)"
     }
 }

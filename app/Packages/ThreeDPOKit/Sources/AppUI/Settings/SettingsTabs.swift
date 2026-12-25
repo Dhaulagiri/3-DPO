@@ -139,21 +139,15 @@ private struct AgentSettings: View {
         ForEach(AgentKind.allCases, id: \.self) { agent in
             Section(agent.tool.name) {
                 ToolRow(tool: agent.tool, setup: setup, isTitled: false)
-                if !setup.isMissing(agent.tool) { signIn(agent) }
+                if !setup.isMissing(agent.tool), let access = setup.access { AgentAccessView(agent: agent, setup: setup, model: access) }
+                if !setup.isMissing(agent.tool), let models = setup.models { AgentModelView(agent: agent, models: models, access: setup.access) }
             }
         }
-        Section {} footer: { Note("One agent is enough. Each runs on this Mac under your own login.") }
-    }
-
-    @ViewBuilder private func signIn(_ agent: AgentKind) -> some View {
-        switch setup.signIn[agent] ?? .unknown {
-        case .signedIn:
-            FoundRow("Signed in", detail: "Its login is on this Mac. Whether it still works shows when you send the first message.")
-        case .notSignedIn:
-            StatusRow(symbol: "exclamationmark.triangle.fill", colour: \.attention, title: "Not signed in", detail: "Run “codex login” in Terminal, then choose Check Again in Tools.")
-        case .unknown:
-            StatusRow(symbol: "questionmark.circle", colour: nil, title: "Sign-in not known",
-                      detail: "\(agent.tool.name) keeps its login to itself, so 3-DPO finds out when you send the first message. To sign in, run “claude” in Terminal.")
+        Section {} footer: {
+            VStack(alignment: .leading, spacing: 6) {
+                Note("One agent is enough. 3-DPO runs the Claude Code or Codex you have installed, on this Mac and under your own account. What it does here counts against your plan with its maker, or is billed to your API key.")
+                Note("A change of account applies to an agent when it next starts. A design whose agent is already running keeps the one it started with until the design is closed.")
+            }
         }
     }
 }
@@ -196,8 +190,7 @@ struct ToolRow: View {
             VStack(alignment: .leading, spacing: 8) {
                 StatusRow(symbol: "xmark.circle.fill", colour: \.failed, title: isTitled ? "\(setup.name(tool)) was not found" : "Not found", detail: tool.purpose)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(setup.howToGet(tool)).font(.callout)
-                    Button(setup.pageTitle(tool)) { setup.openPage(of: tool) }
+                    GetProgram(tool: tool, setup: setup)
                     Note("Looked in \(lookedIn).")
                 }
                 .padding(.leading, StatusRow.indent)

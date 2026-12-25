@@ -9,9 +9,9 @@ import TestSupport
 import Viewport
 
 /// What every document in this run of the app works with: the agents, the engine, the templates,
-/// and what opens links. This file is the only place that decides between the real ones and the
-/// stand-ins, and the only place that reads `THREEDPO_SCRIPTED`, `THREEDPO_REHEARSAL` and
-/// `THREEDPO_FAKE_LINKS`.
+/// what opens links, what installs programs and what keeps API keys. This file is the only place
+/// that decides between the real ones and the stand-ins, and the only place that reads
+/// `THREEDPO_SCRIPTED`, `THREEDPO_REHEARSAL` and `THREEDPO_FAKE_LINKS`.
 @MainActor
 struct AppEnvironment {
     /// Set to anything to run the app with the scripted agent and the fake engine: no agent is
@@ -46,12 +46,30 @@ struct AppEnvironment {
     /// app sends a job to the printer.
     var links: any LinkOpener
     var isScripted: Bool
+    /// Installs what is missing. `nil` in a launch with stand-ins that is not about installing.
+    var installer: ProgramInstaller?
+    /// Whose account each agent works under.
+    var access: AgentAccessSettings
+    /// The model each agent starts a new design with.
+    var models: AgentModelSettings
     /// Something other than a missing program that stops the app from building, to say at launch.
     var problem: String?
     /// Where the programs are looked for.
     var configuration = EngineConfiguration.standard()
 
     private(set) static var shared: AppEnvironment = make()
+
+    /// Once for the whole run: it shows what is under way while the programs are looked for again.
+    private static func connect(_ environment: AppEnvironment) {
+        let setup = AppSetup.shared
+        guard setup.access == nil else { return }
+        setup.access = AgentAccessModel(environment.access)
+        // Through whatever starts the agents, so that a launch with stand-ins asks no real one.
+        setup.models = AgentModels(environment.models) { try await shared.session.agents.models(of: $0) }
+        guard let installer = environment.installer else { return }
+        setup.installs = Installs(installer)
+        Task { await installer.finishChecks() }
+    }
 
     private static func make() -> AppEnvironment {
         let environment = isAsked(scriptedVariable) ? scripted() : real()
@@ -60,7 +78,14 @@ struct AppEnvironment {
         AppSetup.shared.usesTools = !environment.isScripted
         AppSetup.shared.report = environment.configuration.environmentReport()
         let agents = LocatingAgents.configuration(environment.configuration)
-        AppSetup.shared.signIn = Dictionary(uniqueKeysWithValues: AgentKind.allCases.map { ($0, agents.signIn(of: $0)) })
+        if !environment.isScripted {
+            // The user signs in to Codex for this folder, so it is there before they are told how.
+            if agents.codex != nil { try? agents.prepareForSignIn() }
+            AppSetup.shared.signIn = Dictionary(uniqueKeysWithValues: AgentKind.allCases.map { ($0, agents.signIn(of: $0)) })
+        } else {
+            AppSetup.shared.signIn = [.claude: .unknown, .codex: .notSignedIn]
+        }
+        connect(environment)
         AppSetup.shared.problem = environment.problem
         return environment
     }
@@ -111,9 +136,12 @@ struct AppEnvironment {
 
     /// The agents of a launch that is not all stand-ins. A rehearsal, however badly it is asked
     /// for, never gets the live ones.
-    private static func agents(_ configuration: EngineConfiguration) -> any AgentLauncher {
-        isNamed(rehearsalVariable) ? rehearsalAgents() : LocatingAgents(engine: configuration)
+    private static func agents(_ configuration: EngineConfiguration, _ access: AgentAccessSettings) -> any AgentLauncher {
+        isNamed(rehearsalVariable) ? rehearsalAgents() : LocatingAgents(engine: configuration, access: access, unchecked: unchecked)
     }
+
+    /// Programs installed from here that the app will not use yet.
+    private static let unchecked = UncheckedPrograms(defaults: .standard)
 
     private static func rehearsalAgents() -> RehearsalAgents {
         RehearsalAgents(folder: value(of: rehearsalVariable).map { URL(filePath: $0) }, trouble: isAsked(troubleVariable))
@@ -124,14 +152,22 @@ struct AppEnvironment {
     private static func real() -> AppEnvironment {
         let configuration = EngineConfiguration.standard()
         let (template, problem) = template(configuration)
+        // The only place the Keychain and the network are used from. A rehearsal has neither.
+        let isRehearsal = isNamed(rehearsalVariable)
+        let access = AgentAccessSettings(defaults: .standard, keys: isRehearsal ? MemoryKeyStore() : KeychainStore())
+        let models = AgentModelSettings(defaults: .standard)
+        let installer = isRehearsal ? nil : ProgramInstaller(
+            places: .init(applications: URL(filePath: "/Applications"), home: FileManager.default.homeDirectoryForCurrentUser),
+            downloader: WebDownloader(), signatures: MakerSignatures(), unchecked: unchecked)
         let session = SessionEnvironment(
-            agents: agents(configuration),
+            agents: agents(configuration, access),
             makeEngine: { engine(for: $0, configuration) },
             makeToolServer: { try ToolServer(handler: $0) },
             template: template,
             workingFolders: workingFolders(),
-            picture: Pictures.preview)
-        return AppEnvironment(session: session, links: realLinks(), isScripted: false, problem: problem, configuration: configuration)
+            picture: Pictures.preview,
+            models: { models.all })
+        return AppEnvironment(session: session, links: realLinks(), isScripted: false, installer: installer, access: access, models: models, problem: problem, configuration: configuration)
     }
 
     private nonisolated static func engine(for design: DesignLocation, _ configuration: EngineConfiguration) -> any Engine {
@@ -180,8 +216,13 @@ struct AppEnvironment {
     /// What a launch without the real link opener was asked to open. `nil` in an ordinary launch.
     var recordedLinks: [URL]? { (links as? RecordingLinkOpener)?.asked ?? (links as? FakeLinkOpener)?.opened }
 
+    /// Keys saved in a scripted launch are gone with it, and so is what was chosen.
+    private static let scriptedDefaults = UserDefaults(suiteName: "local.3dpo.scripted.\(ProcessInfo.processInfo.processIdentifier)") ?? .standard
+    private static let scriptedAccess = AgentAccessSettings(defaults: scriptedDefaults, keys: MemoryKeyStore())
+    private static let scriptedModels = AgentModelSettings(defaults: scriptedDefaults)
+
     private static func scripted() -> AppEnvironment {
-        let configuration = EngineConfiguration.standard()
+        let configuration = ScriptedInstall.configuration ?? EngineConfiguration.standard()
         let usesRealEngine = isAsked(scriptedEngineVariable)
         let standIn = DesignTemplate(
             code: "\"\"\"block: describe what the part is for and how it is used.\"\"\"\n\nLENGTH = 40\nWIDTH = 20\nHEIGHT = 10\n",
@@ -195,9 +236,10 @@ struct AppEnvironment {
             // Not among the user's own designs, and gone when the system clears its temporary files.
             workingFolders: FileManager.default.temporaryDirectory.appending(component: "3dpo-scripted-\(UUID().uuidString)"),
             picture: Pictures.preview,
+            models: { [scriptedModels] in scriptedModels.all },
             // The recordings were made in a design folder of this name.
             designName: "block")
-        return AppEnvironment(session: session, links: recordsLinks ? recorder : scriptedLinks, isScripted: true, problem: problem, configuration: configuration)
+        return AppEnvironment(session: session, links: recordsLinks ? recorder : scriptedLinks, isScripted: true, installer: ScriptedInstall.installer, access: scriptedAccess, models: scriptedModels, problem: problem, configuration: configuration)
     }
 }
 
@@ -209,19 +251,37 @@ private struct RecordedAgents: AgentLauncher {
         // Slowed down enough to watch.
         return ScriptedAgent(try Fixtures.scriptedSession(name), launch: launch, pace: .milliseconds(30))
     }
+
+    func models(of agent: AgentKind) async throws -> [AgentModel] {
+        [AgentModel(id: "stand-in-large", name: "Stand-in Large"), AgentModel(id: "stand-in-small", name: "Stand-in Small")]
+    }
 }
 
 /// The real agents, looked for each time one is started, so that one installed while the app is
 /// open can be used at once.
 private struct LocatingAgents: AgentLauncher {
     var engine: EngineConfiguration
+    var access: AgentAccessSettings
+    var unchecked: UncheckedPrograms
 
     static func configuration(_ engine: EngineConfiguration) -> LiveAgentLauncher.Configuration {
         .init(claude: try? engine.locate(.claude), codex: try? engine.locate(.codex))
     }
 
-    func makeSession(_ launch: AgentLaunch) throws -> any AgentSession {
-        try LiveAgentLauncher(Self.configuration(engine)).makeSession(launch)
+    func makeSession(_ launch: AgentLaunch) throws -> any AgentSession { try launcher(for: launch.kind).makeSession(launch) }
+    func models(of agent: AgentKind) async throws -> [AgentModel] { try await launcher(for: agent).models(of: agent) }
+
+    private func launcher(for agent: AgentKind) throws -> LiveAgentLauncher {
+        let program: ExternalTool = agent == .claude ? .claude : .codex
+        guard !unchecked.tools.contains(program) else {
+            throw AgentFailure(
+                message: "3-DPO has not been able to confirm who made the \(program.displayName) it installed, so it does not use it. If it is still being installed, wait until that is done. Otherwise remove it and install it again.",
+                sessionEnded: true)
+        }
+        var configuration = Self.configuration(engine)
+        let access = access
+        configuration.key = { try access.keyToUse(for: $0) }
+        return LiveAgentLauncher(configuration)
     }
 }
 

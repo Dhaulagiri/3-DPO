@@ -231,6 +231,7 @@ import Testing
         case .permission: "permission"
         case .permissionWithdrawn: "permissionWithdrawn"
         case .turnFinished: "turnFinished"
+        case .modelSwitched: "modelSwitched"
         case .error: "error"
         }
     }
