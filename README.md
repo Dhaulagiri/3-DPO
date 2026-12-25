@@ -22,9 +22,10 @@ How the code is laid out and checked is in [docs/architecture.md](docs/architect
 
 ## Getting the app
 
-There is no download yet. To build it from this repository you also need Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and [uv](https://docs.astral.sh/uv/):
+There is no download yet. To build it from this repository you also need Xcode and [mise](https://mise.jdx.dev), which installs the versions of Python, uv, XcodeGen, Node and pnpm in `mise.toml`:
 
 ```
+mise install
 uv sync
 (cd app && xcodegen generate)
 xcodebuild -project app/3-DPO.xcodeproj -scheme 3-DPO -derivedDataPath app/build -destination 'platform=macOS' build
