@@ -57,20 +57,20 @@ export const printsInColour: boolean = true;
  * From a real slice, not an estimate: `designs/bumblebee/part.py` as it stands
  * (46.7 × 42.2 × 60 mm, 3 stripes), `3dpo slice` on 24 December 2026. Bambu Lab
  * P2S, 0.4 mm nozzle, "0.20mm Standard", Bambu PLA Basic in every color, no
- * supports. Slice again if the design changes.
+ * supports, purging into the infill. Slice again if the design changes.
  */
 const beePrint = {
-  seconds: 5335,
-  grams: 37.6,
-  metres: 12.42,
+  seconds: 5328,
+  grams: 37.3,
+  metres: 12.32,
   /** What each filament uses, the waste included. */
   filaments: [
-    { colour: 'yellow', grams: 19.6 },
+    { colour: 'yellow', grams: 19.3 },
     { colour: 'black', grams: 11.1 },
     { colour: 'cream', grams: 7.0 },
   ],
   changes: 23,
-  wasted: 19.1,
+  wasted: 18.8,
 };
 const [yellow, black, cream] = beePrint.filaments.map(
   ({ colour, grams }) => `${grams.toFixed(1)}\u00a0g of ${colour}`,
