@@ -58,6 +58,7 @@ class SliceResult:
     filaments: list[FilamentUsage] = field(default_factory=list)
     filament_changes: int = 0  # while it prints
     wasted_grams: float = 0.0  # of `grams`, over every filament
+    change_seconds: float = 0.0  # of `seconds`, spent on the changes and the prime tower
     bodies: list[dict] = field(default_factory=list)  # of a design in several colours, as `bodies.assign` has them
 
 
@@ -148,6 +149,7 @@ def slice_model(
         filaments=used,
         filament_changes=plate.get("filament_change_times", 0),
         wasted_grams=sum(f.wasted_grams for f in used),
+        change_seconds=change_seconds(plate),
         bodies=listed,
     )
     (out_dir / "slice.json").write_text(json.dumps(asdict(sliced) | {"file": str(output)}, indent=2))
@@ -285,6 +287,14 @@ def filament_usage(plate: dict, header: str, names: list[str], colours: list[str
         )
         for used in plate["filaments"]
     ]
+
+
+def change_seconds(plate: dict) -> float:
+    """How long a sliced plate spends on its changes of filament: flushing, and on the prime tower."""
+    if not plate.get("filament_change_times"):
+        return 0.0
+    spent = plate.get("feature_type_times", {})
+    return float(spent.get("Flush", 0) + spent.get("Prime tower", 0))
 
 
 def _header_numbers(header: str, label: str) -> list[float]:

@@ -221,6 +221,8 @@ public struct SliceSummary: Codable, Hashable, Sendable {
     public var filamentChanges: Int?
     /// Grams flushed out at those changes or spent on the prime tower. They are part of `grams`.
     public var wastedGrams: Double?
+    /// How much of `seconds` those changes take. `nil` in a design saved before slices said so.
+    public var changeSeconds: Double?
     /// The bodies of a design in several colours, as they were sliced. Empty for one filament, and
     /// for an imported project.
     public var bodies: [DesignBody]?
@@ -228,7 +230,7 @@ public struct SliceSummary: Codable, Hashable, Sendable {
     public init(
         seconds: Double, grams: Double, metres: Double, layers: Int, presets: SlicePresets,
         warning: String = "", filaments: [FilamentUsage] = [], supports: Supports? = .off,
-        filamentChanges: Int? = nil, wastedGrams: Double? = nil, bodies: [DesignBody]? = nil
+        filamentChanges: Int? = nil, wastedGrams: Double? = nil, changeSeconds: Double? = nil, bodies: [DesignBody]? = nil
     ) {
         self.seconds = seconds
         self.grams = grams
@@ -240,6 +242,7 @@ public struct SliceSummary: Codable, Hashable, Sendable {
         self.supports = supports
         self.filamentChanges = filamentChanges
         self.wastedGrams = wastedGrams
+        self.changeSeconds = changeSeconds
         self.bodies = bodies
     }
 }
@@ -265,6 +268,67 @@ public struct DesignBody: Codable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case label, colour, designColour = "design_colour", slot
     }
+}
+
+/// What the colours of a design will cost to print, as the toolkit works it out from the layers each
+/// body is in. An estimate, there as soon as the part is built: a slice has the real figures.
+public struct ColourCost: Codable, Hashable, Sendable {
+    /// The bodies of one label.
+    public struct Piece: Codable, Hashable, Sendable {
+        public var label: String
+        /// How many layers it is in.
+        public var layers: Int
+        /// Where it begins and ends, in millimetres above the bed.
+        public var low: Double
+        public var high: Double
+        /// The changes of filament that would not be needed if it were in the main colour. None, if
+        /// another piece of its colour is in the same layers.
+        public var changes: Int
+
+        public init(label: String, layers: Int, low: Double, high: Double, changes: Int) {
+            self.label = label
+            self.layers = layers
+            self.low = low
+            self.high = high
+            self.changes = changes
+        }
+    }
+
+    /// Pieces of one filament that lie in the same layers, so that only all of them together cost less.
+    public struct Shared: Codable, Hashable, Sendable {
+        public var labels: [String]
+        public var changes: Int
+
+        public init(labels: [String], changes: Int) {
+            self.labels = labels
+            self.changes = changes
+        }
+    }
+
+    /// How often the printer will change filament.
+    public var changes: Int
+    /// What the changes add to the print time.
+    public var minutes: Double
+    /// The filament they purge.
+    public var grams: Double
+    /// The label of the body in the main colour, the one in the most layers.
+    public var main: String
+    /// One for each label, in the design's order.
+    public var bodies: [Piece]
+    /// `nil` unless some pieces cost much more together than any one does.
+    public var shared: Shared?
+
+    public init(changes: Int, minutes: Double, grams: Double, main: String, bodies: [Piece], shared: Shared? = nil) {
+        self.changes = changes
+        self.minutes = minutes
+        self.grams = grams
+        self.main = main
+        self.bodies = bodies
+        self.shared = shared
+    }
+
+    /// The name of the toolkit's check that says whether this is much.
+    public static let check = "colour changes"
 }
 
 /// The preset names a slice used, as Bambu Studio names them.

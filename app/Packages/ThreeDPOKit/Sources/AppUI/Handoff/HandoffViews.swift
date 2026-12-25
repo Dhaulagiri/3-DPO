@@ -11,17 +11,28 @@ struct FilamentRows: View {
         if summary.filaments.count > 1 {
             ForEach(summary.filaments, id: \.slot) { filament in
                 LabeledContent {
-                    Text("\(filament.gramsText) · \(units.filamentLengthText(metres: filament.metres))").monospacedDigit()
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text("\(filament.gramsText) · \(units.filamentLengthText(metres: filament.metres))")
+                        if let wasted = filament.wastedGrams, wasted > 0 {
+                            Text("\(String(format: "%.1f g", wasted)) purged").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .monospacedDigit()
                 } label: {
-                    Label {
-                        Text(filament.shortName)
-                    } icon: {
-                        Image(systemName: "circle.fill").foregroundStyle(Color(hex: filament.colour) ?? .secondary)
-                            .overlay { Image(systemName: "circle").foregroundStyle(.secondary) }
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Swatch(hex: filament.colour).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(ColorName.of(filament.colour))
+                            Text(filament.shortName).font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                 }
                 .accessibilityElement(children: .combine)
             }
+            if let changes = summary.filamentChanges, let wasted = summary.wastedGrams {
+                FigureCells(figures: [("Color changes", "\(changes)"), ("Purged", String(format: "%.1f g", wasted)), ("In the part", String(format: "%.1f g", max(summary.grams - wasted, 0)))])
+            }
+            if let sentence = summary.purgeSentence { Text(sentence).font(.callout).fixedSize(horizontal: false, vertical: true) }
         }
     }
 }
@@ -42,6 +53,9 @@ struct HandoffRows: View {
                     .buttonStyle(.borderedProminent).tint(look.colours.ownFill)
                     .accessibilityHint(expectation)
                 Text(expectation).font(.caption).foregroundStyle(.secondary)
+                if file.summary.filaments.count > 1 {
+                    Text("In Bambu Connect, match each color to its AMS slot when you send it.").font(.caption).foregroundStyle(.secondary)
+                }
                 if let outcome { OutcomeLine(outcome: outcome, name: file.name) }
             } else {
                 Label("Bambu Connect was not found on this Mac, so the file cannot be handed to it.", systemImage: "exclamationmark.triangle")
@@ -86,12 +100,4 @@ extension FilamentUsage {
 
     /// "Bambu PLA Basic" for "Bambu PLA Basic @BBL P2S".
     var shortName: String { name.firstRange(of: " @").map { String(name[..<$0.lowerBound]) } ?? name }
-}
-
-private extension Color {
-    /// `#RRGGBB`, as the slicer writes a filament's colour.
-    init?(hex: String?) {
-        guard let hex, hex.count == 7, hex.hasPrefix("#"), let value = UInt32(hex.dropFirst(), radix: 16) else { return nil }
-        self.init(.sRGB, red: Double(value >> 16) / 255, green: Double(value >> 8 & 0xFF) / 255, blue: Double(value & 0xFF) / 255)
-    }
 }

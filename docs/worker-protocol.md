@@ -130,6 +130,28 @@ Either may be left out. `colour` is `#RRGGBB`. A label the design does not have 
 
 `ams_slots` under `[printer]` is how many filaments the printer can change between, and 4, one AMS, if it is left out. 0 is a printer without an AMS, which prints in one. A design that needs more filaments than there are fails a check.
 
+### What the colours cost
+
+A build says what the colours of a design in bodies will cost, without slicing it. It is an estimate: the changes are counted from the layers each body is in, and each is reckoned at a minute and a half and 0.43 g, with something for the prime tower, which has to reach the last of them, or at what one took in the design's last slice if that had about as many.
+
+```json
+{"colour_cost": {"changes": 154, "minutes": 239.6, "grams": 70.8, "main": "body",
+                 "bodies": [{"label": "eyes", "layers": 50, "low": 10.32, "high": 20.32, "changes": 32}],
+                 "shared": {"labels": ["horns", "spots", "eyes"], "changes": 124}}}
+```
+
+| Field | |
+|---|---|
+| `changes` | How many times the printer will change filament. |
+| `minutes`, `grams` | What the changes add to the print, and the filament they purge. |
+| `main` | The label of the body in the main colour, which is the one in the most layers. |
+| `bodies` | One entry for each label, in the design's order: how many layers it is in, from `low` to `high` mm above the bed, and how many `changes` would not be needed if it were in the main colour. |
+| `shared` | Pieces of one filament that lie in the same layers, and the changes that would not be needed if all of them were in the main colour. `null` unless that is much more than any one piece accounts for. |
+
+The entries of `bodies` do not add up to `changes`. Two pieces of one colour in the same layers each account for none, because the other would still need them.
+
+It is `null` for a design in one filament. If it has bodies, a full build also has the check `colour changes`, which is a warning above 40 of them.
+
 ## Building
 
 ### `live`
@@ -147,6 +169,7 @@ The slider path. Rebuild with some parameter values replaced, and write the view
 | `size` | `[x, y, z]` of the bounding box in mm. |
 | `volume` | mm³ for a mesh design, `null` for a CAD design, where it is left to the full build. |
 | `bodies`, `filaments` | As under "Bodies and filaments". |
+| `colour_cost` | As under "What the colours cost", or `null`. |
 | `seconds` | `{"exec": …, "total": …}`. |
 
 ### `full`
@@ -166,6 +189,7 @@ The toolkit's own build: STEP, STL, every check, the viewport mesh, and on reque
 | `volume_mm3` | |
 | `solids` | Number of separate solids. Bodies that touch are separate. |
 | `bodies`, `filaments` | As under "Bodies and filaments". |
+| `colour_cost` | As under "What the colours cost", or `null`. |
 | `triangles` | Triangles in the STL. |
 | `checks` | `[{"name", "status", "detail"}]`, with `status` one of `ok`, `warn`, `fail`, `stale`. |
 | `failed` | True if any check has status `fail`. |
@@ -355,6 +379,7 @@ To slice a 3MF project as its designer set it up, changing only the machine:
 | `filaments` | `[{"slot", "name", "grams", "metres", "colour", "wasted_grams"}]`, one per filament used. `colour` is `#RRGGBB` or `null`. |
 | `filament_changes` | How many times the printer changes filament during the print, 0 for one filament. |
 | `wasted_grams` | How much of `grams` does not end up in the part or its supports: what is flushed out of the nozzle at each change, and the prime tower. Each filament's own share is in `filaments`. |
+| `change_seconds` | How much of `seconds` goes on the changes: flushing the nozzle, and the prime tower. |
 | `bodies` | As under "Bodies and filaments". Empty for a project. |
 | `wall_seconds` | How long the slice took. |
 

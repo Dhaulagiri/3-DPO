@@ -26,6 +26,10 @@ public final class AppSetup {
     private static let wasBuiltForDevelopment = false
     #endif
     @ObservationIgnored public var links: (any LinkOpener)?
+    /// The presets in Bambu Studio, once they have been asked for and read.
+    public var catalogue: PrinterCatalogue?
+    /// Reads them, unless that has been done. The app target sets it.
+    @ObservationIgnored public var readCatalogue: () -> Void = {}
     /// Looks for the programs again. The app target sets it.
     @ObservationIgnored public var lookAgain: () -> Void = {}
 
@@ -40,6 +44,9 @@ public final class AppSetup {
         self.links = links
         self.linksAreRecorded = linksAreRecorded
     }
+
+    /// The filaments a printer can be sliced for. None until the presets have been read.
+    func filaments(for printer: PrinterSettings) -> [String] { catalogue?.presets[printer.machine]?.filaments ?? [] }
 
     func isMissing(_ tool: ExternalTool) -> Bool { report.missing.contains(tool) }
 

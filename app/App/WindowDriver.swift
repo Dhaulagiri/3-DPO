@@ -137,6 +137,17 @@ struct WindowDriver {
         return view.accessibilityChildren()?.compactMap { $0 as? NSObject } ?? []
     }
 
+    /// Shows another part of what the inspector holds, a window's height at a time.
+    func scrollInspector(toPage page: Int) {
+        func find(_ view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(find) }
+        // The inspector is at the window's right edge, and its form is the longest thing there.
+        let inspector = find(window.contentView!).filter { !$0.isHiddenOrHasHiddenAncestor }
+            .max { $0.convert($0.bounds, to: nil).maxX * 10 + $0.bounds.height < $1.convert($1.bounds, to: nil).maxX * 10 + $1.bounds.height }
+        guard let inspector, let document = inspector.documentView else { return }
+        let shown = inspector.documentVisibleRect.height, most = max(document.bounds.height - shown, 0), top = min(Double(page) * shown * 0.8, most)
+        document.scroll(CGPoint(x: 0, y: document.isFlipped ? top : most - top))
+    }
+
     // MARK: pictures
 
     /// The design's window with the part in it, drawn by the app: not a picture of the screen.

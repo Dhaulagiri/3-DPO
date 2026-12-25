@@ -34,6 +34,7 @@ private struct DesignForm: View {
         Form {
             if let selection = state.selection { SelectionSection(model: model, selection: selection) }
             PrintSection(model: model)
+            ColorsSection(model: model)
             ParameterSections(model: model)
             ChecksSection(model: model)
             FacesSection(model: model)
@@ -52,7 +53,7 @@ private struct SelectionSection: View {
     var body: some View {
         Section("Selection") {
             VStack(alignment: .leading, spacing: 4) {
-                Text(model.name(of: selection)).accessibilityLabel(model.spokenName(of: selection))
+                Text(model.name(of: selection, withPiece: false)).accessibilityLabel(model.spokenName(of: selection))
                 if let size = model.size(of: selection) {
                     Text(model.state.units.areaText(squareMillimetres: size)).font(.callout).foregroundStyle(.secondary).monospacedDigit()
                         .spoken(model.state.units.spokenAreaText(squareMillimetres: size))
@@ -61,8 +62,12 @@ private struct SelectionSection: View {
                         .spoken(model.spoken(selection.reference.description))
                 }
             }
+            if let piece = model.piece(of: selection) {
+                LabeledContent("Piece") { HStack(spacing: 6) { Swatch(hex: piece.colour); Text("\(piece.name), \(piece.colourName.lowercased())") } }
+                    .accessibilityElement(children: .combine)
+            }
             if selection.reference.signature.isPoint {
-                Text("An imported model has no faces to colour, so this point is not marked on the part.")
+                Text("An imported model has no faces to color, so this point is not marked on the part.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if let parameters {
@@ -123,32 +128,12 @@ private struct PrintSection: View {
 
 /// The figures people print by, together.
 private struct PrintFigures: View {
-    @Environment(\.look) private var look
     let slice: SliceSummary
     let units: DisplayUnits
 
     var body: some View {
-        HStack(spacing: 0) {
-            cell("Print time", slice.timeText)
-            rule
-            cell("Weight", slice.gramsText)
-            rule
-            cell("Filament", units.filamentLengthText(metres: slice.metres))
-        }
-        .fixedSize(horizontal: false, vertical: true)
+        FigureCells(figures: [("Print time", slice.timeText), ("Weight", slice.gramsText), ("Filament", units.filamentLengthText(metres: slice.metres))])
         if slice.hasSupports { Text("With supports").font(.callout).foregroundStyle(.secondary) }
-    }
-
-    private var rule: some View { Rectangle().fill(look.colours.cardBorder).frame(width: 1).padding(.horizontal, 10) }
-
-    private func cell(_ name: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(name).font(look.type.detail).foregroundStyle(.secondary)
-            Text(value).font(look.type.figure).monospacedDigit().textSelection(.enabled)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(name): \(value)")
     }
 }
 
@@ -219,7 +204,7 @@ private struct ChecksSection: View {
             ForEach(checks) { check in
                 Label {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(check.name.prefix(1).uppercased() + check.name.dropFirst())
+                        Text(model.title(of: check))
                         Text(model.shown(check.detail) + (check.status == .stale ? " (written for the earlier values)" : ""))
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
@@ -227,8 +212,9 @@ private struct ChecksSection: View {
                     CheckSymbol(status: check.status)
                 }
                 // Combining the row's parts would leave the symbol out, and with it whether it passed.
-                .spoken("\(check.name.prefix(1).uppercased() + check.name.dropFirst()): \(CheckSymbol(status: check.status).words). \(model.spoken(check.detail))"
+                .spoken("\(model.title(of: check)): \(CheckSymbol(status: check.status).words). \(model.spoken(check.detail))"
                     + (check.status == .stale ? ", written for the earlier values" : ""))
+                if check.name == ColourCost.check, model.coloursCostMuch { CheaperColorsButton(model: model) }
                 if check.name == "overhangs", model.unsupportedOverhang != nil { TreeSupportsButton(model: model) }
             }
         }

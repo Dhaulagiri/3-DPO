@@ -63,10 +63,24 @@ import Testing
         model.choose(.tree)
         #expect(chosen.printers.last?.supports == .tree && model.printer?.settings?.supports == .tree)
         model.choose(.off)
+        model.choose(amsSlots: 0)
+        #expect(chosen.printers.last?.amsSlots == 0 && model.printer?.settings?.amsSlots == 0)
+        model.choose(amsSlots: 0)
+        #expect(chosen.printers.count == 4, "nothing changed")
+        model.choose(amsSlots: 4)
         // The A1 has neither that filament nor that plate.
         model.choose("Bambu Lab A1", for: \.model)
         #expect(chosen.printers.last == PrinterSettings(
             model: "Bambu Lab A1", nozzle: "0.4", plate: "Cool Plate", process: "0.20mm Standard", filament: "Bambu PLA Basic"))
+    }
+
+    @Test func theNumberOfSlotsIsShownWhateverItIs() async {
+        let (model, _) = model()
+        #expect(await panel(model, .printer).popUps.contains("4"))
+        model.printer?.settings?.amsSlots = 0
+        #expect(await panel(model, .printer).popUps.contains("None"))
+        model.printer?.settings?.amsSlots = 5
+        #expect(await panel(model, .printer).popUps.contains("5"))
     }
 
     @Test func thePrinterIsLeftAloneWhileAnAgentWorks() {
@@ -74,6 +88,7 @@ import Testing
         let (model, _) = model(chosen: chosen)
         model.printer?.isBusy = true
         model.choose("Bambu PETG HF", for: \.filament)
+        model.choose(amsSlots: 0)
         model.useUsualPrinter()
         model.printer = nil
         model.choose("Bambu PETG HF", for: \.filament)

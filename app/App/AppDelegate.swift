@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SettingsPresenting {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.activate()
         AppSetup.shared.lookAgain = { AppEnvironment.lookAgain() }
+        AppSetup.shared.readCatalogue = { AppEnvironment.readCatalogue() }
         if AcceptanceRun.startIfAsked() { return }
         ScriptedFiles.makeIfAsked()
         setup.showIfNeeded()

@@ -20,6 +20,19 @@ public enum MeshFixtures {
         mesh(size: size, isCAD: true, bodies: bodies)
     }
 
+    /// The toolkit's own meshes of the small designs in several colours that its tests build
+    /// (tests/coloured_designs.py): a white block with a red dot let into its top, whose top is face
+    /// 8; a cream tag with a black name and an orange rim, whose top is face 69; and a green post with
+    /// black eyes and a cream stripe up its front.
+    public static let dottedBlock = toolkits("dot")
+    public static let nameTag = toolkits("name-tag")
+    public static let post = toolkits("post")
+
+    private static func toolkits(_ name: String) -> ViewportMesh {
+        // Part of this module, so a missing one is a mistake in the package.
+        try! ViewportMesh(contentsOf: Fixtures.folder.appending(components: "meshes", "\(name).pkvm"))
+    }
+
     private static func mesh(size: [Double], isCAD: Bool, bodies: [ViewportMesh.Body] = []) -> ViewportMesh {
         let half = SIMD3<Float>(Float(size[0]) / 2, Float(size[1]) / 2, Float(size[2]) / 2)
         let centre = SIMD3<Float>(0, 0, half.z)

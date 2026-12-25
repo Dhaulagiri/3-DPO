@@ -14,6 +14,21 @@ extension ViewportMesh {
         faces.first { $0.triStart <= triangle && triangle < $0.triStart + $0.triCount }?.index
     }
 
+    /// The triangles in runs of one body each, in order. One run for a part in one filament.
+    var bodyRuns: [(triangles: Range<Int>, body: Int?)] {
+        guard !bodies.isEmpty else { return [(0..<triangleCount, nil)] }
+        var runs: [(triangles: Range<Int>, body: Int?)] = []
+        for face in faces.sorted(by: { $0.triStart < $1.triStart }) where face.triCount > 0 {
+            let end = face.triStart + face.triCount
+            if let last = runs.last, last.body == face.body, last.triangles.upperBound == face.triStart {
+                runs[runs.count - 1].triangles = last.triangles.lowerBound..<end
+            } else {
+                runs.append((face.triStart..<end, face.body))
+            }
+        }
+        return runs
+    }
+
     /// Faces a user can point at. A face that produced no triangles cannot be seen.
     var pickableFaces: [Face] { faces.filter { $0.triCount > 0 } }
 
@@ -70,11 +85,16 @@ extension ViewportMesh {
 
     /// True edges as separate segments, two points each. Seams are left out, as CAD tools do, and
     /// so are the edges derived for a plain mesh, which only speckle an organic surface.
-    var edgeSegments: [SIMD3<Float>] {
+    var edgeSegments: [SIMD3<Float>] { edgeSegments { _ in true } }
+
+    /// Those round one face.
+    func edgeSegments(ofFace face: Int) -> [SIMD3<Float>] { edgeSegments { $0.faces.contains(face) } }
+
+    private func edgeSegments(where isWanted: (Edge) -> Bool) -> [SIMD3<Float>] {
         guard isCAD else { return [] }
         let points = edgePoints
         var segments: [SIMD3<Float>] = []
-        for edge in edges where !edge.seam && !edge.derived && edge.pointCount > 1 {
+        for edge in edges where !edge.seam && !edge.derived && edge.pointCount > 1 && isWanted(edge) {
             let kept = Self.thinned(points[edge.pointStart..<edge.pointStart + edge.pointCount])
             for (a, b) in zip(kept, kept.dropFirst()) { segments += [a, b] }
         }
@@ -113,9 +133,24 @@ struct MeshGeometry {
     let scene: Box
     let positions, normals, indices: MTLBuffer
     let edges, grid: Lines
+    let bodyRuns: [(triangles: Range<Int>, body: Int?)]
     /// Finer lines between the grid's, as graph paper has.
     let fineGrid: Lines
     let light = SoftLight()
+    private let selected = SelectedFace()
+
+    /// The lines round the selected face, kept until another one is selected.
+    private final class SelectedFace {
+        var face: Int?
+        var lines: Lines?
+    }
+
+    func lines(round face: Int, device: MTLDevice) -> Lines {
+        if selected.face == face, let lines = selected.lines { return lines }
+        let lines = Lines(mesh.edgeSegments(ofFace: face), device: device)
+        (selected.face, selected.lines) = (face, lines)
+        return lines
+    }
 
     struct Lines {
         var buffer: MTLBuffer?
@@ -139,6 +174,7 @@ struct MeshGeometry {
             return buffer
         }
         self.mesh = mesh
+        bodyRuns = mesh.bodyRuns
         positions = try copy(.positions)
         normals = try copy(.normals)
         indices = try copy(.indices)

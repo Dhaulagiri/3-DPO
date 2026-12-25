@@ -122,13 +122,16 @@ public struct LiveMesh: Sendable {
     public var bodies: [DesignBody]
     /// What the part is to be printed in, by slot. One filament has no colour.
     public var filaments: [ProjectFilament]
+    /// What the colours will cost. `nil` for one filament.
+    public var colourCost: ColourCost?
 
-    public init(mesh: ViewportMesh, size: [Double], seconds: Double, bodies: [DesignBody] = [], filaments: [ProjectFilament] = []) {
+    public init(mesh: ViewportMesh, size: [Double], seconds: Double, bodies: [DesignBody] = [], filaments: [ProjectFilament] = [], colourCost: ColourCost? = nil) {
         self.mesh = mesh
         self.size = size
         self.seconds = seconds
         self.bodies = bodies
         self.filaments = filaments
+        self.colourCost = colourCost
     }
 }
 
@@ -159,11 +162,13 @@ public struct BuildReport: Sendable {
     public var bodies: [DesignBody]
     /// What the part is to be printed in, by slot. One filament has no colour.
     public var filaments: [ProjectFilament]
+    /// What the colours will cost. `nil` for one filament.
+    public var colourCost: ColourCost?
 
     public init(
         size: [Double], volume: Double, triangles: Int, checks: [Check], mesh: ViewportMesh, stl: URL,
         step: URL? = nil, preview: URL? = nil, parameterEffects: [ParameterEffect] = [], faces: [NamedFace] = [],
-        bodies: [DesignBody] = [], filaments: [ProjectFilament] = []
+        bodies: [DesignBody] = [], filaments: [ProjectFilament] = [], colourCost: ColourCost? = nil
     ) {
         self.size = size
         self.volume = volume
@@ -177,6 +182,7 @@ public struct BuildReport: Sendable {
         self.faces = faces
         self.bodies = bodies
         self.filaments = filaments
+        self.colourCost = colourCost
     }
 
     public var checksFailed: Bool { checks.contains { $0.status == .fail } }

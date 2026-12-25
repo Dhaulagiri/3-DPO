@@ -51,10 +51,11 @@ import build123d
 
 from . import faces, spots, viewport
 from .bodies import Printing, assign, bodies_of, saved
+from .colourcost import colour_cost
 from .config import ConfigError, load_config
 from .design import bed_size, build, is_mesh, run_design
 from .params import apply_overrides, as_json, expect_is_parametric, extract
-from .presets import PresetLibrary, layer_height
+from .presets import PresetError, PresetLibrary, layer_height
 from .render import render
 from .slicer import SliceError, slice_model
 
@@ -95,7 +96,8 @@ def op_live(request: dict) -> dict:
     part, _ = run_design(script, _overrides(request))
     ran = time.perf_counter() - started
     bodies = [] if is_mesh(part) else bodies_of(part)
-    listed, filaments = assign(bodies, _printing(script.parent))
+    printing = _printing(script.parent)
+    listed, filaments = assign(bodies, printing)
     if is_mesh(part):
         faces_written, triangles = viewport.write_mesh(part, mesh_out, str(script))
         size, volume = part.extents.tolist(), float(part.volume)
@@ -103,9 +105,10 @@ def op_live(request: dict) -> dict:
         faces_written, triangles = viewport.write_cad(part, mesh_out, str(script), bodies, listed)
         box = part.bounding_box()
         size, volume = [box.size.X, box.size.Y, box.size.Z], None  # the full build measures the volume
+    cost = colour_cost(bodies, listed, printing.layer, script.parent / "out")
     Last.part, Last.bodies, Last.listed, Last.param_faces = part, bodies, listed, None
     return {
-        "bodies": listed, "filaments": filaments,
+        "bodies": listed, "filaments": filaments, "colour_cost": cost.as_json() if cost else None,
         "faces": faces_written, "triangles": triangles, "size": [round(v, 3) for v in size], "volume": volume,
         "seconds": {"exec": ran, "total": time.perf_counter() - started},
     }
@@ -150,7 +153,7 @@ def op_full(request: dict) -> dict:
         "name": result.name, "size": list(result.size), "volume_mm3": result.volume_mm3, "solids": result.solids,
         "triangles": result.triangles, "checks": checks, "failed": any(check["status"] == "fail" for check in checks),
         "stl": str(result.stl), "step": str(result.step) if result.step else None, "preview": str(preview) if preview else None,
-        "bodies": result.bodies, "filaments": result.filaments,
+        "bodies": result.bodies, "filaments": result.filaments, "colour_cost": result.colour_cost,
         "faces": result.faces, "viewport_triangles": result.viewport_triangles, "param_faces": param_faces,
         "face_list": face_list, "seconds": seconds,
     }
@@ -251,7 +254,8 @@ def op_slice(request: dict) -> dict:
         "file": str(sliced.file), "seconds": sliced.seconds, "grams": sliced.grams, "metres": sliced.metres,
         "layers": sliced.layers, "machine": sliced.machine, "process": sliced.process, "plate": sliced.plate,
         "warning": sliced.warning, "supports": sliced.supports, "filaments": filaments,
-        "filament_changes": sliced.filament_changes, "wasted_grams": sliced.wasted_grams, "bodies": sliced.bodies,
+        "filament_changes": sliced.filament_changes, "wasted_grams": sliced.wasted_grams,
+        "change_seconds": sliced.change_seconds, "bodies": sliced.bodies,
         "wall_seconds": time.perf_counter() - started,
     }
 
@@ -307,8 +311,9 @@ def _printer(workdir: Path) -> tuple[tuple[float, float, float], float]:
 def _printing(folder: Path) -> Printing:
     """What the settings say about colours. A design can be shown without any."""
     try:
-        return Printing.of(load_config(folder))
-    except ConfigError:
+        config = load_config(folder)
+        return Printing.of(config, _printer(folder)[1])
+    except (ConfigError, PresetError):
         return Printing()
 
 

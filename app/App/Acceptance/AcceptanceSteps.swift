@@ -289,4 +289,43 @@ extension AcceptanceRun {
         if !(AppEnvironment.shared.recordedLinks ?? []).isEmpty || state.printFile != nil { problems.append("A print file was prepared without being asked for.") }
         return problems
     }
+
+    // MARK: one starter example
+
+    /// Presses one of the examples in an empty conversation and sends it.
+    func example() async throws -> [String] {
+        guard let example = request.example else { throw CannotRun(reason: "No example was named.") }
+        try await newDocument()
+        let document = try design(), state = document.session.state, driver = try driver, prompt = example.prompt(in: state.units)
+        var problems: [String] = []
+        evidence["example"] = example.name
+        await WindowDriver.wait(.seconds(10)) { driver.control(named: prompt) != nil }
+        if !driver.press(prompt) { problems.append("The example was not offered in the empty conversation.") }
+
+        let turn = try await turn(prompt)
+        evidence["turn"] = turn.evidence
+        problems += turn.problems + part(state)
+        // What the agent could know of colour, in the folder it worked in.
+        let folder = AppEnvironment.workingFolders().appending(component: document.session.record.workingFolder.uuidString)
+        let instructions = (try? String(contentsOf: folder.appending(component: "AGENTS.md"), encoding: .utf8)) ?? ""
+        evidence["guide"] = [
+            "wasThere": FileManager.default.fileExists(atPath: folder.appending(component: Self.guide).path),
+            "wasNamed": instructions.contains(Self.guide),
+        ]
+        let colours = Set(state.bodies.compactMap(\.colour)).count
+        if example.isColoured, state.hasPart, colours < 2 { problems.append("The example asks for more than one colour, and the part has one.") }
+        keepPart(document, as: "example")
+        await picture("1-conversation")
+        driver.choose("Design")
+        for page in 0..<3 {
+            driver.scrollInspector(toPage: page)
+            try? await Task.sleep(for: .milliseconds(400))
+            await picture("1-design-\(page + 1)")
+        }
+        evidence["windowShowed"] = driver.words.filter { $0.contains("olor") }
+        driver.scrollInspector(toPage: 0)
+        return problems
+    }
+
+    private static let guide = "COLOR-GUIDE.md"
 }

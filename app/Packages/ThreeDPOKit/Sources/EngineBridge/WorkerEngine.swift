@@ -204,7 +204,7 @@ public actor WorkerEngine: Engine {
         }
         lastBuild = LastBuild(overrides: overrides, code: code, launch: reply.launch)
         return LiveMesh(mesh: mesh, size: reply.value.size, seconds: reply.value.seconds.total,
-                        bodies: reply.value.bodies ?? [], filaments: reply.value.filaments ?? [])
+                        bodies: reply.value.bodies ?? [], filaments: reply.value.filaments ?? [], colourCost: reply.value.colour_cost)
     }
 
     /// Runs a build that writes a viewport mesh, and reads the mesh.

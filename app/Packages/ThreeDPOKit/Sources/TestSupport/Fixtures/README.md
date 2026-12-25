@@ -112,6 +112,12 @@ writes one file there: every line that passes either way, with the time and who 
 the agent was started. It is refused for a folder inside a checkout, because what it holds is
 unscrubbed. `TrafficLog` in AgentKit says what the file looks like.
 
+## Meshes
+
+`meshes/` holds the toolkit's own `part.pkvm` of the small designs in several colours that its tests
+build, `DOT`, `NAME_TAG` and `POST` in `tests/coloured_designs.py`. The header's `source`, which is a path, has
+been replaced by the design's name.
+
 ## Scrubbing
 
 Every recording goes through `scripts/redact_recording.py` before it is committed: no home-folder

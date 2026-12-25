@@ -32,6 +32,11 @@ final class TestPanel {
     }
 
     func picture() throws -> Picture { try TestWindow.picture(of: window) }
+
+    /// What each pop-up menu is set to.
+    var popUps: [String] {
+        Controls.all(in: window).filter { ($0.element.value(forKey: "accessibilityRole") as? String) == "AXPopUpButton" }.map(\.name)
+    }
 }
 
 /// Compares a window with a committed picture, or makes the picture when `THREEDPO_RECORD_IMAGES`

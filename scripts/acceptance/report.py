@@ -1,7 +1,7 @@
 """The parts of the acceptance run that are not the app's: the model file, the score, the report.
 
     report.py model <folder>                          make model.stl and overhang.stl, plain shapes of our own
-    report.py write <folder> <agent> [--rehearsal] [--stand-in-slicer]
+    report.py write <folder> <agent> [--example] [--rehearsal] [--stand-in-slicer]
                                                       score what the app saved, write report.json and report.md
 
 Run by scripts/acceptance.sh with the toolkit's Python environment. `write` always writes a report,
@@ -215,6 +215,51 @@ def overhang(part: dict) -> float:
     return float(found[1]) if found else 0
 
 
+# --- one starter example -------------------------------------------------------------------------
+
+GUIDE = "COLOR-GUIDE.md"
+
+
+def example(seen, step, folder):
+    part = seen.get("part", {})
+    colours = len({b["colour"] for b in part.get("bodies", [])}) or 1
+    pieces = f"{len(part['bodies'])} pieces in {colours} colors" if part.get("bodies") else "one piece in one color"
+    return (f"“{seen['turn']['prompt']}” made a part of {size(part.get('size'))}, {pieces}, {checks(part)}, and it would take {figures(part)}. "
+            f"The agent's turn took {took(seen['turn']['seconds'])}.")
+
+
+def colour_lines(seen: dict, tools: list[dict]) -> list[str]:
+    """What the colours of the example cost, and whether the agent looked at the guide to them."""
+    part = seen.get("part", {})
+    figures, estimate = part.get("figures", {}), part.get("estimate")
+    lines = ["", "## Its colors", ""]
+    if part.get("bodies"):
+        lines += ["| Piece | Color | Filament number |", "|---|---|---|"]
+        lines += [f"| {b['label']} | {b['colour'] or 'none'} | {b['slot']} |" for b in part["bodies"]]
+    else:
+        lines.append("The part is in one color.")
+    if filaments := figures.get("filaments"):
+        lines += ["", "| Filament | Color | Used | Of that, purged |", "|---|---|---|---|"]
+        lines += [f"| {f['name']} | {f['colour'] or 'none'} | {f['grams']:.1f} g | {f['purged']:.1f} g |" for f in filaments]
+        lines += ["", f"The print takes {took(figures['seconds'])} and {figures['grams']:.1f} g. It has {figures['changes']} color changes, "
+                  f"which take {took(figures['changeSeconds'])} of that time, and {figures['purged']:.1f} g is purged at them."]
+    if estimate:
+        lines += ["", f"Before slicing the app estimated {estimate['changes']} changes, {estimate['minutes']:.0f} min and {estimate['grams']:.0f} g purged."]
+        lines += [f"- {p['label']}: about {p['changes']} of the changes" for p in estimate["pieces"] if p["changes"]]
+
+    guide = seen.get("guide", {})
+    opened = [c for c in tools if GUIDE in c["what"]]
+    told = "The agent was told about the guide to colors" if guide.get("wasNamed") and guide.get("wasThere") else "**The agent was not told about the guide to colors**"
+    if any(c["state"] == "ok" for c in opened):
+        first = next(i for i, c in enumerate(tools) if GUIDE in c["what"])
+        edits = [i for i, c in enumerate(tools) if c["tool"] in ("Edit", "MultiEdit", "Write")]
+        when = "" if not edits else ", before it changed the design" if first < edits[0] else ", after it had begun to change the design"
+        lines += ["", f"{told} (`{GUIDE}`) **and opened it**{when}."]
+    else:
+        lines += ["", f"{told} (`{GUIDE}`). **It was not seen to open it.** Look for the file's name in the list of tools below."]
+    return lines
+
+
 # The number, the app's name for the step, the launch it belongs to, its title, and its words.
 STEPS = [
     (1, "new-design", "new", "Design a tray from a description", new_design),
@@ -226,6 +271,10 @@ STEPS = [
     (7, "print-file", "reopened", "Prepare the print file", print_file),
     (8, "model-file", "model", "Open a model file and add a base", model_file),
     (9, "supports", "model", "Turn on supports for a part that overhangs", supports),
+]
+EXAMPLE_STEPS = [
+    (1, "example", "example", "Make one of the starter examples", example),
+    (2, "example-print-file", "example", "Prepare its print file", print_file),
 ]
 RESULTS = {"passed": "Pass", "failed": "**Fail**", "notRun": "**Not done**"}
 
@@ -239,11 +288,11 @@ def read_phase(folder: Path, name: str) -> dict:
         return {}
 
 
-def gather(folder: Path, stand_in_slicer: bool = False) -> tuple[list[dict], dict[str, dict]]:
+def gather(folder: Path, stand_in_slicer: bool = False, planned=STEPS) -> tuple[list[dict], dict[str, dict]]:
     """Every step with its result and its words, whether or not the app got to it."""
-    phases = {name: read_phase(folder, name) for name in dict.fromkeys(s[2] for s in STEPS)}
+    phases = {name: read_phase(folder, name) for name in dict.fromkeys(s[2] for s in planned)}
     steps = []
-    for number, name, phase, title, describe in STEPS:
+    for number, name, phase, title, describe in planned:
         found = next((s for s in phases[phase].get("steps", []) if s["name"] == name), None)
         step = {"number": number, "name": name, "state": "notRun", "problems": [], "evidence": {}, **(found or {}), "title": title, "seen": "", "standInSlicer": stand_in_slicer}
         if found is None:
@@ -281,6 +330,9 @@ def markdown(steps, phases, agent: str, rehearsal: bool, stand_in_slicer: bool =
 
     calls = [c for p in phases.values() for c in p.get("tools", [])]
     slow = [c for c in calls if c["seconds"] > SLOW]
+    for s in steps:
+        if s["name"] == "example" and s["evidence"].get("part"):
+            lines += colour_lines(s["evidence"], calls)
     lines += ["", "## How long the agent's tools took", ""]
     if calls:
         lines.append(f"The agent used its tools {len(calls)} times. The longest took {took(max(c['seconds'] for c in calls))}.")
@@ -302,8 +354,8 @@ def markdown(steps, phases, agent: str, rehearsal: bool, stand_in_slicer: bool =
     return "\n".join(lines).replace(str(Path.home()), "~") + "\n"
 
 
-def write(folder: Path, agent: str, rehearsal: bool, stand_in_slicer: bool = False) -> int:
-    steps, phases = gather(folder, stand_in_slicer)
+def write(folder: Path, agent: str, rehearsal: bool, stand_in_slicer: bool = False, planned=STEPS) -> int:
+    steps, phases = gather(folder, stand_in_slicer, planned)
     whole = {"agent": agent, "rehearsal": rehearsal, "passed": all(s["state"] == "passed" for s in steps), "steps": steps,
              "phases": {name: {k: v for k, v in p.items() if k != "steps"} for name, p in phases.items()}}
     (folder / "report.json").write_text(json.dumps(whole, indent=2, ensure_ascii=False))
@@ -337,10 +389,11 @@ def main() -> int:
     writing = commands.add_parser("write")
     writing.add_argument("folder", type=Path)
     writing.add_argument("agent", choices=["claude", "codex"])
+    writing.add_argument("--example", action="store_true")
     writing.add_argument("--rehearsal", action="store_true")
     writing.add_argument("--stand-in-slicer", action="store_true")
     asked = parser.parse_args()
-    return make_model(asked.folder) if asked.command == "model" else write(asked.folder, asked.agent, asked.rehearsal, asked.stand_in_slicer)
+    return make_model(asked.folder) if asked.command == "model" else write(asked.folder, asked.agent, asked.rehearsal, asked.stand_in_slicer, EXAMPLE_STEPS if asked.example else STEPS)
 
 
 if __name__ == "__main__":

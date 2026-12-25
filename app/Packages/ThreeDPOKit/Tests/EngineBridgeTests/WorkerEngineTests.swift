@@ -38,7 +38,7 @@ import Testing
             #expect(live.size == [40, 20, 10])
             #expect(live.seconds == 0.02)
             #expect(live.mesh == MeshFixtures.box(size: [40, 20, 10]))
-            #expect(live.bodies == Self.bodies && live.filaments == Self.filaments)
+            #expect(live.bodies == Self.bodies && live.filaments == Self.filaments && live.colourCost == Self.cost)
             let request = try #require(try fake.requests("live").first)
             #expect(request["overrides"] == ["WALL": 3, "LID": false, "OFFSET": [1, 2.5]])
             #expect(request["design"]?.stringValue == fake.design.script.path)
@@ -53,6 +53,10 @@ import Testing
         DesignBody(label: "block", colour: "#FFFFFF", designColour: "#FFFFFF", slot: 1),
         DesignBody(label: "left eye", colour: "#00FF00", designColour: nil, slot: 2),
     ]
+    static let cost = ColourCost(
+        changes: 4, minutes: 6, grams: 2, main: "block",
+        bodies: [.init(label: "block", layers: 25, low: 0, high: 5, changes: 0), .init(label: "left eye", layers: 4, low: 4.2, high: 5, changes: 4)],
+        shared: .init(labels: ["left eye", "right eye"], changes: 4))
     static let filaments = [ProjectFilament(slot: 1, name: "PLA", colour: "#FFFFFF"), ProjectFilament(slot: 2, name: "PLA", colour: "#00FF00")]
 
     @Test func buildsInFull() async throws {
@@ -68,7 +72,7 @@ import Testing
             #expect(report.step?.lastPathComponent == "part.step")
             #expect(report.preview?.lastPathComponent == "preview.png")
             #expect(report.parameterEffects == [ParameterEffect(parameter: "WALL", faces: [4, 5])])
-            #expect(report.bodies == Self.bodies && report.filaments == Self.filaments)
+            #expect(report.bodies == Self.bodies && report.filaments == Self.filaments && report.colourCost == Self.cost)
             #expect(report.faces == Array(repeating: NamedFace(label: "Flat face facing -X", place: "area 200.0 mm2"), count: 6))
         }
     }
@@ -164,7 +168,7 @@ import Testing
             #expect(sliced.summary.supports == .tree)
             #expect(sliced.summary.presets == SlicePresets(machine: "P2S", process: "0.20mm", plate: "Textured PEI Plate"))
             #expect(sliced.summary.filaments == [FilamentUsage(slot: 1, name: "PLA", grams: 2.1, metres: 0.68, wastedGrams: 0.4)])
-            #expect(sliced.summary.filamentChanges == 6 && sliced.summary.wastedGrams == 0.4 && sliced.summary.bodies == Self.bodies)
+            #expect(sliced.summary.filamentChanges == 6 && sliced.summary.wastedGrams == 0.4 && sliced.summary.changeSeconds == 550.5 && sliced.summary.bodies == Self.bodies)
             #expect(sliced.file.lastPathComponent == "tray.gcode.3mf")
             _ = try await engine.slice(SliceRequest(source: .project(URL(filePath: "/work/model.3mf")), plate: 2, filamentForSlot: [1: "Bambu PLA Basic"]))
             let slices = try fake.requests("slice")

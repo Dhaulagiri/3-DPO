@@ -15,14 +15,17 @@ struct WorkingFolder: Sendable {
 
     /// Both agents find their instructions under their own file name.
     static let instructionFiles = ["AGENTS.md", "CLAUDE.md"]
+    /// What an agent reads before it designs in several colours. The instructions name it.
+    static let guideFile = "COLOR-GUIDE.md"
     static let attachmentsFolder = "attachments"
     static let pinPicturesFolder = "pins"
 
     /// Makes the folder, or brings one that is already there into line with the document.
-    func prepare(code: String, printerSettings: String, instructions: String, sources: [String: Data]) throws {
+    func prepare(code: String, printerSettings: String, instructions: String, colorGuide: String, sources: [String: Data]) throws {
         try FileManager.default.createDirectory(at: design.folder, withIntermediateDirectories: true)
         try write(printerSettings: printerSettings)
         try write(instructions: instructions)
+        if !colorGuide.isEmpty { try write(Data(colorGuide.utf8), to: url.appending(component: Self.guideFile)) }
         for (name, data) in sources { try write(data, to: design.folder.appending(component: name)) }
         try write(code: code)
     }

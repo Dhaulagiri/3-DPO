@@ -67,17 +67,16 @@ part = Compound(children=[body, eyes])
 
 - Write `Compound(children=[...])`: without `children=` the names and colours are lost. Cutting,
   joining and mirroring lose them too, so do that first and set the label and colour last.
-- At most four colours, and fewer than that if the request allows. Bodies in the same colour share
-  a filament.
-- Every layer with two colours in it costs a change of filament or two, each about half a gram and
-  a minute and a half. Colour in a few layers, such as lettering let into a flat top or a band
-  right across the part, is cheap. The same colour spread up a tall side costs hours, so tell the
-  user when a part has to have it.
-- Eyes, spots and lettering are inlays in a face that shows, at least 0.6 mm deep and no line of
-  them under 0.8 mm wide. Do not wrap a part in a thin shell of colour.
-- `EXPECT` is about the whole part. Leave out `solids`.
-- `printer.toml` can have the user's own colour for a body, by its label. Keep the labels as they
-  are when you change a design.
+- Before you design or change anything in more than one colour, read `COLOR-GUIDE.md` here. It has
+  layouts that cost little. For a part in one colour, leave it.
+- At most four colours, and fewer if the request allows. Each layer in two of them costs about
+  two minutes and up to a gram, so put colour in few layers: choose a subject and a pose whose own
+  markings stack as bands, and do not cut bands across features that run up the height.
+- After a build read the check `colour changes`. If it warns, rework the layout before you reply, or
+  if the request needs it, tell the user what it costs and offer a cheaper layout.
+- Eyes and lettering are inlays in a face that shows, at least 0.6 mm deep and 0.8 mm wide. Do not
+  wrap a part in a thin shell of colour. `EXPECT` is about the whole part. Leave out `solids`.
+- `printer.toml` can have the user's own colour for a body, by its label, so keep the labels.
 
 ## Imported models
 

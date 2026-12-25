@@ -12,6 +12,7 @@ struct LiveReply: Decodable, Sendable {
     var seconds: Seconds
     var bodies: [DesignBody]?
     var filaments: [ProjectFilament]?
+    var colour_cost: ColourCost?
 }
 
 struct FullReply: Decodable, Sendable {
@@ -29,6 +30,7 @@ struct FullReply: Decodable, Sendable {
     /// Nor these.
     var bodies: [DesignBody]?
     var filaments: [ProjectFilament]?
+    var colour_cost: ColourCost?
 
     /// The design's code runs in the worker and could forge this reply, so the paths in it are
     /// not followed: only the names of the files it says it made, in the design's own `folder`.
@@ -37,7 +39,7 @@ struct FullReply: Decodable, Sendable {
         return BuildReport(
             size: size, volume: volume_mm3, triangles: triangles, checks: checks, mesh: mesh, stl: file(stl),
             step: step.map(file), preview: preview.map(file), parameterEffects: param_faces ?? [], faces: face_list ?? [],
-            bodies: bodies ?? [], filaments: filaments ?? [])
+            bodies: bodies ?? [], filaments: filaments ?? [], colourCost: colour_cost)
     }
 }
 
@@ -189,6 +191,7 @@ struct SliceReply: Decodable, Sendable {
     var supports: Supports
     var filament_changes: Int?
     var wasted_grams: Double?
+    var change_seconds: Double?
     var bodies: [DesignBody]?
 
     var result: SliceResult {
@@ -197,7 +200,7 @@ struct SliceReply: Decodable, Sendable {
                 seconds: seconds, grams: grams, metres: metres, layers: layers,
                 presets: SlicePresets(machine: machine, process: process, plate: plate),
                 warning: abbreviatingHome(warning), filaments: filaments, supports: supports,
-                filamentChanges: filament_changes, wastedGrams: wasted_grams, bodies: bodies),
+                filamentChanges: filament_changes, wastedGrams: wasted_grams, changeSeconds: change_seconds, bodies: bodies),
             file: URL(filePath: file))
     }
 }

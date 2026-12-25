@@ -48,6 +48,8 @@ public final class DesignState {
     /// The bodies of a design in several colours, as the last build that worked had them. Empty for a
     /// part in one filament. `mesh.bodies` are those on screen, which may be an earlier iteration's.
     public var bodies: [DesignBody]
+    /// What the colours of the part will cost, before a slice says. `nil` for a part in one filament.
+    public var colourCost: ColourCost?
     /// Bounding box of the part in millimetres: x, y, z.
     public var size: [Double]?
     public var parameters: [Parameter]
@@ -106,6 +108,7 @@ public final class DesignState {
         mesh: ViewportMesh? = nil,
         faces: [NamedFace] = [],
         bodies: [DesignBody] = [],
+        colourCost: ColourCost? = nil,
         size: [Double]? = nil,
         parameters: [Parameter] = [],
         pendingValues: [String: ParameterValue] = [:],
@@ -138,6 +141,7 @@ public final class DesignState {
         self.mesh = mesh
         self.faces = faces
         self.bodies = bodies
+        self.colourCost = colourCost
         self.size = size
         self.parameters = parameters
         self.pendingValues = pendingValues

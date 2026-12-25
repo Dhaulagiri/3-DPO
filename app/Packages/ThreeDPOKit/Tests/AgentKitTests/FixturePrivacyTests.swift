@@ -160,7 +160,7 @@ import Testing
     }
 }
 
-/// One file under `Fixtures`, as text.
+/// One file under `Fixtures`, as text. A mesh is bytes after its header, which read as nothing in particular.
 struct FixtureFile {
     /// Its path below the fixtures folder.
     var name: String
@@ -172,7 +172,7 @@ struct FixtureFile {
         return try paths.compactMap { path in
             let file = folder.appending(path: path)
             guard try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { return nil }
-            return FixtureFile(name: path, text: try String(contentsOf: file, encoding: .utf8))
+            return FixtureFile(name: path, text: String(decoding: try Data(contentsOf: file), as: UTF8.self))
         }
     }
 

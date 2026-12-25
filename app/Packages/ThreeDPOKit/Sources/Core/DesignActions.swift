@@ -53,6 +53,10 @@ public protocol DesignActions: AnyObject {
     /// the design; not an iteration or an undo step. Ignored during a turn, and while an imported
     /// project is printed with its designer's settings.
     func setSupports(_ supports: Supports)
+    /// Chooses the colour and the filament of one body of a design in several colours, by its label,
+    /// and builds and slices it again. An empty choice leaves both to the design. Saved with the
+    /// design; one undo step and not an iteration. Ignored while `parametersLocked` is true.
+    func setBody(_ label: String, to choice: BodyChoice)
     /// Slices the current part if its figures are stale and sets `DesignState.printFile`. It
     /// stops there. Opening Bambu Connect is a separate click that goes through a `LinkOpener`,
     /// and nothing in the app sends a job to the printer.

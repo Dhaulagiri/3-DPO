@@ -148,13 +148,15 @@ enum Toolkit {
             ]
             #expect(!report.checksFailed, "\(report.checks)")
             #expect(live.bodies == bodies && report.bodies == bodies)
+            #expect(live.colourCost?.changes == 4 && live.colourCost == report.colourCost)
+            #expect(report.checks.first { $0.name == ColourCost.check }?.status == .ok)
             #expect(report.filaments.map(\.name) == ["Bambu PLA Basic", "Bambu PLA Matte"])
             #expect(report.mesh.bodies == bodies.map { .init(label: $0.label, colour: $0.colour) })
             let top = try #require(report.mesh.faces.first { $0.body == 1 })
             #expect(try await engine.describeFace(FacePick(face: top.index)).body == "left eye")
 
             let slice = try await engine.slice(SliceRequest()).summary
-            #expect(slice.bodies == bodies && slice.filamentChanges == 2 && slice.wastedGrams == 1)
+            #expect(slice.bodies == bodies && slice.filamentChanges == 2 && slice.wastedGrams == 1 && slice.changeSeconds == 200)
             #expect(slice.filaments.map(\.colour) == ["#FFFFFF", "#0000FF"])
             #expect(settings.made(slice) && PrinterSettings(toml: toml)?.made(slice) == false)
         }

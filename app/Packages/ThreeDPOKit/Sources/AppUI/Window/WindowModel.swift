@@ -53,6 +53,14 @@ final class WindowModel {
     private func plain(_ toolkitText: String) -> String {
         let sides = ["-Y": "the front", "+Y": "the back", "-X": "the left", "+X": "the right", "+Z": "up", "-Z": "down"]
         return toolkitText.replacing(/facing ([+-][XYZ])\b/) { "facing \(sides[String($0.output.1)]!)" }
+            // The toolkit writes British English, and the app American.
+            .replacing("colour", with: "color").replacing("Colour", with: "Color")
+    }
+
+    /// "Color changes" for the toolkit's "colour changes".
+    func title(of check: Check) -> String {
+        let name = plain(check.name)
+        return name.prefix(1).uppercased() + name.dropFirst()
     }
 
     /// What the window's subtitle says is at work.
@@ -142,8 +150,23 @@ final class WindowModel {
 
     /// The selected face or point in a few words. A face can go when the part changes; the
     /// selection stays to say what was pointed at, and nothing about it is sent.
-    func name(of selection: Selection) -> String {
-        shown(selection.reference.label) + (isGone(selection) ? " (no longer on the part)" : "")
+    ///
+    /// - Parameter withPiece: Begin with the piece it is on, "Rim · Flat face facing up", in a part in
+    ///   several colours.
+    func name(of selection: Selection, withPiece: Bool = true) -> String {
+        let piece = withPiece ? selection.reference.body.map { "\(Piece.name($0)) · " } : nil
+        return (piece ?? "") + shown(selection.reference.label) + (isGone(selection) ? " (no longer on the part)" : "")
+    }
+
+    /// The piece the selected face is on. `nil` in a part in one colour.
+    func piece(of selection: Selection) -> Piece? {
+        selection.reference.body.flatMap { label in pieces.first { $0.label == label } }
+    }
+
+    /// "Rim" for a face of the part on screen, by its index. `nil` in a part in one colour.
+    func pieceName(ofFace index: Int) -> String? {
+        guard let mesh = state.mesh, mesh.faces.indices.contains(index), let body = mesh.faces[index].body, mesh.bodies.indices.contains(body) else { return nil }
+        return Piece.name(mesh.bodies[body].label)
     }
 
     /// The same where there is little room: "Front face", "⌀0.165 in hole". The whole of it is said
@@ -160,7 +183,7 @@ final class WindowModel {
 
     /// The same to be read aloud.
     func spokenName(of selection: Selection) -> String {
-        spoken(selection.reference.label) + (isGone(selection) ? ", no longer on the part" : "")
+        spoken(selection.reference.label) + (selection.reference.body.map { ", on \(Piece.name($0))" } ?? "") + (isGone(selection) ? ", no longer on the part" : "")
     }
 
     /// The selected face's area in square millimetres. What the reference says of the face is

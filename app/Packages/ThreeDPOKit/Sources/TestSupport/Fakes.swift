@@ -37,6 +37,7 @@ public final class RecordingDesignActions: DesignActions {
         case changeModel(MeshOperation)
         case chooseProjectSettings(ProjectSettings)
         case setSupports(Supports)
+        case setBody(String, BodyChoice)
         case preparePrintFile
     }
 
@@ -59,6 +60,7 @@ public final class RecordingDesignActions: DesignActions {
     public func changeModel(_ operation: MeshOperation) { calls.append(.changeModel(operation)) }
     public func chooseProjectSettings(_ settings: ProjectSettings) { calls.append(.chooseProjectSettings(settings)) }
     public func setSupports(_ supports: Supports) { calls.append(.setSupports(supports)) }
+    public func setBody(_ label: String, to choice: BodyChoice) { calls.append(.setBody(label, choice)) }
     public func preparePrintFile() { calls.append(.preparePrintFile) }
 }
 

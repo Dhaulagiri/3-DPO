@@ -5,7 +5,7 @@ import sys
 
 from threedpo.design import build
 from threedpo.params import expect_is_parametric, extract
-from threedpo.template import PART_TEMPLATE, app_instructions
+from threedpo.template import PART_TEMPLATE, app_instructions, color_guide
 
 BED = (256, 256, 256)
 
@@ -83,10 +83,19 @@ def test_the_apps_instructions_name_controls_by_their_labels():
     assert "never by its name in the code" in text
 
 
+def test_the_apps_instructions_say_when_to_read_the_guide_to_colours():
+    text = app_instructions("tray")
+
+    assert text.count("`COLOR-GUIDE.md`") == 1 and "in more than one colour, read `COLOR-GUIDE.md`" in text
+    assert "`colour changes`" in text and "offer a cheaper layout" in text
+    assert len(text.splitlines()) <= 145, "what does not fit belongs in the guide"
+
+
 def test_the_app_can_ask_for_its_templates_as_json():
     out = subprocess.run([sys.executable, "-I", "-m", "threedpo.template", "tray"], capture_output=True, text=True, check=True).stdout
     templates = json.loads(out)
 
     assert templates["part"] == PART_TEMPLATE.format(name="tray")
     assert templates["instructions"] == {"imperial": app_instructions("tray"), "metric": app_instructions("tray", "metric")}
+    assert templates["color_guide"] == color_guide()
     assert "[printer]" in templates["printer"]

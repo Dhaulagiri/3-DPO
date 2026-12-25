@@ -143,6 +143,122 @@ import Testing
         #expect(await again.engine.sliceRequests.isEmpty)
     }
 
+    /// A design in two colours whose figures are the coloured part's.
+    private func coloured(picture: Bool = false) async throws -> Bench {
+        let bench = try Bench(scripts: [
+            try Script.session(turns: [[Script.started("s"), Script.write(Script.block(extra: "# \(FakeEngine.coloursMarker)")), Script.build, Script.ended()]]),
+        ], picture: picture)
+        bench.session.setPrinter(Self.printer)
+        try await bench.turn("A block with a red lid")
+        #expect(bench.state.bodies.map(\.label) == ["block", "lid"] && bench.state.sliceIsCurrent)
+        return bench
+    }
+
+    @Test func whatTheColoursCostIsKnownWhenThePartIsBuilt() async throws {
+        let bench = try await coloured()
+        #expect(bench.state.colourCost?.changes == 10 && bench.state.checks.contains { $0.name == ColourCost.check })
+        let answers = await bench.launcher.sessions[0].notes.compactMap { note -> String? in if case .tool("3dpo_build", let result) = note { result?.text } else { nil } }
+        let answer = try #require(answers.first)
+        #expect(answer.contains("body:    block, #FFFFFF, Bambu PLA Basic (slot 1), the main colour, in 50 layers from 0 to 10 mm up"))
+        #expect(answer.contains("body:    lid, #FF0000, Bambu PLA Basic (slot 2), 10 of the 10 changes of filament, in 10 layers from 8 to 10 mm up"))
+
+        // While a control moves, before there is a full build, and with both in one colour.
+        bench.session.setParameter("HEIGHT", to: .number(14))
+        while bench.state.colourCost?.bodies.last?.high != 14 { try await Task.sleep(for: .milliseconds(1)) }
+        try await bench.settle()
+        bench.session.setBody("lid", to: BodyChoice(colour: "#FFFFFF"))
+        try await bench.settle()
+        #expect(bench.state.colourCost?.changes == 0)
+    }
+
+    @Test func aColourIsChosenAndUndoneAsOneStep() async throws {
+        let bench = try await coloured()
+        bench.session.preparePrintFile()
+        try await bench.settle()
+        let (slices, before) = (await bench.engine.sliceRequests.count, bench.state.sliceSummary)
+
+        // As a colour panel sends them.
+        for colour in ["#0000F0", "#0000F8", "#0000FF"] { bench.session.setBody("lid", to: BodyChoice(colour: colour)) }
+        #expect(bench.state.printer?.bodies == ["lid": BodyChoice(colour: "#0000FF")], "the control has moved at once")
+        #expect(bench.state.printFile == nil && !bench.state.sliceIsCurrent && !bench.session.allowsUndo)
+        try await bench.settle()
+        #expect(bench.state.mesh?.bodies.last?.colour == "#0000FF" && bench.state.sliceIsCurrent)
+        #expect(bench.state.sliceSummary?.filaments.map(\.colour) == ["#FFFFFF", "#0000FF"])
+        #expect(await bench.engine.sliceRequests.count == slices + 1)
+        #expect(bench.iterations.count == 1 && bench.head?.metrics?.slice == bench.state.sliceSummary)
+        #expect(bench.package.printerSettings?.contains("lid = { colour = \"#0000FF\" }") == true)
+        #expect(bench.undo.undoActionName == "Change Color of Lid")
+        #expect(bench.session.record.notesForAgent.last?.contains("“lid” in #0000FF") == true)
+
+        try await bench.undoOnce()
+        #expect(bench.state.printer?.bodies == [:] && bench.state.mesh?.bodies.last?.colour == "#FF0000")
+        #expect(bench.state.sliceIsCurrent && bench.state.sliceSummary == before)
+        #expect(bench.package.printerSettings?.contains("[bodies]\nlid") == false)
+        #expect(bench.notes.last == "Undid Change Color of Lid." && bench.undo.undoActionName == "Agent Change")
+        #expect(bench.session.record.notesForAgent.filter { $0.hasPrefix(AgentText.coloursPrefix) }.count == 1)
+        try await bench.redoOnce()
+        #expect(bench.state.bodies.last?.colour == "#0000FF" && bench.notes.last == "Redid Change Color of Lid.")
+
+        // Undo goes on through the steps before it, and leaves the colour chosen as it is then.
+        try await bench.undoOnce()
+        try await bench.undoOnce()
+        #expect(bench.package.head == nil && !bench.undo.canUndo)
+    }
+
+    @Test func eachControlIsAStepAndTheSupportsAreLeftAlone() async throws {
+        let bench = try await coloured()
+        bench.session.setBody("lid", to: BodyChoice(colour: "#0000FF"))
+        bench.session.setBody("lid", to: BodyChoice(colour: "#0000FF", filament: "Bambu PLA Matte"))
+        bench.session.setBody("block", to: BodyChoice(colour: "#000000"))
+        try await bench.settle()
+        #expect(bench.undo.undoActionName == "Change Color of Block")
+        bench.session.setSupports(.tree)
+        try await bench.settle()
+        try await bench.undoOnce()
+        #expect(bench.undo.undoActionName == "Change Filament of Lid")
+        try await bench.undoOnce()
+        #expect(bench.state.printer?.bodies == ["lid": BodyChoice(colour: "#0000FF")] && bench.state.printer?.supports == .tree)
+
+        // Back where it was before it was saved: nothing to undo and nothing to slice.
+        let slices = await bench.engine.sliceRequests.count
+        bench.session.setBody("lid", to: BodyChoice(colour: "#00FF00"))
+        bench.session.setBody("lid", to: BodyChoice(colour: "#0000FF"))
+        try await bench.settle()
+        #expect(bench.undo.undoActionName == "Change Color of Lid" && bench.state.sliceIsCurrent)
+        #expect(await bench.engine.sliceRequests.count == slices)
+    }
+
+    @Test func thePictureFollowsTheColoursAndSoDoesAnEarlierIteration() async throws {
+        let bench = try await coloured(picture: true)
+        func cached() throws -> String? {
+            let head = try #require(bench.package.head)
+            let mesh = try #require(bench.package.cachedFile(PackageLayout.Cached.mesh, of: head))
+            return try ViewportMesh(data: mesh).bodies.last?.colour
+        }
+        #expect(try cached() == "#FF0000")
+        let changes = bench.changes
+        bench.session.setBody("lid", to: BodyChoice(colour: "#0000FF"))
+        try await bench.settle()
+        #expect(try cached() == "#0000FF" && bench.changes > changes && bench.state.previews.count == 1)
+
+        // The choice is the design's and not an iteration's, so it holds after going back as well.
+        try await bench.set("HEIGHT", to: 14)
+        bench.session.setBody("lid", to: BodyChoice(colour: "#00FF00"))
+        try await bench.settle()
+        bench.session.goBack()
+        try await bench.settle()
+        #expect(bench.state.mesh?.bodies.last?.colour == "#00FF00" && bench.state.sliceIsCurrent)
+        #expect(try cached() == "#00FF00")
+    }
+
+    @Test func coloursAreLockedWhileAnEarlierIterationIsShown() async throws {
+        let bench = try await coloured()
+        try await bench.set("HEIGHT", to: 14)
+        bench.session.preview(bench.iterations[0].id)
+        bench.session.setBody("lid", to: BodyChoice(colour: "#0000FF"))
+        #expect(bench.state.printer?.bodies == [:] && !bench.session.isBusy)
+    }
+
     @Test func theAgentIsToldWhatTheColoursCost() {
         let sliced = AgentText.sliced(DesignFixtures.nameTagSlice)
         #expect(sliced.contains("\n    slot 3: Bambu PLA Basic, #FFA500, 1.5 g, 1.3 g of it wasted\n  changes:  6 changes of filament, 3.9 g wasted on them\n"))

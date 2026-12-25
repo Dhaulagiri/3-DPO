@@ -69,6 +69,18 @@ struct AppEnvironment {
     /// from now on get what was found.
     static func lookAgain() { shared = make() }
 
+    private static var isReadingCatalogue = false
+
+    /// Bambu Studio's presets are a few thousand files, read once and off the main thread.
+    static func readCatalogue() {
+        guard AppSetup.shared.catalogue == nil, !isReadingCatalogue, case .found(let studio, _) = AppSetup.shared.report.tools[.bambuStudio] else { return }
+        isReadingCatalogue = true
+        Task {
+            AppSetup.shared.catalogue = await Task.detached { PresetReader.catalogue(bambuStudio: studio) }.value
+            isReadingCatalogue = false
+        }
+    }
+
     private static func isAsked(_ variable: String) -> Bool { value(of: variable) != nil }
 
     private static func value(of variable: String) -> String? {
@@ -154,7 +166,7 @@ struct AppEnvironment {
     /// Each design is worked on in a folder here, named by an id its document keeps. Everything
     /// in one can be made again from its document. The path has no spaces: it is handed to
     /// command-line programs.
-    private static func workingFolders() -> URL {
+    static func workingFolders() -> URL {
         if let folder = value(of: rehearsalVariable) { return URL(filePath: folder).appending(component: "Designs") }
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
@@ -268,6 +280,7 @@ enum Templates {
     private struct Printed: Decodable {
         var part: String
         var instructions: [String: String]
+        var color_guide: String
         var printer: String?
     }
 
@@ -288,6 +301,6 @@ enum Templates {
         }
         var instructions: [DisplayUnits: String] = [:]
         for units in DisplayUnits.allCases { instructions[units] = printed.instructions[units.rawValue] }
-        return DesignTemplate(code: printed.part, printerSettings: printed.printer ?? AppEnvironment.usualPrinter, instructions: instructions)
+        return DesignTemplate(code: printed.part, printerSettings: printed.printer ?? AppEnvironment.usualPrinter, instructions: instructions, colorGuide: printed.color_guide)
     }
 }

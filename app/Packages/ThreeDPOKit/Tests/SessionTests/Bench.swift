@@ -32,7 +32,8 @@ final class Bench {
     static let template = DesignTemplate(
         code: "\"\"\"part: describe what the part is for.\"\"\"\n\nLENGTH = 40\nWIDTH = 20\nHEIGHT = 10\n",
         printerSettings: "[printer]\nmodel = \"P2S\"\n",
-        instructions: [.imperial: "The user reads sizes in inches.", .metric: "The user reads sizes in millimetres."])
+        instructions: [.imperial: "The user reads sizes in inches.", .metric: "The user reads sizes in millimetres."],
+        colorGuide: "How to lay colour out.")
 
     /// A new design. `fixtures` and `scripts` are the agent sessions it may start, in order.
     convenience init(
