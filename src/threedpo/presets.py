@@ -7,7 +7,6 @@ parent first, then fragments, then the preset's own keys.
 
 import difflib
 import json
-from functools import cache
 from pathlib import Path
 
 KINDS = ("machine", "process", "filament")
@@ -23,14 +22,16 @@ class PresetLibrary:
         if not profiles_dir.is_dir():
             raise PresetError(f"Bambu Studio presets not found at {profiles_dir}.")
         self.profiles_dir = profiles_dir
+        self._tables: dict[str, dict[str, dict]] = {}  # not `functools.cache`, which would keep every library ever made
 
-    @cache
     def _table(self, kind: str) -> dict[str, dict]:
-        table = {}
-        for path in (self.profiles_dir / kind).rglob("*.json"):
-            data = json.loads(path.read_text())
-            table[data.get("name", path.stem)] = data
-        return table
+        if kind not in self._tables:
+            table = {}
+            for path in (self.profiles_dir / kind).rglob("*.json"):
+                data = json.loads(path.read_text())
+                table[data.get("name", path.stem)] = data
+            self._tables[kind] = table
+        return self._tables[kind]
 
     def flatten(self, kind: str, name: str) -> dict:
         table = self._table(kind)

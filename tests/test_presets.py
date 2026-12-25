@@ -1,4 +1,5 @@
 import json
+import weakref
 
 import pytest
 
@@ -49,6 +50,17 @@ def test_resolve_accepts_short_and_full_names(library):
 def test_resolve_rejects_presets_for_other_printers(library):
     with pytest.raises(PresetError, match="No filament preset 'PETG'"):
         library.resolve("filament", "PETG", MACHINE)
+
+
+def test_the_presets_a_library_read_go_when_it_does(tmp_path, library):
+    """The worker makes a library for each slice, and lives for as long as the app."""
+    mine = PresetLibrary(tmp_path)
+    table = mine._table("filament")
+    assert mine._table("filament") is table  # read once
+
+    gone = weakref.ref(mine)
+    del mine
+    assert gone() is None
 
 
 def test_overrides_keep_the_shape_of_the_existing_value():
