@@ -1,0 +1,132 @@
+---
+/** A picture, and the part that was made from it. */
+import { Image } from 'astro:assets';
+import drawing from '../assets/fox-keychain/drawing.svg?url';
+import keychain from '../assets/fox-keychain/keychain.webp';
+import { pictures } from '../data/site';
+---
+
+<section class="pictures" aria-labelledby="pictures-heading">
+  <div class="copy">
+    <h2 id="pictures-heading">{pictures.heading}</h2>
+    <p>{pictures.body}</p>
+  </div>
+  <figure>
+    <div class="pair">
+      <div class="drawing">
+        <img src={drawing} width="400" height="380" alt={pictures.drawingAlt} loading="lazy" />
+        <span class="label">{pictures.drawingLabel}</span>
+      </div>
+      <div class="part">
+        <Image src={keychain} width={600} densities={[1, 2]} alt={pictures.partAlt} />
+        <span class="label">{pictures.partLabel}</span>
+      </div>
+    </div>
+    <figcaption>{pictures.caption}</figcaption>
+  </figure>
+  <dl>
+    {pictures.kinds.map((kind) => (
+      <div>
+        <dt>{kind.name}</dt>
+        <dd>{kind.body}</dd>
+      </div>
+    ))}
+  </dl>
+</section>
+
+<style>
+  .pictures {
+    padding-bottom: clamp(56px, 8vw, 104px);
+  }
+  .copy {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    align-items: end;
+    gap: 16px clamp(28px, 5vw, 72px);
+  }
+  .copy p {
+    max-width: 58ch;
+  }
+  h2 {
+    font-size: clamp(1.75rem, 3.2vw, 2.5rem);
+  }
+  figure {
+    margin: 32px 0 0;
+  }
+  .pair {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    border: 2px solid var(--ink);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .pair > div {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    justify-items: center;
+    align-items: center;
+    gap: 20px;
+    padding: clamp(24px, 4vw, 48px) clamp(20px, 4vw, 48px) 18px;
+  }
+  .drawing {
+    background: #fff;
+    border-right: 2px solid var(--ink);
+  }
+  .part {
+    background: #dfe4e7;
+  }
+  .pair img {
+    display: block;
+    height: auto;
+  }
+  .drawing img {
+    width: min(100%, 260px);
+  }
+  .part img {
+    width: min(100%, 440px);
+  }
+  .label {
+    justify-self: start;
+    color: var(--muted);
+    font-size: 0.9375rem;
+  }
+  figcaption {
+    max-width: 75ch;
+    margin-top: 12px;
+    color: var(--muted);
+    font-size: 0.9375rem;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 24px clamp(24px, 3vw, 40px);
+    margin: 36px 0 0;
+  }
+  dt {
+    font-size: 1.1875rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  dd {
+    margin: 6px 0 0;
+    text-wrap: pretty;
+  }
+  @media (max-width: 820px) {
+    .copy,
+    dl {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 560px) {
+    .pair {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .drawing {
+      border-right: 0;
+      border-bottom: 2px solid var(--ink);
+    }
+    .drawing img {
+      width: min(100%, 200px);
+    }
+  }
+</style>
