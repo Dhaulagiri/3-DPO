@@ -347,8 +347,10 @@ import Testing
         try await expectReference("\(scene.rawValue)-\(dark ? "dark" : "light")", settle: window.settle, picture: window.picture)
     }
 
-    @Test(arguments: Scene.allCases, [false, true])
-    func viewMatchesItsReference(scene: Scene, dark: Bool) async throws {
+    @Test(arguments: Scene.allCases)
+    func viewMatchesItsReference(scene: Scene) async throws { try await Self.expectView(scene, dark: false) }
+
+    static func expectView(_ scene: Scene, dark: Bool) async throws {
         let name = "\(scene.rawValue)-\(dark ? "dark" : "light").png"
         let window = await scene.window(dark: dark)
         let reference = Self.folder.appending(component: name)
@@ -372,5 +374,14 @@ import Testing
             let area = picture.area(differingFrom: expected, by: Self.threshold)
             Issue.record("\(name): \(differing) pixels differ, within \(area); what was drawn is in \(actual.path(percentEncoded: false))")
         }
+    }
+}
+
+/// Every view again in the dark appearance. The pictures take longer than any other suite, and
+/// `scripts/check.sh` gives each suite a process, so the two halves are drawn side by side.
+@MainActor @Suite(.serialized) struct ReferenceImageTestsInDark {
+    @Test(arguments: ReferenceImageTests.Scene.allCases)
+    func viewMatchesItsReference(scene: ReferenceImageTests.Scene) async throws {
+        try await ReferenceImageTests.expectView(scene, dark: true)
     }
 }
