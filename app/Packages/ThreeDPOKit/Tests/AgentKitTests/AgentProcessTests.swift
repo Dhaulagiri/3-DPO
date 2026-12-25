@@ -122,6 +122,13 @@ import Testing
         #expect(process.exit == AgentProcess.Exit(status: nil, signal: SIGKILL))
     }
 
+    @Test func itsLastLineCountsWithoutALineBreak() async throws {
+        let process = try Self.shell("printf 'one\\ntwo'")
+        #expect(await process.nextLine() == Data("one".utf8))
+        #expect(await process.nextLine() == Data("two".utf8))
+        #expect(await process.nextLine() == nil)
+    }
+
     /// An agent that hangs stops reading, and what does not fit in the pipe waits to be written.
     @Test func itCanBeStoppedWhileAWriteToItIsStuck() async throws {
         let process = try Self.shell("echo ready; sleep 300")

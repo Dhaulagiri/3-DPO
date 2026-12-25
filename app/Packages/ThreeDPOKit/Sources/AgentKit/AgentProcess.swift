@@ -268,6 +268,8 @@ final class AgentProcess: Sendable {
             }
             pending.append(contentsOf: rest)
         }
+        // The last line, if the process ended without a line break after it.
+        if !pending.isEmpty { deliver(pending, to: shared) }
     }
 
     private static func deliver(_ line: Data, to shared: Shared) {
