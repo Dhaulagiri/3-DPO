@@ -1,4 +1,4 @@
-"""horned-dinosaur: a chubby little dinosaur lying on its tummy, with three blunt horns, in three colours."""
+"""horned-dinosaur: a chubby little dinosaur lying on its tummy, with three blunt horns."""
 
 import math
 
@@ -31,35 +31,20 @@ knob_radius = 4.5
 knob_ring = FRILL_WIDTH / 2 - 2
 paw_x = body_radius - 5
 horn_tip = 0.3 * HORN_WIDTH
-pupil_width = 0.44 * EYE_WIDTH
 horn_sink = 4  # how deep a horn is rooted in the head
 tail_tip = 4
 tail_end = body_radius + TAIL_LENGTH
 
 # What the finished part must measure, worked out from the requirements and not from the model.
 # Length: from the snout to the end of the tail. Width: paw to paw, or the frill
-# where that is wider. Height: the knob on top of the frill, or the long horns once they reach
+# where that is wider, or its two lowest knobs, which stand 30 degrees up from its sides. Height: the knob on top of the frill, or the long horns once they reach
 # higher.
 brow = Vector(0.38, -0.32, 0.87).normalized()
 horn_lean = Vector(0.22, -0.42, 0.88).normalized()
 nose = Vector(0, -0.7, 0.71).normalized()
 frill_top = frill_z + (knob_ring + knob_radius) * math.cos(frill_tilt) + FRILL_THICKNESS / 2 * math.sin(frill_tilt)
+knobs_width = 2 * (knob_ring * math.cos(math.radians(30)) + knob_radius)
 horn_top = head_z + head_radius * brow.Z + HORN_LENGTH * horn_lean.Z
-
-# Where the colours are. A layer with two colours in it costs a change of filament, about half a gram
-# and a minute and a half, and a layer in one colour costs nothing however far it reaches. So all of
-# the part is cream below the belly line, and all of it is again above the crest line. Between them
-# it is green, and only the pupils are in another colour.
-layer = 0.2
-
-
-def on_a_layer(z):
-    return layer * math.ceil(z / layer - 1e-6)
-
-
-belly_line = on_a_layer(3.4)
-crest_line = on_a_layer(body_z + body_radius - 1.6)  # leaves a round spot on top of the back
-horn_line = min(crest_line, on_a_layer(horn_top - 3))  # lower for the shortest horns, whose tips would stay green
 
 
 # Volume: body and head are balls cut by the bed; where they meet, about 7 % of the body and 22 %
@@ -79,7 +64,7 @@ volume = (
     + 2.5 * math.pi * (0.4 * HORN_WIDTH) ** 2 * HORN_LENGTH
 )
 EXPECT = {
-    "size": (max(2 * paw_x + PAW_WIDTH, FRILL_WIDTH), tail_end - (head_y - head_radius), max(frill_top, horn_top)),
+    "size": (max(2 * paw_x + PAW_WIDTH, FRILL_WIDTH, knobs_width), tail_end - (head_y - head_radius), max(frill_top, horn_top)),
     "volume": (0.92 * volume, 1.08 * volume),
 }
 
@@ -108,8 +93,10 @@ def both_sides(shape):
 
 above_bed = Pos(0, 0, 100) * Box(300, 300, 200)
 
-# Upright, or the kernel's box round what the belly line leaves of it is millimetres too large.
-torso = ball_at((0, 0, body_z), body_radius, (0, 0, 1)) & above_bed
+# Two pieces of one ball: a zone round an upright axis, which the bed can cut without upsetting the
+# kernel's box round it, and a cap with its poles out at the sides, so that none shows on the back.
+torso = Pos(0, 0, body_z) * Sphere(body_radius, arc_size1=-math.degrees(math.asin(sit)), arc_size2=30, align=None)
+torso += ball_at((0, 0, body_z), body_radius, (0, 1, 0)) & Pos(0, 0, body_z + body_radius / 2 + 100) * Box(300, 300, 200)
 head = ball_at((0, head_y, head_z), head_radius, nose) & above_bed
 
 # The frill: a disc with straight sides down to the bed at 45 degrees, and knobs along the top.
@@ -146,38 +133,8 @@ nose_horn = horn(on_the_head(nose, 0), Vector(0, -0.35, 0.94).normalized(), HORN
 
 eye_out = Vector(0.62, -0.68, 0.36)
 eye_at = on_the_head(eye_out, -0.25 * EYE_WIDTH)  # so that a quarter of it stands out
-gaze = Vector(0.4, -0.9, 0.12).normalized()
 eye = ball_at(eye_at, EYE_WIDTH / 2, eye_out.cross(Vector(0, 0, 1)), seam=-eye_out)
-pupil = eye & Plane(eye_at + gaze * 1.5, z_dir=gaze) * Cylinder(pupil_width / 2, EYE_WIDTH, align=(Align.CENTER, Align.CENTER, Align.MIN))
 eyes = both_sides(eye)
-pupils = both_sides(pupil)
 
-dinosaur += eyes + horns + nose_horn
+part = dinosaur + eyes + horns + nose_horn
 
-
-# --- the pieces of colour, each cut out of the whole dinosaur ---
-def above(z):
-    return Pos(0, 0, z) * Box(300, 300, 200, align=(Align.CENTER, Align.CENTER, Align.MIN))
-
-
-crest = frill & above(crest_line)
-back_spot = (torso & above(crest_line)) - frill
-tips = horns & above(horn_line)
-belly = dinosaur - above(belly_line)
-body = dinosaur - crest - back_spot - tips - belly - pupils
-
-# --- the bodies, one for each piece of colour; none overlaps another ---
-GREEN, CREAM, DARK = Color(0x6FA36B), Color(0xF4E3BC), Color(0x2B303B)
-bodies = []
-for shape, label, color in [
-    (body, "body", GREEN),
-    (belly, "belly", CREAM),
-    (tips, "horns", CREAM),
-    (back_spot, "spots", CREAM),
-    (crest, "crest", CREAM),
-    (pupils, "pupils", DARK),
-]:
-    shape.label, shape.color = label, color
-    bodies.append(shape)
-in_colour = Compound(label="horned-dinosaur", children=bodies)
-part = in_colour
