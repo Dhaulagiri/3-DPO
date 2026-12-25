@@ -100,18 +100,22 @@ public struct AgentLaunch: Sendable {
     public var model: String?
     /// How a live agent reaches the app's tools: the helper it launches as its tool server.
     public var toolRelay: ToolRelayCommand?
+    /// Told the process id of a live agent the moment it has started, before it can call a tool.
+    /// The tool server answers that process and what it starts, and nothing else.
+    public var agentStarted: (@Sendable (Int32) -> Void)?
     /// The same tools in process, for the scripted agent, which has no child process.
     public var tools: (any AgentToolHandler)?
 
     public init(
         kind: AgentKind, workingFolder: URL, resumeSessionID: String? = nil, model: String? = nil,
-        toolRelay: ToolRelayCommand? = nil, tools: (any AgentToolHandler)? = nil
+        toolRelay: ToolRelayCommand? = nil, agentStarted: (@Sendable (Int32) -> Void)? = nil, tools: (any AgentToolHandler)? = nil
     ) {
         self.kind = kind
         self.workingFolder = workingFolder
         self.resumeSessionID = resumeSessionID
         self.model = model
         self.toolRelay = toolRelay
+        self.agentStarted = agentStarted
         self.tools = tools
     }
 }

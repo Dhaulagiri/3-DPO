@@ -41,15 +41,16 @@ extension ViewportMesh {
         return box
     }
 
-    /// The pick for a face chosen without a click: the middle of its largest triangle.
+    /// The pick for a face chosen without a click: the middle of its largest triangle,
+    /// or no point if it has none.
     func representativePick(of face: Face) -> FacePick {
-        var largest: Float = -1
+        var largest: Float = 0
         var point = SIMD3<Float>.zero, normal = SIMD3<Float>(0, 0, 1)
         forEachTriangle(in: face.triStart..<face.triStart + face.triCount) { _, a, b, c in
             let cross = simd_cross(b - a, c - a), size = simd_length(cross)
-            if size > largest, size > 0 { largest = size; point = (a + b + c) / 3; normal = cross / size }
+            if size > largest { largest = size; point = (a + b + c) / 3; normal = cross / size }
         }
-        return FacePick(face: face.index, point: point, normal: normal)
+        return largest > 0 ? FacePick(face: face.index, point: point, normal: normal) : FacePick(face: face.index)
     }
 
     /// The pick for a triangle found in the ID buffer: where the ray from the eye meets its plane.

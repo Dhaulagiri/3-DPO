@@ -152,8 +152,6 @@ export type Picture = {
   scale: number;
   /** The selected face. */
   selected?: string;
-  /** Draws each face in its own colour instead of all in one. */
-  inColour?: boolean;
 };
 
 export type Renderer = {
@@ -255,7 +253,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     };
   }
 
-  function draw({ camera, lens, scale, selected, inColour }: Picture) {
+  function draw({ camera, lens, scale, selected }: Picture) {
     if (!shown) return;
     if (gl.isContextLost()) throw new Error('The browser let go of WebGL.');
     const { solid, reach, surface, edges, squares, fine } = shown;
@@ -323,7 +321,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         part.place('color'),
         face.id === selected
           ? look.selected
-          : ((inColour && face.color) || look.part),
+          : (face.color ?? look.part),
       );
       gl.drawArrays(gl.TRIANGLES, face.start, face.count);
     }

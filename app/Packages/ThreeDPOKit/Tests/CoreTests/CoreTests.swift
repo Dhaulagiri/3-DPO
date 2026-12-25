@@ -195,6 +195,25 @@ import Testing
         #expect(again.edges == box.edges)
     }
 
+    @Test func aMeshReadFromAFileIsACopyOfIt() throws {
+        /// The file that the memory holding `data` is mapped from. For other memory the system may name the next file along.
+        func mappedFile(_ data: Data) -> String {
+            var path = [UInt8](repeating: 0, count: Int(MAXPATHLEN))
+            let length = data.withUnsafeBytes {
+                proc_regionfilename(getpid(), UInt64(UInt(bitPattern: $0.baseAddress)), &path, UInt32(path.count))
+            }
+            return String(decoding: path.prefix(Int(max(length, 0))), as: UTF8.self)
+        }
+        let box = MeshFixtures.box(size: [40, 20, 10])
+        let url = FileManager.default.temporaryDirectory.appending(component: "\(UUID()).pkvm")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try box.data.write(to: url)
+        #expect(try mappedFile(Data(contentsOf: url, options: .alwaysMapped)).hasSuffix(url.lastPathComponent))
+        let mesh = try ViewportMesh(contentsOf: url)
+        #expect(mesh == box)
+        #expect(!mappedFile(mesh.data).hasSuffix(url.lastPathComponent))
+    }
+
     @Test func theFacesOfADesignInSeveralColoursSayWhichBodyTheyAreOn() throws {
         let box = MeshFixtures.box(size: [40, 20, 10])
         #expect(box.bodies.isEmpty && box.faces.allSatisfy { $0.body == nil })
@@ -221,6 +240,52 @@ import Testing
         #expect(throws: ViewportMesh.FormatError.unsupportedVersion(2)) { try ViewportMesh(data: newer) }
         let short = MeshFixtures.box(size: [1, 1, 1]).data.dropLast(8)
         #expect(throws: ViewportMesh.FormatError.truncated) { try ViewportMesh(data: Data(short)) }
+    }
+
+    /// A file with one triangle on three vertices, whose header or indices can be made to lie.
+    static func file(_ header: [(String, String)] = [], indices: [UInt32] = [0, 1, 2]) -> Data {
+        var json = """
+            {"cad":true,"vertexCount":3,"triangleCount":1,"edgePointCount":2,"bounds":[[0,0,0],[1,1,0]],\
+            "faces":[{"index":0,"triStart":0,"triCount":1,"type":"plane","area":0.5}],\
+            "edges":[{"index":0,"pointStart":0,"pointCount":2}],\
+            "buffers":{"positions":{"offset":0,"byteLength":36},"normals":{"offset":36,"byteLength":36},\
+            "indices":{"offset":72,"byteLength":12},"edgePoints":{"offset":84,"byteLength":24}}}
+            """
+        for (honest, lie) in header {
+            precondition(json.contains(honest))
+            json = json.replacingOccurrences(of: honest, with: lie)
+        }
+        func bytes(_ numbers: [UInt32]) -> Data { numbers.map(\.littleEndian).withUnsafeBytes { Data($0) } }
+        return Data("PKVM".utf8) + bytes([1, UInt32(json.utf8.count)]) + Data(json.utf8) + Data(count: 72) + bytes(indices) + Data(count: 24)
+    }
+
+    static let lies: [[(String, String)]] = [
+        [(#""vertexCount":3"#, #""vertexCount":\#(Int.max)"#)],
+        [(#""triangleCount":1"#, #""triangleCount":\#(Int.max / 2)"#)],
+        [(#""edgePointCount":2"#, #""edgePointCount":\#(Int.min)"#)],
+        [(#""vertexCount":3"#, #""vertexCount":-3"#), (#""byteLength":36"#, #""byteLength":-36"#)],
+        [(#""offset":36"#, #""offset":\#(Int.max)"#)],
+        [(#""offset":36"#, #""offset":-1"#)],
+        [(#""triStart":0"#, #""triStart":\#(Int.max)"#)],
+        [(#""triCount":1"#, #""triCount":\#(Int.max)"#), (#""triStart":0"#, #""triStart":1"#)],
+        [(#""pointStart":0"#, #""pointStart":\#(Int.max)"#)],
+        [(#""faces":[{"index":0"#, #""faces":[{"index":\#(Int(Int32.max) + 1)"#)],
+        [(#""faces":[{"index":0"#, #""faces":[{"index":-1"#)],
+    ]
+
+    @Test(arguments: lies.indices)
+    func refusesAHeaderWhoseNumbersCannotBeTrue(lie: Int) {
+        #expect(throws: ViewportMesh.FormatError.self) { try ViewportMesh(data: Self.file(Self.lies[lie])) }
+    }
+
+    @Test func refusesATriangleOnAVertexThatIsNotThere() throws {
+        let honest = try ViewportMesh(data: Self.file())
+        #expect(honest.indices == [0, 1, 2] && honest.faceOfTriangle == [0])
+        for vertex in [3, UInt32.max] {
+            #expect(throws: ViewportMesh.FormatError.inconsistent("a triangle uses vertex \(vertex) of 3")) {
+                try ViewportMesh(data: Self.file(indices: [0, vertex, 2]))
+            }
+        }
     }
 }
 

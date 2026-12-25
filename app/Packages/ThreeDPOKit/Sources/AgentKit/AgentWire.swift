@@ -42,7 +42,7 @@ let longestToolDetail = 2000
 /// The working folder as an agent writes it, so that paths inside it can be shown from `./`.
 struct FolderPaths: Sendable {
     /// With and without its symbolic links followed, longest first.
-    private let paths: [String]
+    let paths: [String]
 
     init(_ folder: URL) {
         var paths: Set<String> = [folder.standardizedFileURL.path(percentEncoded: false)]

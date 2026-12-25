@@ -10,7 +10,7 @@ import Foundation
 /// This type is the only place that knows how it is done, which is with macOS's `sandbox-exec`.
 /// Apple calls that tool deprecated, but it needs no entitlement and there is no replacement.
 struct WorkerSandbox: Sendable {
-    /// How to start a program: what `LineProcess` needs.
+    /// How to start a program: what `ChildProcess` needs.
     struct Launch {
         var executable: URL
         var arguments: [String]

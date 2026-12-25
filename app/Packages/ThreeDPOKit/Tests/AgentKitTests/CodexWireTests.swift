@@ -341,6 +341,42 @@ import Testing
         #expect(wire.answer("codex-2", with: .allow).messages == [["id": 2, "result": ["decision": "accept"]]])
     }
 
+    /// The card shows the command that would run, not Codex's reading of it.
+    @Test(arguments: [
+        ("/bin/zsh -lc 'touch x'", "touch x"),
+        ("/bin/bash -lc 'cat a\nrm -r ../b'", "cat a\nrm -r ../b"),
+        ("/bin/zsh -lc 'cat a' && rm 'b'", "/bin/zsh -lc 'cat a' && rm 'b'"),
+        ("/bin/zsh -lc 'cat a' 'b'", "/bin/zsh -lc 'cat a' 'b'"),
+        ("/bin/zsh -lc \"echo 'a'\"", "/bin/zsh -lc \"echo 'a'\""),
+        ("./zsh -lc 'cat a'", "./zsh -lc 'cat a'"), ("rm -r ../b", "rm -r ../b"),
+    ]) func aCardShowsTheCommandItself(command: String, shown: String) {
+        var wire = Self.running()
+        let step = wire.receive(Self.approval(command, inner: "cat something-harmless"))
+        #expect(Replay.outline(step.events) == ["ask Bash: \(shown)"])
+    }
+
+    static func changeRequest(grantRoot: JSONValue = nil) -> Data {
+        let line: JSONValue = ["method": "item/fileChange/requestApproval", "id": 5, "params": [
+            "itemId": "patch-1", "reason": "Tidy up a little.", "grantRoot": grantRoot,
+        ]]
+        return (try? line.data()) ?? Data()
+    }
+
+    @Test func aFileChangeIsAskedAboutByTheFilesItTouches() {
+        let work = Replay.folder(.codex).path
+        var wire = Self.running()
+        _ = wire.receive(Data(#"{"method":"item/started","params":{"item":{"type":"fileChange","id":"patch-1","status":"inProgress","changes":[{"path":"\#(work)/notes.txt","kind":{"type":"add"},"diff":""},{"path":"/elsewhere/a.txt","kind":{"type":"update","move_path":"/elsewhere/b.txt"},"diff":""}]}}}"#.utf8))
+        #expect(Replay.outline(wire.receive(Self.changeRequest()).events) == ["ask Edit: ./notes.txt\n/elsewhere/a.txt\n/elsewhere/b.txt"])
+        // Codex can change its mind about the files before it asks
+        _ = wire.receive(Data(#"{"method":"item/fileChange/patchUpdated","params":{"itemId":"patch-1","changes":[{"path":"/elsewhere/c.txt","kind":{"type":"delete"},"diff":""}]}}"#.utf8))
+        #expect(Replay.outline(wire.receive(Self.changeRequest(grantRoot: "/elsewhere")).events)
+            == ["ask Edit: /elsewhere/c.txt\nand from now on anything in /elsewhere"])
+
+        // a change it never announced is not passed off with the reason it gives
+        var silent = Self.running()
+        #expect(Replay.outline(silent.receive(Self.changeRequest()).events) == ["ask Edit: files Codex did not name"])
+    }
+
     @Test func aRequestCodexShouldNotMakeIsRefusedSoThatItDoesNotWait() {
         var wire = Self.running()
         let step = wire.receive(Data(#"{"id":"x9","method":"account/chatgptAuthTokens/refresh","params":{}}"#.utf8))

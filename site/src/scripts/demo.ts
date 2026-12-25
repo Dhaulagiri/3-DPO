@@ -3,7 +3,7 @@
  * page: it keeps which part is shown, its measurements, the units and the
  * selected face, and writes everything that says something about them. The 3D
  * view is fetched later, and without it the sliders change the tray's flat
- * drawing instead. The dinosaur is fetched when somebody picks it.
+ * drawing instead. A toy is fetched when somebody picks it.
  */
 import { drawTray } from '../lib/drawing.ts';
 import {
@@ -14,13 +14,12 @@ import {
   type Solid,
 } from '../lib/solid.ts';
 import {
-  describeToy,
-  HORNS,
-  hornLengths,
-  startingHorns,
+  choiceText,
+  sizeOfBox,
+  spokenChoice,
   toyLabel,
-  toyMeasurements,
-  type HornLength,
+  toys,
+  type ToyName,
 } from '../lib/toy.ts';
 import {
   buildTray,
@@ -44,7 +43,7 @@ import {
   type Units,
 } from '../lib/units.ts';
 import type { ViewName } from '../lib/camera.ts';
-import { demo, toy, toyInColour } from '../data/site.ts';
+import { demo, shown, toyCopy } from '../data/site.ts';
 import type { View } from './view.ts';
 
 const root = document.querySelector<HTMLElement>('[data-demo]')!;
@@ -54,20 +53,24 @@ const find = <T extends Element = HTMLElement>(selector: string) =>
 const canvas = find<HTMLCanvasElement>('[data-canvas]');
 const caption = find('[data-caption]');
 
-export type Part = 'tray' | 'toy';
+export type Part = 'tray' | ToyName;
+const shownToys = shown.parts.map(([name]) => name).filter((name) => name !== 'tray');
 
 let part: Part = 'tray';
 let tray = startingTray;
-let horns: HornLength = startingHorns;
+/** Which build of each toy is in the view, or was last. */
+const chosen = { dinosaur: toys.dinosaur.choice.start, bee: toys.bee.choice.start };
 let units: Units = 'in';
 let solid: Solid = buildTray(tray);
 let selected: string | undefined;
 let view: View | undefined;
 
 const labelOf = (name: string) =>
-  name in measurements ? measurements[name as Measurement].label : toyLabel(name);
+  part === 'tray' ? measurements[name as Measurement].label : toyLabel(part, name);
 const describe = () =>
-  part === 'tray' ? describeTray(tray, units) : describeToy(horns, units);
+  part === 'tray'
+    ? describeTray(tray, units)
+    : toys[part].describe(sizeOfBox(solid.box), chosen[part], units);
 const selectedFace = () => solid.faces.find(({ id }) => id === selected);
 
 /** Tells a screen reader, politely, once things have stopped moving. */
@@ -109,8 +112,9 @@ function select(id: string | undefined) {
   );
 }
 
-const valueOf = (name: string) =>
-  find(`[data-measurement="${name}"] [data-value]`);
+/** Two parts can have a measurement of the same name. */
+const valueOf = (of: Part, name: string) =>
+  find(`[data-only="${of}"] [data-measurement="${name}"] [data-value]`);
 
 function writeSliders() {
   for (const name of measurementNames) {
@@ -124,27 +128,30 @@ function writeSliders() {
       'aria-valuetext',
       isCount ? String(value) : spokenLength(value, units),
     );
-    valueOf(name).textContent = isCount
+    valueOf('tray', name).textContent = isCount
       ? String(value)
       : lengthNumber(value, units);
   }
-  // The horns' slider moves between the builds there are.
-  const slider = find<HTMLInputElement>(`[name="${HORNS}"]`);
-  slider.value = String(hornLengths.indexOf(horns));
-  slider.setAttribute('aria-valuetext', spokenLength(horns, units));
-  for (const { name, value } of toyMeasurements)
-    valueOf(name).textContent = lengthNumber(name === HORNS ? horns : value, units);
+  for (const toy of shownToys) {
+    const { measurements: all, choice } = toys[toy];
+    // A toy's slider moves between the builds there are.
+    const slider = find<HTMLInputElement>(`[name="${choice.name}"]`);
+    slider.value = String(choice.values.indexOf(chosen[toy]));
+    slider.setAttribute('aria-valuetext', spokenChoice(toy, chosen[toy], units));
+    for (const { name, value } of all)
+      valueOf(toy, name).textContent =
+        name === choice.name ? choiceText(toy, chosen[toy], units) : lengthNumber(value, units);
+  }
 }
 
 function writeFigures() {
-  const isTray = part === 'tray';
-  const { print, printSource, printStale, reset } = isTray ? demo : toy;
+  const { print, printSource, printStale, reset } = part === 'tray' ? demo : toyCopy[part];
   find('[data-figure="time"]').textContent = timeText(print.seconds);
   find('[data-figure="weight"]').textContent = `${print.grams.toFixed(1)} g`;
   find('[data-figure="filament"]').textContent = filamentText(print.metres, units);
   find('[data-print-source]').textContent = printSource;
 
-  const isReal = isTray ? isStartingTray(tray) : horns === startingHorns;
+  const isReal = part === 'tray' ? isStartingTray(tray) : chosen[part] === toys[part].choice.start;
   find('[data-print-real]').hidden = !isReal;
   find('[data-print-stale]').hidden = isReal;
   find('[data-stale-note]').textContent = printStale;
@@ -162,7 +169,7 @@ function write(fits = false) {
   writeSliders();
   writeFigures();
   writeSelection();
-  if (view) view.show(solid, units, fits);
+  if (view) view.show(solid, units, fits, part === 'tray' ? undefined : toys[part].from);
   else drawFlat();
 }
 
@@ -201,7 +208,7 @@ function turnTo(next: Part) {
   part = next;
   root.dataset.part = part;
   find<HTMLInputElement>(`[name="part"][value="${part}"]`).checked = true;
-  find('[data-prompt]').textContent = (part === 'tray' ? demo : toy).prompt;
+  find('[data-prompt]').textContent = (part === 'tray' ? demo : toyCopy[part]).prompt;
   for (const own of root.querySelectorAll<HTMLElement>('[data-only]'))
     own.hidden = own.dataset.only !== part;
   if (part === 'tray') show(buildTray(tray), true);
@@ -215,33 +222,34 @@ export function showTray() {
 }
 
 /** The build that was asked for last, as an earlier one may arrive after it. */
-let asked: HornLength | undefined;
+let asked: string | undefined;
 
-/** Resolves to whether the dinosaur, with these horns, is now in the view. */
-export async function showToy(next: HornLength): Promise<boolean> {
-  asked = next;
-  if (part === 'tray') caption.textContent = toy.loading;
+/** Resolves to whether this build of a toy is now in the view. */
+export async function showToy(toy: ToyName, next: number): Promise<boolean> {
+  const mine = (asked = `${toy} ${next}`);
+  const isNew = part !== toy;
+  if (isNew) caption.textContent = toyCopy[toy].loading;
   try {
     const { loadToy } = await import('./toy.ts');
-    const built = await loadToy(next);
-    if (asked !== next) return false;
+    const built = await loadToy(toy, next);
+    if (asked !== mine) return false;
     writeCaption();
-    horns = next;
-    const isNew = part !== 'toy';
-    if (isNew) turnTo('toy');
+    chosen[toy] = next;
+    if (isNew) turnTo(toy);
     show(built, isNew);
     say(describe());
     return true;
   } catch {
-    if (asked !== next) return false;
-    write(); // Puts the horns' slider back.
+    if (asked !== mine) return false;
+    write(); // Puts the slider back.
     find<HTMLInputElement>(`[name="part"][value="${part}"]`).checked = true;
-    caption.textContent = part === 'tray' ? toy.failed : toy.hornsFailed;
+    caption.textContent = isNew ? toyCopy[toy].failed : toyCopy[toy].choiceFailed;
     say(caption.textContent);
     return false;
   }
 }
-export const currentHorns = () => (part === 'toy' ? horns : undefined);
+/** Which build of a toy the page shows, or would. */
+export const currentChoice = (toy: ToyName) => chosen[toy];
 
 function writeCaption() {
   const isLive = root.hasAttribute('data-live');
@@ -255,9 +263,9 @@ root.addEventListener('input', (event) => {
     write();
   } else if (name === 'part') {
     if (value === 'tray') showTray();
-    else showToy(horns);
-  } else if (name === HORNS) {
-    showToy(hornLengths[valueAsNumber]);
+    else showToy(value as ToyName, chosen[value as ToyName]);
+  } else if (part !== 'tray') {
+    showToy(part, toys[part].choice.values[valueAsNumber]);
   } else {
     changeTray(withMeasurement(tray, name as Measurement, valueAsNumber, units));
   }
@@ -266,9 +274,9 @@ find('[data-controls]').addEventListener('submit', (event) =>
   event.preventDefault(),
 );
 find('[data-reset]').addEventListener('click', () => {
-  const first = part === 'tray' ? measurementNames[0] : HORNS;
+  const first = part === 'tray' ? measurementNames[0] : toys[part].choice.name;
   if (part === 'tray') changeTray(startingTray);
-  else showToy(startingHorns);
+  else showToy(part, toys[part].choice.start);
   // The button goes, and the focus should not go with it.
   find(`[name="${first}"]`).focus({ preventScroll: true });
 });
@@ -295,12 +303,11 @@ async function loadView() {
       canvas,
       marks: find<SVGElement>('[data-marks]'),
       onPick: select,
-      inColour: toyInColour,
       onLive(live) {
         root.toggleAttribute('data-live', live);
         writeCaption();
         // Only the tray has a flat drawing.
-        if (!live && part === 'toy') showTray();
+        if (!live && part !== 'tray') showTray();
         if (!live) drawFlat();
       },
     });

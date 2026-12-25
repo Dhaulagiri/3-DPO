@@ -24,7 +24,7 @@ extension Session {
             try? await Task.sleep(for: pause)
             guard !Task.isCancelled, let self else { return }
             self.commitTimer = nil
-            self.work.add { await self.commitTweak() }
+            self.queueCommit()
         }
         work.add { [self] in await liveRebuild(generation) }
     }
@@ -78,13 +78,17 @@ extension Session {
         guard commitTimer != nil else { return }
         commitTimer?.cancel()
         commitTimer = nil
-        work.add { [self] in await commitTweak() }
+        queueCommit()
+    }
+
+    private func queueCommit() {
+        work.add { [self, asked = restorations] in await commitTweak(asked) }
     }
 
     /// Writes the pending values into the code and records the result. A value that does not
     /// build is not written: it stays in its control with the reason beside it.
-    private func commitTweak() async {
-        guard let engine, !isClosed else { return }
+    private func commitTweak(_ asked: Int) async {
+        guard let engine, !isClosed, asked == restorations else { return }
         let failed = state.failedValue
         var values = state.pendingValues
         if let failed { values[failed.parameter] = nil }
@@ -116,7 +120,7 @@ extension Session {
         if let failed { state.failedValue = failed }
 
         let summary = changed.map { Words.change($0, to: values[$0.name] ?? $0.value, in: state.units) }.joined(separator: ", ")
-        await recordIteration(kind: .tweak, summary: summary, actionName: Words.changeAction(changed.map(\.name)))
+        guard await recordIteration(kind: .tweak, summary: summary, actionName: Words.changeAction(changed.map(\.name)), asked: asked) else { return }
         let told = changed.map { "\($0.name) from \(AgentText.value($0.value)) to \(AgentText.value(values[$0.name] ?? $0.value))" }
         tellAgent("The user changed \(told.joined(separator: ", ")) with the app’s controls, and the code has the new value\(told.count == 1 ? "" : "s").")
         startSlice()

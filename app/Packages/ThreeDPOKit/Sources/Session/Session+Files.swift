@@ -120,10 +120,10 @@ extension Session {
     public func importModel(from file: URL) {
         guard !state.isTurnRunning, !isClosed else { return }
         commitTweakNow()
-        work.add { [self] in
+        work.add { [self, asked = restorations] in
             await prepare()
             endPreview()
-            guard let engine else { return }
+            guard let engine, asked == restorations else { return }
             // The design's code loads its model by a fixed name. A second model under that name
             // would change what the earlier iterations build.
             guard package.sourceFileNames.isEmpty else {
@@ -143,6 +143,7 @@ extension Session {
                 try? folder.write(code: package.code)
                 return fail("\(name) could not be imported: \(error.localizedDescription)", status: "The model could not be imported")
             }
+            guard asked == restorations else { return }
             for stored in [ImportedFiles.mesh, ImportedFiles.project] {
                 let written = folder.design.folder.appending(path: ImportedFiles.path(of: stored))
                 if let data = try? Data(contentsOf: written) { package.setSourceFile(data, named: stored) }
@@ -152,7 +153,7 @@ extension Session {
             showSource()
             record.tweaked = false
             await build(renderPreview: false)
-            await recordIteration(kind: .imported, summary: name)
+            guard await recordIteration(kind: .imported, summary: name, asked: asked) else { return }
             if isFirst {
                 // It may become the document's file name, which cannot have a slash in it.
                 let title = (source.title ?? file.deletingPathExtension().lastPathComponent).replacing("/", with: "-").prefix(80)

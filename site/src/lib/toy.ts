@@ -1,40 +1,77 @@
 /**
- * The horned dinosaur, from `designs/horned-dinosaur/part.py`. The tray is
- * simple enough to work out on the page; this one is not, so the page carries
- * real builds of it, written by `scripts/export_toy.py`, which also describes
- * the files. A length of horn that was not built is not offered.
+ * The toys, from `designs/horned-dinosaur` and `designs/bumblebee`. The tray is
+ * simple enough to work out on the page; these are not, so the page carries
+ * real builds of them, written by `scripts/export_toys.py`, which also
+ * describes the files. A size that was not built is not offered.
  */
-import type { Vec3 } from './camera.ts';
-import type { Face, Solid } from './solid.ts';
-import { spokenLength, spokenSize, type Units } from './units.ts';
+import type { Box, Face, Solid } from './solid.ts';
+import type { Angles, Vec3 } from './camera.ts';
+import { lengthNumber, spokenLength, spokenSize, type Units } from './units.ts';
 
-/** Millimetres. The middle one is the design as it stands. */
-export const hornLengths = [8, 12, 16] as const;
-export type HornLength = (typeof hornLengths)[number];
-export const startingHorns: HornLength = 12;
+type Measurement = { name: string; label: string; value: number; isCount?: boolean };
+export type Toy = {
+  /** Its design's parameters, known before a build of it is fetched. */
+  measurements: Measurement[];
+  /** The one parameter with builds to choose from. The page starts with `start`,
+      which is the design as it stands. */
+  choice: { name: string; values: readonly number[]; start: number };
+  /** Millimetres, of the design as it stands. */
+  size: Vec3;
+  /** Where it is first seen from, if its face is hidden from the usual corner. */
+  from?: Angles;
+  describe(size: Vec3, chosen: number, units: Units): string;
+};
 
-/** Where the page knows the design's measurements before it has fetched it. */
-export const toySize: Vec3 = [43, 68, 43.61];
-export const toyMeasurements = [
-  { name: 'BODY_WIDTH', label: 'Body width', value: 40 },
-  { name: 'HEAD_WIDTH', label: 'Head width', value: 32 },
-  { name: 'FRILL_WIDTH', label: 'Frill width', value: 42 },
-  { name: 'FRILL_THICKNESS', label: 'Frill thickness', value: 6 },
-  { name: 'HORN_LENGTH', label: 'Horn length', value: 12 },
-  { name: 'HORN_WIDTH', label: 'Horn width', value: 8 },
-  { name: 'TAIL_LENGTH', label: 'Tail length', value: 12 },
-  { name: 'PAW_WIDTH', label: 'Paw width', value: 13 },
-  { name: 'EYE_WIDTH', label: 'Eye width', value: 10 },
-];
-/** The one with builds to choose from. */
-export const HORNS = 'HORN_LENGTH';
+export type ToyName = 'dinosaur' | 'bee';
 
-export const toyLabel = (name: string) =>
-  toyMeasurements.find((each) => each.name === name)!.label;
+export const toys: Record<ToyName, Toy> = {
+  dinosaur: {
+    measurements: [
+      { name: 'BODY_WIDTH', label: 'Body width', value: 40 },
+      { name: 'HEAD_WIDTH', label: 'Head width', value: 32 },
+      { name: 'FRILL_WIDTH', label: 'Frill width', value: 42 },
+      { name: 'FRILL_THICKNESS', label: 'Frill thickness', value: 6 },
+      { name: 'HORN_LENGTH', label: 'Horn length', value: 12 },
+      { name: 'HORN_WIDTH', label: 'Horn width', value: 8 },
+      { name: 'TAIL_LENGTH', label: 'Tail length', value: 12 },
+      { name: 'PAW_WIDTH', label: 'Paw width', value: 13 },
+      { name: 'EYE_WIDTH', label: 'Eye width', value: 10 },
+    ],
+    choice: { name: 'HORN_LENGTH', values: [8, 12, 16], start: 12 },
+    size: [43, 68, 43.61],
+    describe: (size, horns, units) =>
+      `A chubby dinosaur lying on its belly, ${spokenSize(size, units)}, with a smile, a scalloped frill, ` +
+      `a short tail and three blunt horns, the long two ${spokenLength(horns, units)}.`,
+  },
+  bee: {
+    measurements: [
+      { name: 'HEIGHT', label: 'Height', value: 60 },
+      { name: 'BODY_WIDTH', label: 'Body width', value: 39 },
+      { name: 'STRIPES', label: 'Stripes', value: 3, isCount: true },
+      { name: 'WING_HEIGHT', label: 'Wing height', value: 13.6 },
+      { name: 'EYE_WIDTH', label: 'Eye width', value: 3.6 },
+    ],
+    choice: { name: 'STRIPES', values: [2, 3, 4], start: 3 },
+    size: [46.7, 42.21, 60],
+    from: { azimuth: -1.25, elevation: 0.25 },
+    describe: (size, stripes, units) =>
+      `A chubby bumblebee sitting upright, ${spokenSize(size, units)}, with ${stripes} black and yellow stripes, ` +
+      `a cream collar and wings, a yellow head with black eyes and a smile, and two short feelers.`,
+  },
+};
 
-export const describeToy = (horns: HornLength, units: Units) =>
-  `A chubby dinosaur lying on its belly, ${spokenSize(toySize, units)}, with a smile, a scalloped frill, ` +
-  `a short tail and three blunt horns, the long two ${spokenLength(horns, units)}.`;
+export const toyLabel = (toy: ToyName, name: string) =>
+  toys[toy].measurements.find((each) => each.name === name)!.label;
+
+/** The chosen measurement, as its row and a screen reader say it. */
+export const choiceText = (toy: ToyName, chosen: number, units: Units) =>
+  isCounted(toy) ? String(chosen) : lengthNumber(chosen, units);
+export const spokenChoice = (toy: ToyName, chosen: number, units: Units) =>
+  isCounted(toy) ? String(chosen) : spokenLength(chosen, units);
+const isCounted = (toy: ToyName) =>
+  toys[toy].measurements.some(({ name, isCount }) => isCount && name === toys[toy].choice.name);
+
+export const sizeOfBox = ({ low, high }: Box) => high.map((end, i) => end - low[i]) as Vec3;
 
 type Header = {
   low: Vec3;
@@ -42,15 +79,16 @@ type Header = {
   volume: number;
   corners: number;
   triangles: number;
+  /** Empty for a part in one filament. */
   bodies: { label: string; color: Vec3 }[];
   parameters: { name: string; label: string; value: number }[];
-  faces: (Omit<Face, 'id' | 'start' | 'count' | 'color'> & { body: number; triangles: number })[];
+  faces: (Omit<Face, 'id' | 'start' | 'count' | 'color'> & { body?: number; triangles: number })[];
   edges: number[];
 };
 
 const STEPS_PER_MM = 100;
 
-/** Reads an unzipped file. The layout is described in `scripts/export_toy.py`. */
+/** Reads an unzipped file. The layout is described in `scripts/export_toys.py`. */
 export function readToy(data: ArrayBuffer): Solid & { header: Header } {
   const jsonLength = new DataView(data).getUint32(0, true);
   const header: Header = JSON.parse(
@@ -102,7 +140,7 @@ export function readToy(data: ArrayBuffer): Solid & { header: Header } {
     const face = {
       ...words,
       id: String(i),
-      color: header.bodies[body].color,
+      color: body === undefined ? undefined : header.bodies[body].color,
       start,
       count: count * 3,
     };

@@ -16,6 +16,8 @@ struct Turn {
     var prompt: String
     var agent: AgentKind
     var planFirst: Bool
+    /// `Session.restorations` when the prompt was sent.
+    var restorations: Int
     /// The assistant's message that text is being added to.
     var streaming: TranscriptItem?
     /// Stop was asked for before the agent had the prompt.
@@ -37,7 +39,7 @@ extension Session {
         // A face that no longer exists is not described to the agent as if it did.
         let selection = state.selection.flatMap { $0.face != nil || $0.reference.signature.isPoint ? $0.reference : nil }
         log(.user(text: text, selection: selection?.label, attachments: prompt.attachments.map(\.lastPathComponent)))
-        turn = Turn(prompt: text, agent: state.agent, planFirst: prompt.planFirst)
+        turn = Turn(prompt: text, agent: state.agent, planFirst: prompt.planFirst, restorations: restorations)
         state.isTurnRunning = true
         state.planIsWaiting = false
         record.planIsWaiting = false
@@ -83,9 +85,11 @@ extension Session {
             state.pendingValues = [:]
             state.failedValue = nil
         }.value
-        guard let turn, isPrepared else { return abandonTurn() }
+        guard let turn, isPrepared, !isClosed else { return abandonTurn() }
+        guard !turn.stopAsked else { return turnEnded(.cancelled) }
         do {
             let agent = try await agentSession(for: turn.agent)
+            guard !isCalledOff else { throw CancellationError() }
             let notes = record.notesForAgent
             let message = compose(text, selection: selection, attachments: folder.attach(attachments), notes: notes, to: agent, planFirst: turn.planFirst)
             try await agent.session.send(message)
@@ -93,11 +97,18 @@ extension Session {
             record.notesForAgent.removeAll { notes.contains($0) }
             if self.turn?.stopAsked == true { await agent.session.cancel() }
         } catch {
+            // An agent that did not start because it was no longer wanted is not a failure.
+            if isClosed { return abandonTurn() }
+            if self.turn?.stopAsked == true { return turnEnded(.cancelled) }
             let reason = (error as? AgentFailure)?.message ?? error.localizedDescription
             fail(reason, status: "\(turn.agent.displayName) could not start")
             abandonTurn()
         }
     }
+
+    /// The prompt is not to be sent any more: the design was closed or the turn stopped while
+    /// the agent was being made ready.
+    private var isCalledOff: Bool { isClosed || turn?.stopAsked == true }
 
     /// Ends a turn the agent never took. The failure has been said already.
     private func abandonTurn() {
@@ -118,7 +129,7 @@ extension Session {
         guard let resume = record.agentSessions[kind] else { return try await startAgent(kind, resuming: nil) }
         do {
             return try await startAgent(kind, resuming: resume)
-        } catch {
+        } catch where !isCalledOff {
             // The agent no longer has that conversation, or cannot start at all. Starting afresh
             // settles which: the second failure is the one to report.
             record.agentSessions[kind] = nil
@@ -129,8 +140,10 @@ extension Session {
     }
 
     private func startAgent(_ kind: AgentKind, resuming resume: String?) async throws -> RunningAgent {
+        guard !isCalledOff else { throw CancellationError() }
         let launch = AgentLaunch(
-            kind: kind, workingFolder: folder.url, resumeSessionID: resume, toolRelay: toolServer?.command, tools: tools)
+            kind: kind, workingFolder: folder.url, resumeSessionID: resume, toolRelay: toolServer?.command,
+            agentStarted: { [weak toolServer] in toolServer?.answer(onlyAgent: $0) }, tools: tools)
         let session = try environment.agents.makeSession(launch)
         // Set before starting: Codex says which session it is while it starts.
         let running = RunningAgent(session: session, kind: kind, isNew: resume == nil)
@@ -141,6 +154,8 @@ extension Session {
         }
         do {
             try await session.start()
+            // `close` ended the agent it found, and nothing else will end one that has started since.
+            if isClosed { throw CancellationError() }
         } catch {
             if agent?.session === session { agent = nil }
             await session.close()
@@ -286,11 +301,16 @@ extension Session {
     /// the code becomes one iteration; one that only asked or answered a question becomes none.
     private func finishTurn(_ turn: Turn, _ status: TurnStatus) async {
         let code = folder.code() ?? package.code
-        let changed = code != package.code
-        if changed {
+        var changed = code != package.code
+        if changed, turn.restorations == restorations {
             record.tweaked = false
-            if built?.hash != WorkingFolder.hash(code) { await build(renderPreview: false) }
-            await recordIteration(kind: .agent, agent: turn.agent, summary: turn.prompt)
+            if !isBuilt(code) { await build(renderPreview: false) }
+            changed = await recordIteration(kind: .agent, agent: turn.agent, summary: turn.prompt, asked: turn.restorations)
+        } else if changed || (built != nil && !isBuilt(code)) {
+            // It tried something, or wrote among the generated files, and put the code back. Or the
+            // user went back to an old version of the file meanwhile, and what it left is dropped.
+            changed = false
+            await adoptHead(tellingAgent: false)
         }
         if turn.planFirst, status == .completed, !changed {
             state.planIsWaiting = true
@@ -299,6 +319,13 @@ extension Session {
         self.turn = nil
         state.isTurnRunning = false
         if changed { startSlice() } else { rest() }
+    }
+
+    /// Whether the last build was of this code and what it exported is still as it left it. The
+    /// slicer reads those files, and an agent can write them.
+    private func isBuilt(_ code: String) -> Bool {
+        guard let built, built.hash == WorkingFolder.hash(code) else { return false }
+        return built.report == nil || built.exported == folder.exportedHash()
     }
 }
 

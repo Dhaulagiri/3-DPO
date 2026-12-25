@@ -17,6 +17,7 @@ import {
   zoom,
   type Lens,
   type Point,
+  type Angles,
   type ViewName,
 } from '../lib/camera.ts';
 import { drawMarks } from '../lib/marks.ts';
@@ -26,8 +27,8 @@ import { gridSpacing, type Units } from '../lib/units.ts';
 import { createRenderer } from './renderer.ts';
 
 export type View = {
-  /** Shows a part. `fits` starts it from the usual corner. */
-  show(solid: Solid, units: Units, fits?: boolean): void;
+  /** Shows a part. `fits` starts it from the usual corner, or `from` elsewhere. */
+  show(solid: Solid, units: Units, fits?: boolean, from?: Angles): void;
   select(face: string | undefined): void;
   look(view: ViewName): void;
   fit(): void;
@@ -39,8 +40,6 @@ type Options = {
   canvas: HTMLCanvasElement;
   marks: SVGElement;
   onPick(face: string | undefined): void;
-  /** Whether a part of several colours is drawn in them. */
-  inColour: boolean;
   /** `true` once a picture is on the canvas, `false` if WebGL lets go of it. */
   onLive(live: boolean): void;
 };
@@ -55,7 +54,7 @@ const margins = (width: number) =>
     ? { top: 66, right: 60, bottom: 140, left: 24 }
     : { top: 64, right: 72, bottom: 136, left: 48 };
 
-export function startView({ canvas, marks, inColour, onPick, onLive }: Options): View {
+export function startView({ canvas, marks, onPick, onLive }: Options): View {
   let renderer = createRenderer(canvas);
   let lens: Lens = { width: 0, height: 0, top: 0, right: 0, bottom: 0, left: 0 };
   let solid: Solid | undefined;
@@ -77,7 +76,6 @@ export function startView({ canvas, marks, inColour, onPick, onLive }: Options):
         lens,
         scale: Math.min(window.devicePixelRatio || 1, 2),
         selected,
-        inColour,
       });
     } catch {
       setLive(false);
@@ -127,14 +125,14 @@ export function startView({ canvas, marks, inColour, onPick, onLive }: Options):
   });
 
   const view: View = {
-    show(next, nextUnits, fits = false) {
+    show(next, nextUnits, fits = false, from?) {
       const isFirst = !solid;
       solid = next;
       units = nextUnits;
       renderer.show(solid, gridSpacing[units]);
       resize();
       if (isFirst || fits) {
-        camera = cornerView(solid.box, lens);
+        camera = frame({ ...cornerView(solid.box, lens), ...from }, solid.box, lens);
         isFitted = true;
       } else if (isFitted) {
         camera = follow(camera, solid.box, lens);

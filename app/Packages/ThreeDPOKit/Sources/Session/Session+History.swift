@@ -6,18 +6,29 @@ extension Session {
     // MARK: DesignActions
 
     public func goBack() {
-        guard let before = package.iterationBeforeHead else { return }
-        restore(before)
+        guard package.iterationBeforeHead != nil else { return }
+        goBack { $0.iterationBeforeHead }
     }
 
     public func restore(_ iteration: Iteration.ID) {
-        guard !state.isTurnRunning, !isClosed, iteration != package.head, package.iteration(iteration) != nil else { return }
+        guard iteration != package.head, package.iteration(iteration) != nil else { return }
+        goBack { package in
+            // Asked for twice, it is there already.
+            let head = package.head.flatMap(package.iteration)
+            return head?.id == iteration || head?.restoredFrom == iteration ? nil : iteration
+        }
+    }
+
+    /// Which iteration to go back to is settled when it is this job's turn: what was waiting
+    /// before it, an earlier press of the same button included, has moved the design by then.
+    private func goBack(to target: @escaping @MainActor (DesignPackage) -> Iteration.ID?) {
+        guard !state.isTurnRunning, !isClosed else { return }
         commitTweakNow()
         withdrawPrintFile()
-        work.add { [self] in
+        work.add { [self, asked = restorations] in
             await prepare()
             endPreview()
-            guard editor.restore(iteration) != nil else { return }
+            guard asked == restorations, let iteration = target(package), editor.restore(iteration) != nil else { return }
             await adoptHead()
         }
     }
@@ -125,6 +136,7 @@ extension Session {
         commitTimer = nil
         if state.isTurnRunning { stop() }
         withdrawPrintFile()
+        restorations += 1
         editor.restoreVersion(version)
         work.add { [self] in
             await prepare()

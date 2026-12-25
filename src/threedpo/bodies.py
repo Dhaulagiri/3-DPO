@@ -21,7 +21,7 @@ from nanocct.BRepTools import BRepTools
 from nanocct.TopoDS import TopoDS_Iterator
 
 from .checks import Check, DesignError, passed
-from .config import AMS_SLOTS, BodyChoice, Config
+from .config import AMS_SLOTS, BodyChoice, Config, too_many_filaments
 from .modelfile import stl_triangles, weld
 
 FOLDER = "bodies"
@@ -173,10 +173,8 @@ def _held(bodies: list[Body], whole: Compound) -> Check:
 def _colours(bodies: list[Body], printing: Printing) -> Check:
     name = "colours"
     listed, filaments = assign(bodies, printing)
-    if len(filaments) > 1 >= printing.slots:
-        return Check(name, "fail", f"{len(filaments)} filaments, and the printer has no AMS to change between them; use one colour")
-    if len(filaments) > printing.slots > 0:
-        return Check(name, "fail", f"{len(filaments)} filaments, and the printer can change between {printing.slots}; use fewer colours")
+    if problem := too_many_filaments(len(filaments), printing.slots):
+        return Check(name, "fail", problem)
     if plain := [body["label"] for body in listed if body["colour"] is None]:
         return Check(name, "warn", f"{_some([f'“{label}” has no colour' for label in dict.fromkeys(plain)])}; give it one")
     by_label: dict[str, set] = {}

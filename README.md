@@ -1,16 +1,49 @@
-# 3-DPO
+<p align="center"><img src="docs/images/icon.svg" width="128" alt="3-DPO icon: an orange printed part with dimension marks in a speech bubble"></p>
 
-Describe a part to an AI coding agent, and get it onto a Bambu Lab P2S without opening Bambu Studio.
+<h1 align="center">3-DPO</h1>
 
-The agent writes the part as [build123d](https://build123d.readthedocs.io) code. `3dpo` checks the geometry, draws a preview, slices it with Bambu Studio's engine running headless, and opens the result in Bambu Connect, where you click Send.
+<p align="center">Describe a part, then print it.</p>
 
-This repository holds the command-line toolkit (`3dpo`) and the Mac app being built on top of it. How the code is laid out and checked is in [docs/architecture.md](docs/architecture.md).
+A Mac app for Bambu Lab printers. You describe the part you need, see it in 3D, adjust it, and send it to the printer without opening Bambu Studio.
 
-## Using it
+![A small-parts tray, 4 × 2.5 × 1 in, with three compartments, shown in 3D beside its print time, weight and measurements](docs/images/app-demo.png)
 
-Open this folder in Claude Code and ask for a part, for example "design a clip that holds a 7 mm cable and screws to my desk, then print it". The `design-print` skill takes it from there.
+*The demo on the [project's page](https://3dpo.brianrunnells.com). The time and weight come from a real slice for a Bambu Lab P2S.*
 
-The same steps by hand:
+The app has Claude or Codex write the part as [build123d](https://build123d.readthedocs.io) code. It checks the geometry, slices the part with Bambu Studio's engine running in the background, and opens the result in Bambu Connect, where you click Send.
+
+How the code is laid out and checked is in [docs/architecture.md](docs/architecture.md).
+
+## Requirements
+
+- A Mac with Apple silicon, running macOS 27 or later
+- Bambu Studio and Bambu Connect, both free from Bambu Lab, with Bambu Connect signed in
+- Claude Code or Codex, signed in with your own account. The app runs it for you and uses that account; you never work in it directly.
+
+## Getting the app
+
+There is no download yet. To build it from this repository you also need Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and [uv](https://docs.astral.sh/uv/):
+
+```
+uv sync
+(cd app && xcodegen generate)
+xcodebuild -project app/3-DPO.xcodeproj -scheme 3-DPO -derivedDataPath app/build -destination 'platform=macOS' build
+open app/build/Build/Products/Debug/3-DPO.app
+```
+
+The first time it opens, it checks for Bambu Studio, Bambu Connect and Claude Code or Codex, and says where to get any that are missing.
+
+## Making a part
+
+1. Choose File > New.
+2. Describe the part with its measurements, for example "A small-parts tray, 4 × 2.5 × 1 in, with three compartments", and press Return.
+3. Turn the part to look at it. Click a face to ask for a change to it, or change a measurement in the Design tab.
+4. Click Prepare Print File to see the print time and filament.
+5. Click Send to Bambu Connect, then click Send there to start the print.
+
+## Without the app
+
+The app is built on a command-line toolkit, `3dpo`, which you can also use on its own. It needs uv and Bambu Studio. Open this folder in Claude Code or Codex and ask for a part, and the agent follows the `design-print` skill. Or run the steps yourself:
 
 ```
 uv run 3dpo new cable-clip      # start designs/cable-clip/part.py
@@ -20,11 +53,7 @@ uv run 3dpo send cable-clip     # open the sliced file in Bambu Connect
 uv run 3dpo presets             # list filaments and processes
 ```
 
-## Requirements
-
-- macOS with [uv](https://docs.astral.sh/uv/)
-- Bambu Studio installed (only its engine is used; the app never opens)
-- Bambu Connect installed and signed in
+The sections below are about the toolkit.
 
 ## Setup
 
@@ -34,7 +63,7 @@ uv run 3dpo presets             # list filaments and processes
 
 ## Several colours
 
-A design can be several bodies, each with a name and a colour, and each is printed in its own filament from the AMS. The preview shows the colours, and `3dpo slice` says what each filament uses, how often the printer changes between them, and how much filament the changes waste. That depends on where the colours are: `designs/horned-dinosaur` takes 38 minutes and 17.9 g in one colour. In three it first took 4 hours 52 minutes and 87 g, of which 68 g was waste. With its cream moved into whole layers it takes 1 hour 26 minutes and 31.9 g, of which 14.2 g is waste.
+A design can be several bodies, each with a name and a colour, and each is printed in its own filament from the AMS. The preview shows the colours, and `3dpo slice` says what each filament uses, how often the printer changes between them, and how much filament the changes waste. That depends on where the colours are. `designs/bumblebee` has its stripes, its collar and its wings in bands right across it, so each band costs one change, and only its face shares layers with another colour. It takes 1 hour 29 minutes and 37.6 g, with 23 changes that waste 19.1 g. With wings that reach 8 mm further up, beside the head, it took 2 hours 40 minutes and 59.4 g, with 63 changes that wasted 40.2 g.
 
 A body is printed in the default filament and in the colour the design gives it. To print it in another without changing the design, name the body in `printer.toml`. In a document of the app that is the design's own file; in this folder it goes for every design with a body of that name.
 

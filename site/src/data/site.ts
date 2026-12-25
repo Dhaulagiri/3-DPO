@@ -24,10 +24,6 @@ export const demo = {
   promptLabel: 'Someone asks:',
   prompt: 'A small-parts tray, 4 × 2.5 × 1 in, with three compartments.',
   partsLabel: 'Part',
-  parts: [
-    ['tray', 'Parts tray'],
-    ['toy', 'Dinosaur'],
-  ],
   viewLabel: '3D view of the part',
   hint: 'Drag to turn it. Click a face to select it.',
   touchHint: 'Drag it sideways to turn it. Tap a face to select it.',
@@ -52,67 +48,68 @@ export const demo = {
 
 /**
  * Whether the app can print in several colors. Leave it off until its screens
- * for them are done. The dinosaur's colors, request and figures and the line
- * about filaments under "Limits" all follow it.
+ * for them are done. The bumblebee, which is in three colors, its requests and
+ * figures, and the line about filaments under "Limits" all follow it.
  */
-export const toyInColour: boolean = false;
+export const printsInColour: boolean = false;
 
 /**
- * From real slices, not estimates: `designs/horned-dinosaur/part.py` as it
- * stands (43 × 68 × 43.6 mm, horns 12 mm), `3dpo slice` on 24 December 2026,
- * with the bodies joined into one and then in their three colors. Bambu Lab P2S,
- * 0.4 mm nozzle, "0.20mm Standard", Bambu PLA Basic, no supports. Slice again
- * if the design changes.
+ * From a real slice, not an estimate: `designs/bumblebee/part.py` as it stands
+ * (46.7 × 42.2 × 60 mm, 3 stripes), `3dpo slice` on 24 December 2026. Bambu Lab
+ * P2S, 0.4 mm nozzle, "0.20mm Standard", Bambu PLA Basic in every color, no
+ * supports. Slice again if the design changes.
  */
-const slicedInOne = { seconds: 2267, grams: 17.9, metres: 5.91 };
-const slicedInColour = {
-  seconds: 5167,
-  grams: 31.9,
-  metres: 10.53,
+const beePrint = {
+  seconds: 5335,
+  grams: 37.6,
+  metres: 12.42,
   /** What each filament uses, the waste included. */
   filaments: [
-    { colour: 'green', grams: 23.1 },
-    { colour: 'cream', grams: 5.4 },
-    { colour: 'black', grams: 3.4 },
+    { colour: 'yellow', grams: 19.6 },
+    { colour: 'black', grams: 11.1 },
+    { colour: 'cream', grams: 7.0 },
   ],
-  changes: 26,
-  wasted: 14.2,
+  changes: 23,
+  wasted: 19.1,
 };
-const [green, cream, black] = slicedInColour.filaments.map(
+const [yellow, black, cream] = beePrint.filaments.map(
   ({ colour, grams }) => `${grams.toFixed(1)}\u00a0g of ${colour}`,
 );
 
-/** Everything the page says that depends on `toyInColour`. */
-export const colourCopy = (inColour: boolean) =>
-  inColour
-    ? {
-        prompt:
-          'A chubby little dinosaur with three horns, about 2.7 in long. Green, with a cream belly, cream tips on the horns and frill, and black eyes.',
-        print: slicedInColour,
-        printSource: `From a real slice in three colors of PLA, with no supports: ${green}, ${cream} and ${black}. The printer changes filament ${slicedInColour.changes} times, and ${slicedInColour.wasted}\u00a0g of the total is wasted on those changes.`,
-        limit: 'It prints one part at a time, in up to four colors if your printer has an AMS.',
-      }
-    : {
-        prompt:
-          'A chubby little dinosaur with three horns, about 2.7 in long. Nothing pointy, it’s for a kid.',
-        print: slicedInOne,
-        printSource: 'From a real slice in one color of PLA, with no supports.',
-        limit: 'It prints one part in one filament at a time.',
-      };
-const inTheseColours = colourCopy(toyInColour);
-
-export const toy = {
-  prompt: inTheseColours.prompt,
-  print: inTheseColours.print,
-  printSource: inTheseColours.printSource,
-  printStale:
-    'The app would slice it again here to get a new time and weight. Only the middle horn length was sliced for this page.',
-  reset: 'Back to the middle horns',
-  readOnly:
-    'The horns come in three lengths here, each built with the same tools the app uses. In the app you can change every number below, and the part is rebuilt on your Mac.',
-  loading: 'Loading the dinosaur…',
-  failed: 'The dinosaur didn’t load. The tray is still here.',
-  hornsFailed: 'That horn length didn’t load, so the current one stays.',
+/** What the page says about each toy while it is in the view. */
+export const toyCopy = {
+  dinosaur: {
+    prompt:
+      'A chubby little dinosaur with three horns, about 2.7 in long. Nothing pointy, it’s for a kid.',
+    /**
+     * From a real slice, not an estimate: `designs/horned-dinosaur/part.py` as
+     * it stands (43 × 68 × 43.6 mm, horns 12 mm), sliced as the bee was.
+     */
+    print: { seconds: 2267, grams: 17.9, metres: 5.91 },
+    printSource: 'From a real slice in one color of PLA, with no supports.',
+    printStale:
+      'The app would slice it again here to get a new time and weight. Only the middle horn length was sliced for this page.',
+    reset: 'Back to the middle horns',
+    readOnly:
+      'The horns come in three lengths here, each built with the same tools the app uses. In the app you can change every number below, and the part is rebuilt on your Mac.',
+    loading: 'Loading the dinosaur…',
+    failed: 'The dinosaur didn’t load.',
+    choiceFailed: 'That horn length didn’t load, so the current one stays.',
+  },
+  bee: {
+    prompt:
+      'A chubby bumblebee, about 2.4 in tall, sitting upright. Yellow and black stripes, with a cream collar and cream wings.',
+    print: beePrint,
+    printSource: `From a real slice in three colors of PLA, with no supports: ${yellow}, ${black} and ${cream}. The printer changes filament ${beePrint.changes} times, and ${beePrint.wasted}\u00a0g of the total is wasted on those changes.`,
+    printStale:
+      'The app would slice it again here to get a new time and weight. Only the bumblebee with three stripes was sliced for this page.',
+    reset: 'Back to three stripes',
+    readOnly:
+      'You can choose two, three or four stripes here, each built with the same tools the app uses. In the app you can change every number below, and the part is rebuilt on your Mac.',
+    loading: 'Loading the bumblebee…',
+    failed: 'The bumblebee didn’t load.',
+    choiceFailed: 'That number of stripes didn’t load, so the current one stays.',
+  },
 };
 
 /** Ready-made requests, played back. Their steps are worded as in the app. */
@@ -120,13 +117,6 @@ export const requests = {
   heading: 'Ask for a change',
   logLabel: 'The recorded exchange',
   note: 'These are recordings, not a live AI. In the app you type your own requests, and they go to Claude or Codex on your Mac.',
-  items: [
-    { id: 'dividers', part: 'tray', text: 'Make the dividers thicker' },
-    { id: 'compartment', part: 'tray', text: 'Add a fourth compartment' },
-    { id: 'dinosaur', part: 'tray', text: 'Can you make a dinosaur? With horns!' },
-    { id: 'bigger', part: 'toy', text: 'Give it bigger horns' },
-    { id: 'smaller', part: 'toy', text: 'Make the horns shorter' },
-  ],
   steps: {
     edit: ['Read part.py', 'Edited part.py', 'Built the part and ran the checks'],
     make: ['Wrote part.py', 'Built the part and ran the checks'],
@@ -142,11 +132,47 @@ export const requests = {
       `Here’s a dinosaur with three horns, ${length} long. It lies flat on its belly, so it prints without supports.`,
     horns: (now: string, before: string) =>
       `The two long horns are now ${now}. They were ${before}, and the nose horn changed to match.`,
+    bee: (height: string) =>
+      `Here’s a bumblebee, ${height} tall, in yellow, black and cream. It sits on a flat base, so it prints without supports.`,
+    stripes: (now: number, before: number) =>
+      `It has ${now} stripes now. It had ${before}. The body is the same height, so each stripe is ${now > before ? 'narrower' : 'wider'}.`,
+    mostStripes: 'That’s the most stripes on this page.',
+    fewestStripes: 'That’s the fewest stripes on this page.',
     longest: 'That’s the longest horn length on this page.',
     shortest: 'That’s the shortest horn length on this page.',
     failed: 'That one didn’t load. Try it again in a moment.',
   },
 };
+
+type PartName = 'tray' | 'dinosaur' | 'bee';
+type Request = { id: string; part: PartName; text: string };
+
+/** Everything on the page that depends on `printsInColour`. */
+export const colourCopy = (inColour: boolean) => {
+  const parts: [PartName, string][] = [
+    ['tray', 'Parts tray'],
+    ['dinosaur', 'Dinosaur'],
+  ];
+  const asks: Request[] = [
+    { id: 'dividers', part: 'tray', text: 'Make the dividers thicker' },
+    { id: 'compartment', part: 'tray', text: 'Add a fourth compartment' },
+    { id: 'dinosaur', part: 'tray', text: 'Can you make a dinosaur? With horns!' },
+    { id: 'bigger', part: 'dinosaur', text: 'Give it bigger horns' },
+    { id: 'smaller', part: 'dinosaur', text: 'Make the horns shorter' },
+  ];
+  if (!inColour) return { parts, asks, limit: 'It prints one part in one filament at a time.' };
+  return {
+    parts: [...parts, ['bee', 'Bumblebee'] as [PartName, string]],
+    asks: [
+      ...asks,
+      { id: 'bee', part: 'tray', text: 'Make a bumblebee in yellow and black' },
+      { id: 'more-stripes', part: 'bee', text: 'Add another stripe' },
+      { id: 'fewer-stripes', part: 'bee', text: 'Use one less stripe' },
+    ] as Request[],
+    limit: 'It prints one part at a time, in up to four colors if your printer has an AMS.',
+  };
+};
+export const shown = colourCopy(printsInColour);
 
 export const steps = {
   heading: 'How it works',
@@ -244,7 +270,7 @@ export const needs = {
   heading: 'What you will need',
   items: [
     'A Mac with Apple silicon, running macOS 27 or later.',
-    'A Bambu Lab P2S printer.',
+    'A Bambu Lab printer.',
     'Bambu Studio and Bambu Connect, both free from Bambu Lab.',
     'Claude Code or Codex, signed in with your own account.',
   ],
@@ -253,8 +279,8 @@ export const needs = {
 export const limits = {
   heading: 'Limits',
   items: [
-    inTheseColours.limit,
-    'It’s built for the Bambu Lab P2S, which is the printer I have.',
+    shown.limit,
+    'I’ve only tested it on a Bambu Lab P2S, which is the printer I have. Other Bambu Lab printers can be chosen in Settings.',
   ],
 };
 

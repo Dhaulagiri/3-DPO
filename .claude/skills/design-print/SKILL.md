@@ -1,11 +1,11 @@
 ---
 name: design-print
-description: Design a 3D-printable part from a description, check it, slice it for the Bambu Lab P2S, and hand it to Bambu Connect for printing. Use when the user asks to design, model, make or print a physical part or object.
+description: Design a 3D-printable part from a description, check it, slice it for the user's Bambu Lab printer, and hand it to Bambu Connect for printing. Use when the user asks to design, model, make or print a physical part or object.
 ---
 
 # Design a part and send it to the printer
 
-This project turns a description into a print on the user's Bambu Lab P2S without opening a slicer. You write the part as build123d code; the `3dpo` command checks it, slices it, and hands the result to Bambu Connect, where the user clicks Send. Run every command from the project root with `uv run 3dpo ...`.
+This project turns a description into a print on the user's Bambu Lab printer without opening a slicer. You write the part as build123d code; the `3dpo` command checks it, slices it, and hands the result to Bambu Connect, where the user clicks Send. Run every command from the project root with `uv run 3dpo ...`.
 
 A CAD kernel will happily report a wrong part as valid. The checks in this workflow exist to catch that before plastic is used, so do not skip or weaken them.
 
@@ -51,7 +51,7 @@ part = Compound(children=[body, eyes])
 
 - Write `Compound(children=[...])`; without `children=` the names and colours are lost. Cutting, joining and mirroring lose them too, so set the label and colour last.
 - At most four colours, one for each slot of the AMS, and fewer if the request allows. Bodies in the same colour share a filament.
-- Every layer with two colours in it costs a change of filament or two, each about half a gram and a minute and a half. Colour in a few layers, such as lettering let into a flat top or a band right across the part, is cheap; the same colour spread up a tall side costs hours. `designs/horned-dinosaur` prints in 38 minutes in one colour. In three it took nearly five hours with cream up most of its height, and takes an hour and a half with the cream in whole layers at the bottom and the top; read it for how.
+- Every layer with two colours in it costs about one change of filament, and every change close to a gram and two minutes. A band right across the part costs one change however tall it is, so stack the colours in bands, keep details such as a face or lettering within a few shared layers, and start and end each colour where a layer starts. The same colour spread up a tall side costs hours. Read `designs/bumblebee` for how: it takes an hour and a half with 23 changes, and with wings that share 8 mm more of its height with the head it took 2 hours 40 minutes with 63.
 - Eyes, spots and lettering are inlays in a face that shows, at least 0.6 mm deep and with no line under 0.8 mm wide. Do not wrap a part in a thin shell of colour.
 - `EXPECT` is about the whole part. Leave out `solids`.
 

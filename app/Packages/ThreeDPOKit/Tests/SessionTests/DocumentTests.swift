@@ -172,6 +172,25 @@ import Testing
         }
     }
 
+    @Test func aFolderWhereTheRecordShouldBeIsReplacedByTheRecord() async throws {
+        let desk = try desk("block-claude")
+        desk.session.start()
+        try await desk.turn(firstPrompt)
+        try await desk.document.save(to: desk.file, for: .saveAsOperation)
+        await desk.session.close()
+        let record = desk.file.appending(component: PackageLayout.session)
+        try FileManager.default.removeItem(at: record)
+        try FileManager.default.createDirectory(at: record, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: record.appending(component: "x"))
+
+        let again = try await opened(desk.file, in: desk.folder)
+        #expect(again.package.history == desk.package.history, "the design itself is not damaged")
+        #expect(again.session.record.agentSessions.isEmpty)
+        again.session.setPinned(true, for: again.package.history[0].id)
+        try await again.document.autosaveNow()
+        #expect(try JSONDecoder().decode(SessionRecord.self, from: Data(contentsOf: record)) == again.session.record)
+    }
+
     @Test func nothingWritesIntoTheOpenPackageButTheDocument() async throws {
         let desk = try desk("block-claude")
         desk.session.start()
@@ -257,6 +276,34 @@ import Testing
         #expect(again.package.history.map(\.id) == [first.id, second.id, restored.id])
         #expect(again.package.code(of: second.id)?.contains("HOLE_DIAMETER = 8") == true)
         #expect(again.package.transcript == desk.package.transcript)
+    }
+
+    @Test func theShapesOfLaterIterationsOutliveGoingBackToAnOlderVersion() async throws {
+        let desk = try desk("block-claude")
+        desk.session.start()
+        try await desk.turn(firstPrompt)
+        try await desk.document.save(to: desk.file, for: .saveAsOperation)
+        let version = desk.folder.appending(component: "Version.3dpo")
+        try FileManager.default.copyItem(at: desk.file, to: version)
+        try await desk.turn("Make the hole 8 mm.")
+        desk.session.setParameter("HEIGHT", to: .number(14))
+        try await desk.settle()
+        try await desk.document.autosaveNow()
+        let second = desk.package.history[1].id
+        desk.document.close()
+        await desk.session.close()
+
+        // Opened again, so that the shapes are only on disk, but for the one that is shown.
+        let again = try await opened(desk.file, in: desk.folder)
+        again.document.prepareToRevert()
+        _ = try FileManager.default.replaceItemAt(desk.file, withItemAt: version)
+        try again.document.revert(toContentsOf: desk.file, ofType: Self.type)
+        try await again.settle()
+
+        #expect(again.package.head != second)
+        #expect(again.package.cachedFile(PackageLayout.Cached.mesh, of: second) != nil)
+        try await again.document.autosaveNow()
+        #expect(try DesignPackage(fileWrapper: FileWrapper(url: desk.file, options: .immediate)).cachedFile(PackageLayout.Cached.mesh, of: second) != nil)
     }
 
     // MARK: undo

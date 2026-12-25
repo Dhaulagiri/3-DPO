@@ -206,6 +206,22 @@ def test_the_colours_chosen_in_printer_toml_are_sliced(project, coloured):
     assert [used.colour for used in same.filaments] == ["#FFFFFF"] and [body["slot"] for body in same.bodies] == [1, 1]
 
 
+def test_more_filaments_than_the_printer_has_now_are_not_sliced(project, coloured):
+    model, [block, dot] = coloured
+    config = load_config(project)
+    five = [replace(dot, label=f"dot {number}", colour=f"#00000{number}") for number in range(5)]
+
+    for slots, bodies, problem in (
+        (0, [block, dot], "needs 2 filaments, and the printer has no AMS to change between them; use one colour"),
+        (4, five, "needs 5 filaments, and the printer can change between 4; use fewer colours"),
+    ):
+        with pytest.raises(SliceError, match=problem):
+            slice_model(replace(config, ams_slots=slots), model, model.parent, "widget", bodies=bodies)
+        assert not (model.parent / "widget.gcode.3mf").exists()
+
+    assert slice_model(replace(config, ams_slots=0), model, model.parent, "widget").file.is_file()
+
+
 def test_a_part_that_leaves_no_room_for_the_tower_is_explained(project, fake_studio, coloured):
     model, bodies = coloured
     set_mode(fake_studio, "too big")

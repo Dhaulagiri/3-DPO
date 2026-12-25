@@ -143,7 +143,10 @@ struct MeasureReply: Decodable, Sendable {
     var openings: [CircularOpening]
 
     var result: MeshOperationResult {
-        let sides = size.map { $0.formatted(.number.precision(.fractionLength(0...2)).grouping(.never)) }
+        // As the toolkit writes sizes, whatever the user's locale: the agent reads this, and so does `DisplayUnits`.
+        let style = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2)).grouping(.never)
+            .locale(Locale(identifier: "en_US_POSIX"))
+        let sides = size.map { $0.formatted(style) }
         return MeshOperationResult(
             summary: "Measured the part: \(sides.joined(separator: " x ")) mm.", changedDesign: false,
             measurement: MeshMeasurement(

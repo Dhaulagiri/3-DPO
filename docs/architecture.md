@@ -95,3 +95,4 @@ macOS asks for your password or Touch ID, perhaps twice. 3-DPO then opens and cl
 - `scripts/quicklook.sh` checks that the Finder can draw, preview and open a saved design.
 - `scripts/unregister.sh` takes a built copy of the app off the Mac's lists again.
 - `scripts/release-build.sh` builds the app as it is released; see [release.md](release.md).
+- `scripts/social-card.sh` draws the site's social card again from the home page. Run it when the heading, the introduction or the demo changes.

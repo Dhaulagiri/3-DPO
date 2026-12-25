@@ -118,12 +118,12 @@ def test_the_example_designs_pass_every_check(tmp_path, source):
     assert ["bodies apart", "bodies held", "colours", "colour detail"] == [check.name for check in result.checks][2:6]
 
 
-def test_the_dinosaur_passes_every_check_in_its_three_colours(tmp_path):
-    result, _ = build(REPO / "designs" / "horned-dinosaur" / "part.py", tmp_path / "out", BED, printing=PLA)
+def test_the_bumblebee_passes_every_check_in_its_three_colours(tmp_path):
+    result, _ = build(REPO / "designs" / "bumblebee" / "part.py", tmp_path / "out", BED, printing=PLA)
 
     assert {check.name: check.detail for check in result.checks if check.status != "ok"} == {}
     assert [(body["label"], body["slot"]) for body in result.bodies] == [
-        ("body", 1), ("belly", 2), ("horns", 2), ("spots", 2), ("crest", 2), ("pupils", 3),
+        ("head", 1), ("yellow stripes", 1), ("black stripes", 2), ("collar and wings", 3), ("face", 2), ("feeler tips", 2),
     ]
 
 

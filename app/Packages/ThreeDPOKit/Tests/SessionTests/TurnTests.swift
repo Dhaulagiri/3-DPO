@@ -1,6 +1,7 @@
 import Core
 import DesignDocument
 import Foundation
+import Synchronization
 import TestSupport
 import Testing
 
@@ -193,6 +194,54 @@ import Testing
         #expect(bench.state.size == [40, 20, 10])
     }
 
+    @Test func codeThatIsPutBackAfterAnotherBuildLeavesThePartAsItWas() async throws {
+        let script = try Script.session(turns: [
+            [Script.started("s"), Script.write(Script.block()), Script.build, Script.ended()],
+            [Script.write(Script.block(50)), Script.build, Script.write(Script.block()), Script.ended()],
+        ])
+        let bench = try Bench(scripts: [script])
+        try await bench.turn("A block")
+        try await bench.turn("Would 50 build?")
+
+        #expect(bench.iterations.count == 1, "nothing changed in the end")
+        #expect(bench.state.size == [40, 20, 10])
+        #expect(bench.session.built?.hash == bench.head?.codeHash)
+        #expect(bench.state.sliceIsCurrent)
+        #expect(bench.state.sliceSummary == bench.head?.metrics?.slice)
+        #expect(bench.state.activity.text == "Sliced")
+        bench.session.preparePrintFile()
+        try await bench.settle()
+        #expect(bench.state.printFile?.summary.layers == 50)
+        #expect(bench.session.sliced?.hash == bench.head?.codeHash)
+    }
+
+    @Test func aTrialBeforeThereIsADesignLeavesNoPart() async throws {
+        let script = try Script.session(turns: [
+            [Script.started("s"), Script.write(Script.block()), Script.build, Script.write(Bench.template.code), Script.ended()],
+        ])
+        let bench = try Bench(scripts: [script])
+        try await bench.turn("Would a block build?")
+        #expect(bench.iterations.isEmpty)
+        #expect(!bench.state.hasPart)
+        #expect(bench.state.activity == .idle)
+    }
+
+    @Test func whatTheAgentWroteOverTheExportedPartIsNotKeptOrSliced() async throws {
+        let part = "designs/block/out/part.stl", forged = "solid other\nendsolid other\n"
+        let script = try Script.session(turns: [
+            [Script.started("s"), Script.write(Script.block()), Script.build, Script.write(forged, to: part), Script.ended()],
+            [Script.write(forged, to: part), Script.ended()],
+        ])
+        let bench = try Bench(scripts: [script])
+        for prompt in ["A block", "Leave it"] {
+            try await bench.turn(prompt)
+            #expect(try String(contentsOf: bench.workingFolder.appending(path: part), encoding: .utf8) == "solid fake\nendsolid fake\n")
+            let kept = try bench.package.cachedFile(PackageLayout.Cached.stl, of: #require(bench.head).id)
+            #expect(kept == Data("solid fake\nendsolid fake\n".utf8))
+            #expect(bench.iterations.count == 1)
+        }
+    }
+
     // MARK: permission
 
     @Test func aPermissionRequestWaitsAndCanBeAllowedOrRefused() async throws {
@@ -289,6 +338,96 @@ import Testing
         #expect(bench.package.code == bench.codeInWorkingFolder)
         #expect(bench.state.size == [40, 20, 10])
         #expect(bench.undo.canUndo)
+    }
+
+    // MARK: called off before the agent has the prompt
+
+    /// An agent whose start waits until the test lets it end, well or badly.
+    private actor SlowAgent: AgentSession {
+        nonisolated let events: AsyncStream<AgentEvent>
+        private nonisolated let continuation: AsyncStream<AgentEvent>.Continuation
+        private let gate: Gate
+        private(set) var sent: [String] = []
+        private(set) var closes = 0
+
+        init(_ gate: Gate) {
+            self.gate = gate
+            (events, continuation) = AsyncStream.makeStream(of: AgentEvent.self)
+        }
+
+        func start() async throws {
+            await gate.wait()
+            if await gate.fails { throw AgentFailure(message: "It did not start.") }
+        }
+
+        func send(_ prompt: String) { sent.append(prompt) }
+        func answer(_ permissionID: String, with answer: PermissionAnswer) {}
+        func cancel() {}
+        func close() {
+            closes += 1
+            continuation.finish()
+        }
+    }
+
+    private final class SlowAgents: AgentLauncher {
+        let gate: Gate
+        private let made = Mutex<[SlowAgent]>([])
+        var sessions: [SlowAgent] { made.withLock { $0 } }
+
+        init(_ gate: Gate) { self.gate = gate }
+
+        func makeSession(_ launch: AgentLaunch) throws -> any AgentSession {
+            let agent = SlowAgent(gate)
+            made.withLock { $0.append(agent) }
+            return agent
+        }
+    }
+
+    @Test(arguments: [true, false])
+    func aPromptCalledOffBehindTheOpeningBuildStartsNoAgent(byClosing: Bool) async throws {
+        let bench = try Bench("block-claude")
+        try await bench.settle()
+        let build = Gate()
+        bench.session.work.add { await build.wait() }
+        bench.session.send(Prompt(firstPrompt))
+        // Until the prompt is waiting behind the build.
+        try await Task.sleep(for: .milliseconds(20))
+
+        if byClosing { await bench.session.close() } else { bench.session.stop() }
+        await build.open()
+        try await bench.settle()
+
+        #expect(bench.launcher.launches.isEmpty)
+        #expect(!bench.state.isTurnRunning)
+        #expect(bench.iterations.isEmpty)
+        #expect(bench.notes == (byClosing ? [] : ["Stopped."]))
+        guard !byClosing else { return }
+        // The design goes on as after any other stop.
+        try await bench.turn(firstPrompt)
+        #expect(bench.iterations.count == 1)
+    }
+
+    @Test(arguments: [true, false], [true, false])
+    func aPromptCalledOffWhileItsAgentStartsIsNotSent(byClosing: Bool, startFails: Bool) async throws {
+        let gate = Gate(fails: startFails), agents = SlowAgents(gate)
+        var record = SessionRecord(designName: "block")
+        record.agentSessions = [.claude: "earlier"]
+        let bench = try Bench(
+            folder: Fixtures.temporaryFolder("session"), launcher: ScriptedAgentLauncher([]), agents: agents, package: nil, record: record)
+        bench.session.send(Prompt(firstPrompt))
+        try await bench.wait("the agent to be starting") { !agents.sessions.isEmpty }
+
+        if byClosing { await bench.session.close() } else { bench.session.stop() }
+        await gate.open()
+        try await bench.settle()
+
+        #expect(agents.sessions.count == 1, "nor is another one started in its place")
+        #expect(await agents.sessions[0].sent.isEmpty)
+        #expect(!bench.state.isTurnRunning)
+        #expect(bench.texts == ["user: \(firstPrompt)"] + (byClosing ? [] : ["note: Stopped."]))
+        if byClosing || startFails { #expect(await agents.sessions[0].closes > 0) }
+        await bench.session.close()
+        #expect(await agents.sessions[0].closes > 0)
     }
 
     // MARK: agents

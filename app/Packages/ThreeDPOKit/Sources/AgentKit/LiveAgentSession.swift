@@ -16,6 +16,8 @@ final class LiveAgentSession: AgentSession {
         var workingFolder: URL
         /// Makes whatever the process must find when it starts.
         var prepare: @Sendable () throws -> Void = {}
+        /// Told the process id as soon as there is one, before anything is written to it.
+        var started: (@Sendable (pid_t) -> Void)?
         /// Removes what `prepare` made that is not kept. May be called more than once.
         var cleanUp: @Sendable () -> Void = {}
     }
@@ -93,6 +95,8 @@ final class LiveAgentSession: AgentSession {
             process.terminate()
             throw AgentFailure(message: "\(name) was closed before it started.", sessionEnded: true)
         }
+
+        command.started?(process.pid)
 
         Task.detached { [weak self] in
             while let line = await process.nextLine() {

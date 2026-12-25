@@ -3,34 +3,44 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import { faceName } from '../src/lib/solid.ts';
-import { hornLengths, HORNS, readToy, startingHorns, toyMeasurements, toySize } from '../src/lib/toy.ts';
+import { readToy, sizeOfBox, toyLabel, toys, type ToyName } from '../src/lib/toy.ts';
 
-const folder = new URL('../src/assets/horned-dinosaur/', import.meta.url);
-const read = (horns: number) => {
-  const file = gunzipSync(readFileSync(new URL(`horns-${horns}.bin`, folder)));
-  return readToy(new Uint8Array(file).buffer);
+const designs = {
+  dinosaur: { name: 'horned-dinosaur', file: 'horns' },
+  bee: { name: 'bumblebee', file: 'stripes' },
 };
+const packed = (toy: ToyName, chosen: number) => {
+  const { name, file } = designs[toy];
+  return readFileSync(new URL(`../src/assets/${name}/${file}-${chosen}.bin`, import.meta.url));
+};
+const read = (toy: ToyName, chosen: number) =>
+  readToy(new Uint8Array(gunzipSync(packed(toy, chosen))).buffer);
 const near = (a: number, b: number, slack: number, what: string) =>
   assert.ok(Math.abs(a - b) <= slack, `${what}: ${a}, not ${b}`);
 
 /** The design's own measurements, read out of the Python. */
-const design = readFileSync(new URL('../../designs/horned-dinosaur/part.py', import.meta.url), 'utf8');
-const inDesign = Object.fromEntries(
-  [...design.matchAll(/^([A-Z_]+) = ([\d.]+)  # /gm)].map(([, name, value]) => [name, Number(value)]),
-);
+const inDesign = (toy: ToyName) => {
+  const design = readFileSync(new URL(`../../designs/${designs[toy].name}/part.py`, import.meta.url), 'utf8');
+  return Object.fromEntries(
+    [...design.matchAll(/^([A-Z_]+) = ([\d.]+)  # /gm)].map(([, name, value]) => [name, Number(value)]),
+  );
+};
 
-test('the page’s measurements are the design’s', () => {
-  assert.deepEqual(Object.fromEntries(toyMeasurements.map(({ name, value }) => [name, value])), inDesign);
-  assert.equal(inDesign[HORNS], startingHorns);
-});
+for (const toy of ['dinosaur', 'bee'] as const) {
+  const { measurements, choice, size } = toys[toy];
 
-for (const horns of hornLengths) {
-  test(`the build with ${horns} mm horns is the design’s`, () => {
-    const { header, box, positions, normals, faces } = read(horns);
+  test(`the page’s measurements of the ${toy} are the design’s`, () => {
+    assert.deepEqual(Object.fromEntries(measurements.map(({ name, value }) => [name, value])), inDesign(toy));
+    assert.equal(inDesign(toy)[choice.name], choice.start);
+    sizeOfBox(read(toy, choice.start).box).forEach((side, i) => near(side, size[i], 0.011, 'its size'));
+  });
+
+  for (const chosen of choice.values) test(`the ${toy} with ${choice.name} ${chosen} is a real build`, () => {
+    const { header, box, positions, normals, faces } = read(toy, chosen);
+    assert.ok(packed(toy, chosen).length < 75_000, 'small enough to fetch on a phone');
     const reach = (axis: number, of: typeof Math.min) =>
       positions.reduce((most, value, i) => (i % 3 === axis ? of(most, value) : most), 0);
     for (let axis = 0; axis < 3; axis++) {
-      near(box.high[axis] - box.low[axis], toySize[axis], 0.006, 'the design’s size');
       // Flat triangles stay a little inside a round surface.
       near(reach(axis, Math.min), box.low[axis], 0.1, 'the mesh’s low side');
       near(reach(axis, Math.max), box.high[axis], 0.1, 'the mesh’s high side');
@@ -38,7 +48,11 @@ for (const horns of hornLengths) {
     near(box.low[2], 0, 0.005, 'the bed');
     assert.deepEqual(
       header.parameters,
-      toyMeasurements.map((each) => (each.name === HORNS ? { ...each, value: horns } : each)),
+      measurements.map(({ name, value }) => ({
+        name,
+        label: toyLabel(toy, name),
+        value: name === choice.name ? chosen : value,
+      })),
     );
 
     // Each face's triangles cover the area the kernel gives it, and point out.
@@ -66,8 +80,8 @@ for (const horns of hornLengths) {
 }
 
 test('longer horns are longer', () => {
-  const tips = hornLengths.map((horns) => {
-    const { faces, positions } = read(horns);
+  const tips = toys.dinosaur.choice.values.map((horns) => {
+    const { faces, positions } = read('dinosaur', horns);
     const horn = faces.filter(({ place }) => place === 'on the left horn');
     return Math.max(...horn.flatMap(({ start, count }) =>
       Array.from({ length: count }, (_, i) => positions[(start + i) * 3 + 2])));
@@ -75,12 +89,27 @@ test('longer horns are longer', () => {
   assert.ok(tips[0] < tips[1] && tips[1] < tips[2], tips.join());
 });
 
-test('a face says which body it is on, and carries its colour', () => {
-  const { faces, header } = read(startingHorns);
-  assert.deepEqual(header.bodies.map(({ label }) => label), ['body', 'belly', 'horns', 'spots', 'crest', 'pupils']);
+test('the dinosaur is in one filament, and its faces say where they are', () => {
+  const { faces, header } = read('dinosaur', 12);
+  assert.deepEqual(header.bodies, []);
+  assert.ok(faces.every(({ color }) => color === undefined));
   const horn = faces.find(({ place, kind }) => place === 'on the left horn' && kind === 'cone')!;
   assert.equal(faceName(horn, 'in'), 'Conical face on the left horn');
-  assert.deepEqual(horn.color, header.bodies[2].color);
-  assert.ok(horn.changedBy.includes(HORNS));
-  assert.equal(new Set(faces.map(({ color }) => color!.join())).size, 3);
+  assert.ok(horn.changedBy.includes('HORN_LENGTH'));
+});
+
+test('the bee’s faces carry the colors of its bodies', () => {
+  for (const stripes of toys.bee.choice.values) {
+    const { faces, header } = read('bee', stripes);
+    assert.deepEqual(
+      header.bodies.map(({ label }) => label),
+      ['head', 'yellow stripes', 'black stripes', 'collar and wings', 'face', 'feeler tips'],
+    );
+    const colorsOf = (place: string) =>
+      new Set(faces.filter((face) => face.place === place).map(({ color }) => color!.join()));
+    assert.deepEqual(colorsOf('on the left wing'), new Set([header.bodies[3].color.join()]));
+    assert.deepEqual(colorsOf('on the left eye'), colorsOf('on a black stripe'));
+    assert.deepEqual(colorsOf('on the head'), colorsOf('on a yellow stripe'));
+    assert.equal(new Set(faces.map(({ color }) => color!.join())).size, 3);
+  }
 });

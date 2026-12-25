@@ -21,7 +21,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from . import headless
-from .config import Config, load_config
+from .config import Config, load_config, too_many_filaments
 from .design import bed_size
 from .headless import TIMEOUT_SECONDS
 from .modelfile import (
@@ -75,6 +75,8 @@ def slice_project(
         process, slots = presets.process(), presets.filaments(filaments or {})
     except PresetError as problem:
         raise ProjectRequestError(str(problem)) from None
+    if problem := too_many_filaments(len(slots), config.ams_slots):
+        raise ProjectRequestError(f"The project needs {problem}.")
 
     out_dir.mkdir(parents=True, exist_ok=True)
     work = out_dir / "project"  # emptied each time, so that nothing left there can be picked up

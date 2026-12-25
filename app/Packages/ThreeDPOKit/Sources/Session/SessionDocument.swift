@@ -79,7 +79,7 @@ open class SessionDocument: NSDocument {
         nonisolated(unsafe) let fileWrapper = fileWrapper
         try MainActor.assumeIsolated {
             let package = try DesignPackage(fileWrapper: fileWrapper)
-            let record = fileWrapper.fileWrappers?[PackageLayout.session]?.regularFileContents
+            let record = fileWrapper.child(PackageLayout.session)?.fileContents
                 .flatMap { try? JSONDecoder().decode(SessionRecord.self, from: $0) }
             adopt(Session(package: package, record: record, undoManager: undoManager!, environment: environment))
         }
@@ -88,8 +88,8 @@ open class SessionDocument: NSDocument {
     open override func fileWrapper(ofType typeName: String) throws -> FileWrapper {
         let wrapper = try session.package.fileWrapper()
         let record = try Self.encoder.encode(session.record)
-        let stored = wrapper.fileWrappers?[PackageLayout.session]
-        if stored?.regularFileContents != record {
+        let stored = wrapper.child(PackageLayout.session)
+        if stored?.fileContents != record {
             if let stored { wrapper.removeFileWrapper(stored) }
             wrapper.addRegularFile(withContents: record, preferredFilename: PackageLayout.session)
         }
@@ -117,6 +117,24 @@ open class SessionDocument: NSDocument {
         // The file is the older version now, and the document has one step more than it.
         fileModificationDate = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
         updateChangeCount(.changeDone)
+    }
+
+    /// The system puts the older version in the file's place before it says so, and by then the
+    /// shapes of newer iterations can no longer be read. So they are read when the user sets out
+    /// to go back: here, and in `revertToSaved`. One that is missed all the same is built again
+    /// when it is looked at.
+    open override func browseVersions(_ sender: Any?) {
+        prepareToRevert()
+        super.browseVersions(sender)
+    }
+
+    open override func revertToSaved(_ sender: Any?) {
+        prepareToRevert()
+        super.revertToSaved(sender)
+    }
+
+    func prepareToRevert() {
+        opened?.package.readCache()
     }
 
     open override func close() {
