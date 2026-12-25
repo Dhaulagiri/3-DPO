@@ -49,7 +49,7 @@ actor WorkerClient {
     /// new worker costs more than the rebuild does.
     private let stopsWhenCancelled: Bool
 
-    private var process: LineProcess?
+    private var process: ChildProcess?
     private var launches = 0
     private var lastID = 0
     private var busy = false
@@ -161,14 +161,14 @@ actor WorkerClient {
     }
 
     /// The worker, started and ready for a request.
-    private func runningProcess() async throws -> LineProcess {
+    private func runningProcess() async throws -> ChildProcess {
         if isShutDown { throw EngineError.workerStopped(detail: "The design was closed.") }
         if let process, process.isUsable { return process }
         let python = try configuration.locate(.python)
-        let process: LineProcess
+        let process: ChildProcess
         do {
             let launch = try launch(of: python)
-            process = try LineProcess(
+            process = try ChildProcess(
                 executable: launch.executable, arguments: launch.arguments, environment: launch.environment,
                 workingFolder: design.workingFolder)
         } catch let problem as WorkerSandbox.Unavailable {
@@ -222,7 +222,7 @@ actor WorkerClient {
     }
 
     /// The worker's next line, or `nil` if it ended first. Stops the worker when time runs out.
-    private func nextLine(of process: LineProcess, limit: Duration) async -> (line: Data?, timedOut: Bool) {
+    private func nextLine(of process: ChildProcess, limit: Duration) async -> (line: Data?, timedOut: Bool) {
         let timedOut = Flag()
         let timer = Task {
             try await Task.sleep(for: limit)
@@ -230,13 +230,19 @@ actor WorkerClient {
             process.terminate()
         }
         defer { timer.cancel() }
-        let line = await withTaskCancellationHandler { await process.nextLine() } onCancel: {
+        let line = await withTaskCancellationHandler {
+            let line = await process.nextLine()
+            // Output that stops in the middle of a line may be an answer that only lacks its line
+            // break. If it is not whole, the worker died while writing it, and that is what to say.
+            if let line, process.endedMidLine, (try? JSONValue(data: line)) == nil { return await process.nextLine() }
+            return line
+        } onCancel: {
             if stopsWhenCancelled { process.terminate() }
         }
         return (line, timedOut.isSet)
     }
 
-    private func stopped(_ process: LineProcess) -> EngineError {
+    private func stopped(_ process: ChildProcess) -> EngineError {
         if isShutDown { return .workerStopped(detail: "The design was closed.") }
         return .workerStopped(detail: abbreviatingHome(process.errorTail))
     }

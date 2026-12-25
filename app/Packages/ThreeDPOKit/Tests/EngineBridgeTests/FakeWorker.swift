@@ -57,6 +57,10 @@ struct FakeWorker {
                 sys.stderr.write("Segmentation fault: 11\n")
                 sys.stderr.flush()
                 os._exit(3)
+            if how == "die mid-answer":
+                sys.stdout.write('{"ok": true, "fac')
+                sys.stdout.flush()
+                misbehave("die")
             if how == "hang":
                 child = subprocess.Popen(["/bin/sleep", "600"])
                 with open(os.path.join(HERE, "child.pid"), "w") as f:
@@ -149,6 +153,9 @@ struct FakeWorker {
             if r["op"] == "quit":
                 break
             reply = {"ok": True, **answer(r), "id": r["id"]}
+            if r.get("overrides", {}).get("MODE") == "end without a line break":
+                sys.stdout.write(json.dumps(reply))
+                break
             print(json.dumps(reply), flush=True)
         """#
 }

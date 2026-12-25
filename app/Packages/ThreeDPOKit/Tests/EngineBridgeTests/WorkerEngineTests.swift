@@ -219,6 +219,26 @@ import Testing
         }
     }
 
+    @Test func aWorkerThatDiesWhileAnsweringIsReportedAsStopped() async throws {
+        try await withEngine { engine, _ in
+            await #expect(throws: EngineError.workerStopped(detail: "Segmentation fault: 11")) {
+                try await engine.liveRebuild(overrides: ["MODE": .text("die mid-answer")])
+            }
+            try await expectAnswer(from: engine)
+        }
+    }
+
+    @Test func aLastAnswerCountsWithoutALineBreak() async throws {
+        try await withEngine { engine, _ in
+            guard case .built = try await engine.liveRebuild(overrides: ["MODE": .text("end without a line break")]) else {
+                Issue.record("it did not build")
+                return
+            }
+            #expect(try await eventually { await engine.builder.processID == nil })
+            try await expectAnswer(from: engine)
+        }
+    }
+
     @Test func killingTheWorkerMidRequestIsAnErrorAndTheNextRequestWorks() async throws {
         try await withEngine { engine, fake in
             try await engine.warmUp()
