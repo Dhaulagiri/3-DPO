@@ -6,6 +6,9 @@ name: Check
 on:
   push:
   pull_request:
+  # The app's job runs only when started from the Actions tab: GitHub has too few macOS 27
+  # machines for it to wait on every push.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -16,11 +19,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The toolkit runs on any recent Mac, and GitHub has many more macOS 26 machines than macOS 27
-  # ones, so its tests and the real slices report here first, while `app` may still be queued.
+  # The toolkit runs on any recent Mac. GitHub's Apple-chip Macs are often all busy, its Intel ones
+  # are not, and Bambu Studio is built for both, so the toolkit's tests and the real slices run on
+  # an Intel Mac at every push.
   toolkit:
     name: Toolkit and real slices (uv run pytest)
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,8 +36,11 @@ jobs:
 
   # The app needs macOS 27, which only the xcode-27 machines have. Its own tests start the real
   # engine and slicer too, so this is the whole of scripts/check.sh, the toolkit's tests included.
+  # Only when started by hand (see `workflow_dispatch` above); scripts/check.sh runs on the owner's
+  # Mac before every merge in any case.
   app:
     name: Toolkit and app (scripts/check.sh)
+    if: github.event_name == 'workflow_dispatch'
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
