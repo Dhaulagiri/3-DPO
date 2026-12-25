@@ -100,20 +100,22 @@ struct GetPrintFigures: AppIntent {
 }
 
 enum PartFormatChoice: String, AppEnum {
-    case step, stl
+    case step, stl, threeMF = "3mf"
 
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Part Format"
     static let caseDisplayRepresentations: [PartFormatChoice: DisplayRepresentation] = [
         .step: DisplayRepresentation(title: "STEP", subtitle: "Exact, for another CAD program"),
         .stl: DisplayRepresentation(title: "STL", subtitle: "Triangles, for a slicer"),
+        .threeMF: DisplayRepresentation(title: "3MF", subtitle: "Triangles in millimetres, for a slicer"),
     ]
 
+    /// The file the part is read from. The 3MF is made from the STL.
     var file: DesignFile { self == .step ? .cadModel : .model }
 }
 
 struct ExportPart: AppIntent {
     static let title: LocalizedStringResource = "Export Part"
-    static let description = IntentDescription("Gets the part of a design as a STEP or STL file.", resultValueName: "Part")
+    static let description = IntentDescription("Gets the part of a design as a STEP, STL or 3MF file.", resultValueName: "Part")
 
     @IntentParameter(title: "Design") var design: DesignEntity
     @IntentParameter(title: "Format", default: .step) var format: PartFormatChoice
@@ -126,7 +128,8 @@ struct ExportPart: AppIntent {
         let source = package.sourceAttribution
         try await DesignIntentError.refuse(SharingWarning(source: source, terms: source.map { LicenceRules.terms(for: $0.licence) }))
         guard package.modelFile(.model) != nil else { throw DesignIntentError.noPart }
-        guard let data = package.modelFile(format.file) else { throw DesignIntentError.noSuchFormat }
+        guard let read = package.modelFile(format.file) else { throw DesignIntentError.noSuchFormat }
+        let data = format == .threeMF ? try ThreeMF.file(fromSTL: read) : read
         let name = "\(file.deletingPathExtension().lastPathComponent).\(format.rawValue)"
         return .result(value: IntentFile(data: data, filename: name, type: UTType(filenameExtension: format.rawValue) ?? .data))
     }
