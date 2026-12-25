@@ -51,7 +51,7 @@ part = Compound(children=[body, eyes])
 
 - Write `Compound(children=[...])`; without `children=` the names and colours are lost. Cutting, joining and mirroring lose them too, so set the label and colour last.
 - At most four colours, one for each slot of the AMS, and fewer if the request allows. Bodies in the same colour share a filament.
-- Every layer with two colours in it costs a change of filament or two, each about half a gram and a minute and a half. Colour in a few layers, such as lettering let into a flat top or a band right across the part, is cheap; the same colour spread up a tall side costs hours. `designs/horned-dinosaur` prints in 38 minutes in one colour. In three it took nearly five hours with cream up most of its height, and takes an hour and a half with the cream in whole layers at the bottom and the top; read it for how.
+- Every layer with two colours in it costs about one change of filament, and every change close to a gram and two minutes. A band right across the part costs one change however tall it is, so stack the colours in bands, keep details such as a face or lettering within a few shared layers, and start and end each colour where a layer starts. The same colour spread up a tall side costs hours. Read `designs/bumblebee` for how: it takes an hour and a half with 23 changes, and with wings that share 8 mm more of its height with the head it took 2 hours 40 minutes with 63.
 - Eyes, spots and lettering are inlays in a face that shows, at least 0.6 mm deep and with no line under 0.8 mm wide. Do not wrap a part in a thin shell of colour.
 - `EXPECT` is about the whole part. Leave out `solids`.
 

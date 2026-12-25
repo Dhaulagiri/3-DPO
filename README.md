@@ -63,7 +63,7 @@ The sections below are about the toolkit.
 
 ## Several colours
 
-A design can be several bodies, each with a name and a colour, and each is printed in its own filament from the AMS. The preview shows the colours, and `3dpo slice` says what each filament uses, how often the printer changes between them, and how much filament the changes waste. That depends on where the colours are: `designs/horned-dinosaur` takes 38 minutes and 17.9 g in one colour. In three it first took 4 hours 52 minutes and 87 g, of which 68 g was waste. With its cream moved into whole layers it takes 1 hour 26 minutes and 31.9 g, of which 14.2 g is waste.
+A design can be several bodies, each with a name and a colour, and each is printed in its own filament from the AMS. The preview shows the colours, and `3dpo slice` says what each filament uses, how often the printer changes between them, and how much filament the changes waste. That depends on where the colours are. `designs/bumblebee` has its stripes, its collar and its wings in bands right across it, so each band costs one change, and only its face shares layers with another colour. It takes 1 hour 29 minutes and 37.6 g, with 23 changes that waste 19.1 g. With wings that reach 8 mm further up, beside the head, it took 2 hours 40 minutes and 59.4 g, with 63 changes that wasted 40.2 g.
 
 A body is printed in the default filament and in the colour the design gives it. To print it in another without changing the design, name the body in `printer.toml`. In a document of the app that is the design's own file; in this folder it goes for every design with a body of that name.
 
