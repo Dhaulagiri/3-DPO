@@ -269,7 +269,9 @@ actor FaceEngine: Engine {
 /// Agent sessions written for one test, where no recording does what the test needs. They are
 /// played by the same scripted agent as the recordings.
 enum Script {
-    static func write(_ code: String) -> Step { .code(code) }
+    static func write(_ code: String) -> Step { .file("designs/block/part.py", code) }
+    /// Writes any file in the working folder, as an agent's shell command can.
+    static func write(_ text: String, to path: String) -> Step { .file(path, text) }
     static let build = Step.step(.tool(.init(name: AgentTools.build.name)))
     static let slice = Step.step(.tool(.init(name: AgentTools.slice.name)))
     static func say(_ text: String) -> Step { .step(.event(.textDelta(text))) }
@@ -278,7 +280,7 @@ enum Script {
 
     enum Step {
         case step(ScriptedSession.Step)
-        case code(String)
+        case file(String, String)
     }
 
     /// A box with these sides, and a hole down the middle if `hole` is given.
@@ -299,10 +301,10 @@ enum Script {
                 let recorded: ScriptedSession.Step
                 switch step {
                 case .step(let step): recorded = step
-                case .code(let code):
-                    let name = "files/turn-\(number)-\(index).py"
-                    try Data(code.utf8).write(to: folder.appending(path: name))
-                    recorded = .write(.init(path: "designs/block/part.py", from: name))
+                case .file(let path, let text):
+                    let name = "files/turn-\(number)-\(index).txt"
+                    try Data(text.utf8).write(to: folder.appending(path: name))
+                    recorded = .write(.init(path: path, from: name))
                 }
                 lines.append(String(decoding: try JSONEncoder().encode(recorded), as: UTF8.self))
             }
@@ -313,6 +315,26 @@ enum Script {
         let manifest = ScriptedSession.Manifest(agent: agent, recordedWith: "written for a test", description: "", design: "block", turns: entries)
         try JSONEncoder().encode(manifest).write(to: folder.appending(component: ScriptedSession.manifestName))
         return try ScriptedSession(folder: folder)
+    }
+}
+
+/// Holds whoever waits at it until the test opens it.
+actor Gate {
+    /// For a stand-in that is to fail once it is let through.
+    let fails: Bool
+    private var isOpen = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    init(fails: Bool = false) { self.fails = fails }
+
+    func wait() async {
+        if !isOpen { await withCheckedContinuation { waiting.append($0) } }
+    }
+
+    func open() {
+        isOpen = true
+        waiting.forEach { $0.resume() }
+        waiting = []
     }
 }
 

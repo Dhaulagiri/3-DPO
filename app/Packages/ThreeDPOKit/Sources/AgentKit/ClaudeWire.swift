@@ -32,23 +32,46 @@ struct ClaudeWire: AgentWire {
 
     var turnIsRunning: Bool { turn.isRunning }
 
-    /// The arguments after `claude`.
-    static func arguments(mcpConfig: URL?, toolNames: [String], resume sessionID: String?, model: String?) -> [String] {
+    /// The arguments after `claude`. `instructions` is the file that tells Claude how to work here.
+    static func arguments(
+        workingFolder: URL, instructions: URL?, mcpConfig: URL?, toolNames: [String], resume sessionID: String?, model: String?
+    ) -> [String] {
         var arguments = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages"]
         arguments += ClaudePermissionBridge.arguments
-        // Only the working folder's own settings: none of the user's skills, hooks or tool servers.
-        arguments += ["--setting-sources", "project"]
+        // No settings from any file. The user's would bring in their skills, hooks and tool servers,
+        // and the working folder's could be written by Claude itself: a hook or an allowed `Bash`
+        // left there would run at the next start without the app being asked.
+        arguments += ["--setting-sources", ""]
+        // Without settings Claude does not read the folder's CLAUDE.md either, so it is named here.
+        // Claude keeps a conversation's first system prompt unless told not to, and one picked up
+        // again needs the instructions as they are now.
+        if let instructions { arguments += ["--append-system-prompt-file", instructions.path, "--system-prompt-snapshot", "off"] }
         if let mcpConfig { arguments += ["--mcp-config", mcpConfig.path] }
         arguments += ["--strict-mcp-config"]
-        arguments += ["--allowedTools"] + allowedTools + toolNames
-        arguments += ["--disallowedTools"] + disallowedTools
+        arguments += ["--allowedTools"] + allowedTools(in: workingFolder) + toolNames
+        arguments += ["--disallowedTools"] + disallowedTools + settingsRules(in: workingFolder)
         if let model { arguments += ["--model", model] }
         if let sessionID { arguments += ["--resume", sessionID] }
         return arguments
     }
 
     /// Used without asking. Everything else, a shell command that changes something above all, is asked about.
-    static let allowedTools = ["Read", "Edit", "Write", "Glob", "Grep", "TodoWrite", "ToolSearch"]
+    /// Files are changed without asking only in the working folder.
+    static func allowedTools(in workingFolder: URL) -> [String] {
+        ["Read"] + editRules(in: workingFolder, "**") + ["Glob", "Grep", "TodoWrite", "ToolSearch"]
+    }
+    /// Refuses changes to the folder Claude Code would keep its settings in.
+    static func settingsRules(in workingFolder: URL) -> [String] {
+        editRules(in: workingFolder, settingsFolder + "/**")
+    }
+    static let settingsFolder = ".claude"
+
+    /// Rules for changing the files that match `pattern` in the folder, one for each way its path
+    /// is spelled. An `Edit` rule covers every tool of Claude's that writes files, and `//` begins
+    /// an absolute path: with one slash it would be relative to where the settings are.
+    private static func editRules(in folder: URL, _ pattern: String) -> [String] {
+        FolderPaths(folder).paths.map { "Edit(/\($0)/\(pattern))" }
+    }
     /// Never used: a print is started by the user in the app, and nothing here needs git or the web.
     static let disallowedTools = recordedDisallowedTools + [
         "Bash(/usr/bin/open *)", "Bash(osascript *)", "Bash(/usr/bin/osascript *)", "Bash(xdg-open *)", "Bash(*-m webbrowser*)",

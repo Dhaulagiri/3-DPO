@@ -10,11 +10,11 @@ extension Session {
     public func changeModel(_ operation: MeshOperation) {
         guard !state.parametersLocked, !isClosed, state.isPlainMesh else { return }
         commitTweakNow()
-        work.add { [self] in await change(operation) }
+        work.add { [self, asked = restorations] in await change(operation, asked) }
     }
 
-    private func change(_ operation: MeshOperation) async {
-        guard let engine, !isClosed, let codeBefore = folder.code() else { return }
+    private func change(_ operation: MeshOperation, _ asked: Int) async {
+        guard let engine, !isClosed, asked == restorations, let codeBefore = folder.code() else { return }
         state.activity = Activity(.building, operation == .measure ? "Measuring…" : "Changing the model…")
         let result: MeshOperationResult
         do {
@@ -39,7 +39,8 @@ extension Session {
             await build(renderPreview: false)
             return fail("The changed model did not build, so it is as it was before. \(reason ?? "")", status: "The model was not changed")
         }
-        await recordIteration(kind: .tweak, summary: state.units.text(fromToolkit: result.summary), actionName: Words.action(operation))
+        let summary = state.units.text(fromToolkit: result.summary)
+        guard await recordIteration(kind: .tweak, summary: summary, actionName: Words.action(operation), asked: asked) else { return }
         tellAgent("The user changed the model with the app’s controls: \(result.summary) The code has the change.")
         startSlice()
     }

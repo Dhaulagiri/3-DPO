@@ -38,6 +38,21 @@ import Testing
         #expect(window.model.layout.segment == .design)
     }
 
+    /// One too small to have been given a triangle cannot be clicked, so the list is the way to it.
+    @Test func aFaceThatIsNotDrawnCanBeChosen() async throws {
+        let state = DesignFixtures.trayWithFaces()
+        let mesh = try #require(state.mesh)
+        var faces = mesh.faces
+        faces[5].triCount = 0
+        state.mesh = try ViewportMesh(positions: mesh.positions, normals: mesh.normals, indices: mesh.indices, faces: faces,
+                                      edgePoints: [], edges: [], isCAD: true)
+        let window = await window(state)
+        let row = try #require(rows(window).last)
+        #expect(Controls.press(row, in: window.window))
+        // With no place on it, because none is known.
+        #expect(window.actions.calls == [.selectFace(FacePick(face: 5))])
+    }
+
     @Test func theListOpensAndClosesWithAPress() async {
         let window = await window(DesignFixtures.trayWithFaces(), listed: false)
         #expect(Controls.press("6 faces", in: window.window))

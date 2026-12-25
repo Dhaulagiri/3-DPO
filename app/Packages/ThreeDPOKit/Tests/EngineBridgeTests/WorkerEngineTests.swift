@@ -134,6 +134,16 @@ import Testing
         }
     }
 
+    @Test func aMeasuredSizeIsWrittenTheToolkitsWayWhateverTheLocale() async {
+        // In a process of its own, because the locale is the whole process's.
+        await #expect(processExitsWith: .success) {
+            UserDefaults.standard.setVolatileDomain(["AppleLocale": "de_DE"], forName: UserDefaults.argumentDomain)
+            try #require(12.5.formatted() == "12,5")
+            let reply = MeasureReply(size: [12.5, 1060, 25.456], volume_mm3: 1, triangles: 12, bodies: 1, flat_bottom_area_mm2: 1, openings: [])
+            #expect(reply.result.summary == "Measured the part: 12.5 x 1060 x 25.46 mm.")
+        }
+    }
+
     @Test func slicesInAWorkerOfItsOwn() async throws {
         try await withEngine { engine, fake in
             _ = try await engine.fullBuild(BuildOptions())
@@ -196,6 +206,23 @@ import Testing
         }
     }
 
+    /// What does not fit in the pipe waits to be written for as long as the worker does not read.
+    @Test(.timeLimit(.minutes(1))) func aWorkerThatNeverReadsItsRequestIsStopped() async throws {
+        let deaf = "import time; print('{\"ready\": true, \"protocol\": 1}', flush=True); time.sleep(20)"
+        try await withEngine(configure: {
+            $0.workerArguments = ["-c", deaf]
+            $0.timeLimits.live = .seconds(1)
+        }) { engine, _ in
+            let started = ContinuousClock.now
+            guard case .doesNotBuild(let failure) = try await engine.liveRebuild(overrides: ["LABEL": .text(String(repeating: "a", count: 1 << 20))]) else {
+                Issue.record("it built")
+                return
+            }
+            #expect(failure.message.contains("did not finish"))
+            #expect(ContinuousClock.now - started < .seconds(10))
+        }
+    }
+
     // MARK: workers that die
 
     @Test func aWorkerThatCrashesIsAnErrorAndTheNextRequestWorks() async throws {
@@ -206,6 +233,26 @@ import Testing
             try await expectAnswer(from: engine)
             let (crashed, answered) = (try fake.requests("live"), try fake.requests("help"))
             #expect(answered[0]["pid"] != crashed[0]["pid"])
+        }
+    }
+
+    @Test func aWorkerThatDiesWhileAnsweringIsReportedAsStopped() async throws {
+        try await withEngine { engine, _ in
+            await #expect(throws: EngineError.workerStopped(detail: "Segmentation fault: 11")) {
+                try await engine.liveRebuild(overrides: ["MODE": .text("die mid-answer")])
+            }
+            try await expectAnswer(from: engine)
+        }
+    }
+
+    @Test func aLastAnswerCountsWithoutALineBreak() async throws {
+        try await withEngine { engine, _ in
+            guard case .built = try await engine.liveRebuild(overrides: ["MODE": .text("end without a line break")]) else {
+                Issue.record("it did not build")
+                return
+            }
+            #expect(try await eventually { await engine.builder.processID == nil })
+            try await expectAnswer(from: engine)
         }
     }
 

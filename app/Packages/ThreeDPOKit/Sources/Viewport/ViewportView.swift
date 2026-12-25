@@ -10,6 +10,7 @@ import SwiftUI
 public struct ViewportView<MenuContent: View>: View {
     private let mesh: ViewportMesh?
     private let highlight: Int?
+    private let hasSelection: Bool
     private let appearance: ViewportAppearance?
     private let style: ViewportLook
     private let gridSpacing: Double
@@ -25,6 +26,8 @@ public struct ViewportView<MenuContent: View>: View {
     /// - Parameters:
     ///   - highlight: The index of the face to colour, in this mesh. Face 0 of a plain mesh is
     ///     the whole body.
+    ///   - hasSelection: Whether there is a selection for Escape to clear even without a
+    ///     `highlight`: a point on a plain mesh, or a face that has gone from the part.
     ///   - appearance: Light or dark; `nil` follows the window.
     ///   - style: What the view looks like.
     ///   - gridSpacing: The side of one square of the bed grid, in millimetres.
@@ -38,22 +41,23 @@ public struct ViewportView<MenuContent: View>: View {
     ///   - menu: The context menu for the face under the pointer, or for `nil` beside the part.
     ///     It does not change the selection. Return nothing to show no menu.
     public init(
-        mesh: ViewportMesh?, highlight: Int? = nil, appearance: ViewportAppearance? = nil, style: ViewportLook = .standard,
+        mesh: ViewportMesh?, highlight: Int? = nil, hasSelection: Bool = false, appearance: ViewportAppearance? = nil, style: ViewportLook = .standard,
         gridSpacing: Double = 10, obscured: EdgeInsets = EdgeInsets(), controller: ViewportController,
         summary: String = "", marks: [String] = [], faceName: @escaping (ViewportMesh.Face) -> String, onPick: @escaping (FacePick?) -> Void,
         @ViewBuilder menu: @escaping (FacePick?) -> MenuContent
     ) {
-        self.init(mesh: mesh, highlight: highlight, appearance: appearance, style: style, gridSpacing: gridSpacing,
+        self.init(mesh: mesh, highlight: highlight, hasSelection: hasSelection, appearance: appearance, style: style, gridSpacing: gridSpacing,
                   obscured: obscured, controller: controller, summary: summary, marks: marks, faceName: faceName, onPick: onPick, optionalMenu: menu)
     }
 
     private init(
-        mesh: ViewportMesh?, highlight: Int?, appearance: ViewportAppearance?, style: ViewportLook, gridSpacing: Double,
+        mesh: ViewportMesh?, highlight: Int?, hasSelection: Bool, appearance: ViewportAppearance?, style: ViewportLook, gridSpacing: Double,
         obscured: EdgeInsets, controller: ViewportController, summary: String, marks: [String], faceName: @escaping (ViewportMesh.Face) -> String,
         onPick: @escaping (FacePick?) -> Void, optionalMenu: ((FacePick?) -> MenuContent)?
     ) {
         self.mesh = mesh
         self.highlight = highlight
+        self.hasSelection = hasSelection
         self.appearance = appearance
         self.style = style
         self.gridSpacing = gridSpacing
@@ -102,6 +106,7 @@ public struct ViewportView<MenuContent: View>: View {
                 return hosting.items.isEmpty ? nil : hosting
             }
             surface.highlight = view.highlight
+            surface.hasSelection = view.hasSelection
             surface.gridSpacing = view.gridSpacing
             // Comparing meshes is cheap: the same mesh shares its bytes, and another one almost
             // always differs in length or in its header.
@@ -117,11 +122,11 @@ public struct ViewportView<MenuContent: View>: View {
 public extension ViewportView where MenuContent == EmptyView {
     /// A view without a context menu.
     init(
-        mesh: ViewportMesh?, highlight: Int? = nil, appearance: ViewportAppearance? = nil, style: ViewportLook = .standard,
+        mesh: ViewportMesh?, highlight: Int? = nil, hasSelection: Bool = false, appearance: ViewportAppearance? = nil, style: ViewportLook = .standard,
         gridSpacing: Double = 10, obscured: EdgeInsets = EdgeInsets(), controller: ViewportController,
         summary: String = "", marks: [String] = [], faceName: @escaping (ViewportMesh.Face) -> String, onPick: @escaping (FacePick?) -> Void
     ) {
-        self.init(mesh: mesh, highlight: highlight, appearance: appearance, style: style, gridSpacing: gridSpacing,
+        self.init(mesh: mesh, highlight: highlight, hasSelection: hasSelection, appearance: appearance, style: style, gridSpacing: gridSpacing,
                   obscured: obscured, controller: controller, summary: summary, marks: marks, faceName: faceName, onPick: onPick, optionalMenu: nil)
     }
 }

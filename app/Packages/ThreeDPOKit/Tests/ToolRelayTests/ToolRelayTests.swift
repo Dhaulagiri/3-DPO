@@ -56,6 +56,7 @@ private func eventually(_ condition: () -> Bool) async throws -> Bool {
         defer { server.stop() }
         let client = try RelayClient(server.command)
         defer { client.close() }
+        server.answer(onlyAgent: client.processID)
         try await test(client, server, tools)
     }
 
@@ -172,11 +173,41 @@ private func eventually(_ condition: () -> Bool) async throws -> Bool {
             shell.waitUntilExit()
             #expect(try await eventually { ((try? Data(contentsOf: URL(filePath: answer)))?.count ?? 0) > 0 })
             let reply = try JSONValue(data: Data(contentsOf: URL(filePath: answer)))
-            #expect(RelayClient.toolResult(reply["result"] ?? .null) == ToolResult(isError: true, text: "Refused: 3-DPO did not start this program."))
+            #expect(RelayClient.toolResult(reply["result"] ?? .null) == ToolResult(isError: true, text: "Refused: this design's agent did not start this program."))
             #expect(await tools.engine.calls.isEmpty)
             // let it finish before its folder goes
             try await Task.sleep(for: .seconds(3))
         }
+    }
+
+    /// Every agent can read every design's token, so a command run for one design could call
+    /// another design's tools with it. The agent here is a shell that starts the relay.
+    @Test func anotherDesignsAgentIsRefusedEvenWithTheToken() async throws {
+        let refusal = ToolResult(isError: true, text: "Refused: this design's agent did not start this program.")
+        try await withRelay { _, server, tools in
+            let throughAShell = ToolRelayCommand(
+                executable: URL(filePath: "/bin/sh"), arguments: ["-c", "\"$0\" \"$1\"; exit 0", server.command.executable.path] + server.command.arguments)
+            let other = try RelayClient(throughAShell)
+            defer { other.close() }
+            let refused = try await other.callTool("3dpo_build")
+            #expect(refused == refusal)
+            #expect(await tools.engine.calls.isEmpty)
+
+            // the same program once it is this design's agent, as after a switch of agents
+            server.answer(onlyAgent: other.processID)
+            let built = try await other.callTool("3dpo_build")
+            #expect(built == ToolResult(text: "built [100, 60, 25]"))
+        }
+    }
+
+    @Test func nobodyIsAnsweredBeforeThereIsAnAgent() async throws {
+        let tools = Tools(engine: FakeEngine(design: DesignLocation(workingFolder: URL(filePath: "/nowhere"), name: "tray")))
+        let server = try ToolServer(handler: tools, relay: RelayClient.relay)
+        defer { server.stop() }
+        let client = try RelayClient(server.command)
+        defer { client.close() }
+        #expect(try await client.callTool("3dpo_build").isError)
+        #expect(await tools.engine.calls.isEmpty)
     }
 
     @Test func aMissingRelayIsSaidAtOnce() throws {

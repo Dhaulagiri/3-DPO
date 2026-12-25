@@ -24,7 +24,7 @@ from xml.sax.saxutils import quoteattr
 import numpy as np
 
 from . import pictures
-from .config import Config
+from .config import Config, too_many_filaments
 from .design import bed_size
 from .modelfile import MAIN_MODEL, MODEL_SETTINGS, PROJECT_SETTINGS, Archive, ModelFileError, filament_colour, placed_objects, stl_triangles, weld
 
@@ -41,6 +41,11 @@ ABOUT_A_PRESET = {
 }  # fmt: skip
 
 
+class TooManyFilaments(Exception):
+    """A slice was asked for with more filaments than the printer can change between. Whoever
+    slices says so first, in their own words; this is the last place it can be stopped."""
+
+
 class ShowsIcon(Exception):
     """Why this slice cannot be kept out of the Dock."""
 
@@ -51,7 +56,11 @@ def start_log(out_dir: Path) -> None:
 
 def run(config: Config, out_dir: Path, *arguments: str) -> None:
     """Run the slicer and wait for it. What it says is added to `slicer.log`. Raises
-    `subprocess.TimeoutExpired` if it takes too long."""
+    `subprocess.TimeoutExpired` if it takes too long, and `TooManyFilaments` before it starts if
+    it is given more filaments than the printer has AMS slots for."""
+    loaded = next((arguments[i + 1] for i, argument in enumerate(arguments[:-1]) if argument == "--load-filaments"), "")
+    if problem := too_many_filaments(len(loaded.split(";")) if loaded else 0, config.ams_slots):
+        raise TooManyFilaments(problem)
     home = config.state_dir / "slicer-home"
     home.mkdir(parents=True, exist_ok=True)
     with (out_dir / LOG_NAME).open("a") as stream:

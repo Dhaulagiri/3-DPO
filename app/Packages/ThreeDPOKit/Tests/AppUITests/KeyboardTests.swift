@@ -69,6 +69,18 @@ import Testing
         #expect(surface.focusRing == nil)
     }
 
+    /// A point on an imported model, and a face that has gone from the part, have no face to colour.
+    @Test(arguments: ["point", "plane"])
+    func escapeClearsASelectionThatHasNoFace(type: String) async throws {
+        let window = await TestWindow(DesignFixtures.importedMesh())
+        window.window.makeFirstResponder(try #require(window.surface))
+        let reference = FaceReference(label: "Selected", description: "", signature: FaceSignature(type: type, vector: [0, 0, 10]))
+        window.state.selection = Selection(reference: reference, face: nil)
+        await window.settle()
+        try press("\u{1b}", code: 53, in: window)
+        #expect(window.actions.calls == [.selectFace(nil)])
+    }
+
     @Test func the3DViewSaysWhatItShows() async throws {
         let window = await TestWindow(DesignFixtures.tray())
         let surface = try #require(window.surface)

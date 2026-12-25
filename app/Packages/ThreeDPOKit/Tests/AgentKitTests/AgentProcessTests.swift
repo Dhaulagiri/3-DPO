@@ -102,7 +102,7 @@ import Testing
         #expect(String(decoding: await process.nextLine() ?? Data(), as: UTF8.self) == "yes||\(folder)")
     }
 
-    /// The tool server answers only a descendant of the app, so the agent must be a plain child.
+    /// The tool server answers only this process and its descendants, so the agent must be a plain child.
     @Test func theAgentIsADirectChildInAGroupOfItsOwn() async throws {
         let process = try Self.shell("echo \"$$ $PPID $(ps -o pgid= -p $$)\"; read -r line", environment: ["PATH": "/usr/bin:/bin"])
         let numbers = Self.numbers(await process.nextLine())

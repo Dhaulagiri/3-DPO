@@ -6,6 +6,8 @@ import Foundation
 struct Built {
     var hash: String
     var report: BuildReport?
+    /// `WorkingFolder.exportedHash` as the build left it.
+    var exported: String?
 }
 
 /// The last slice, and the code it was a slice of. Its file is the app's own copy.
@@ -54,7 +56,7 @@ extension Session {
         }
         switch result {
         case .built(let report):
-            built = Built(hash: hash, report: report)
+            built = Built(hash: hash, report: report, exported: folder.exportedHash())
             parameterEffects = report.parameterEffects
             state.faces = report.faces
             state.bodies = report.bodies
@@ -183,8 +185,14 @@ extension Session {
 
     /// Records the code in the working folder as one iteration and one undo step. Runs inside a
     /// job, after the build.
-    @discardableResult
-    func recordIteration(kind: IterationKind, agent: AgentKind? = nil, summary: String, actionName: String? = nil) async -> Iteration {
+    ///
+    /// - Parameter asked: `restorations` when the change was asked for. If an old version of the
+    ///   file has been restored since, nothing is recorded: that is where the user wants to be, and
+    ///   the job that follows brings the working folder there.
+    /// - Returns: Whether it was recorded.
+    func recordIteration(
+        kind: IterationKind, agent: AgentKind? = nil, summary: String, actionName: String? = nil, asked: Int
+    ) async -> Bool {
         let code = folder.code() ?? package.code
         let hash = WorkingFolder.hash(code)
         let report = built?.hash == hash ? built?.report : nil
@@ -198,7 +206,10 @@ extension Session {
         let new = NewIteration(
             kind: kind, agent: agent, summary: summary, code: code, parameters: parameters, metrics: metrics,
             preview: preview, cachedFiles: report.map(cachedFiles) ?? [:])
-        return editor.record(new, actionName: actionName)
+        // The picture was waited for, so this is asked last.
+        guard asked == restorations else { return false }
+        editor.record(new, actionName: actionName)
+        return true
     }
 
     /// The generated files an iteration keeps while it is recent: what the 3D view draws, and
