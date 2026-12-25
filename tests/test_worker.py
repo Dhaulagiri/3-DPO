@@ -47,8 +47,9 @@ class Worker:
         self.process.stdin.flush()
 
     def stop(self) -> None:
+        """Closing standard input is how the app ends a worker."""
         self.process.stdin.close()
-        self.process.wait(timeout=10)
+        assert self.process.wait(timeout=10) == 0
         self.process.stdout.close()
 
 
@@ -100,14 +101,6 @@ def test_quit_ends_the_worker_without_a_reply(tmp_path):
     assert running.process.wait(timeout=10) == 0
     assert running.process.stdout.read() == ""
     assert running.process.stderr.read() == ""
-
-
-def test_closing_standard_input_ends_the_worker(tmp_path):
-    running = Worker(tmp_path)
-
-    running.stop()
-
-    assert running.process.returncode == 0
 
 
 # ---------------------------------------------------------------- building
