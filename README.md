@@ -51,6 +51,7 @@ uv run 3dpo build cable-clip    # export, check, draw out/preview.png
 uv run 3dpo slice cable-clip    # slice for the printer in printer.toml
 uv run 3dpo send cable-clip     # open the sliced file in Bambu Connect
 uv run 3dpo presets             # list filaments and processes
+uv run 3dpo trace badge logo.png --width 50   # trace a picture into designs/badge/logo.outline.json
 ```
 
 The sections below are about the toolkit.
@@ -60,6 +61,22 @@ The sections below are about the toolkit.
 `printer.toml` names the printer, nozzle, build plate and default filament. Edit it when your setup changes.
 
 `ams_slots` under `[printer]` says how many filaments the printer can change between. Left out it is 4, for one AMS; 0 is a printer without an AMS.
+
+## Pictures
+
+`3dpo trace` turns a picture, such as a logo or a drawing, into outlines with their holes, at the width or height you give in mm. It writes them beside the design's `part.py` as `<picture>.outline.json`, and the design reads that file, not the picture:
+
+```python
+from threedpo import outlines
+
+logo = outlines.load("logo.outline.json").scaled(width=WIDTH)
+with BuildPart() as model:
+    with BuildSketch():
+        insert(logo.faces())
+    extrude(amount=THICKNESS)
+```
+
+It traces what differs from the picture's background, or what is opaque in a picture with a clear background. `--invert`, `--threshold` and `--transparency` change that. It reads PNG, JPEG, GIF, BMP, TIFF and WebP, not SVG.
 
 ## Several colours
 

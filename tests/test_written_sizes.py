@@ -10,8 +10,9 @@ from pathlib import Path
 import coloured_designs
 import model_files
 import pytest
+from PIL import Image, ImageDraw
 
-from threedpo import faces, mesh_edit
+from threedpo import faces, mesh_edit, outlines
 from threedpo.design import build, run_design
 from threedpo.mesh_import import import_mesh
 
@@ -25,7 +26,7 @@ SIZE = re.compile(
 # Every other number the toolkit writes, each with the words that say what it is.
 NOT_A_SIZE = re.compile(
     rf"#\d+(?![0-9A-F])(?: of \d+)?|{NUMBER} degrees|{NUMBER}%|\d+ solid\(s\)(?:, expected \d+)?"
-    r"|“[^”]*”|#[0-9A-F]{6}|\d+ (?:layers deep|bodies|filament\(s\)|filaments|separate pieces|more)|change between \d+"
+    r"|“[^”]*”|#[0-9A-F]{6}|\d+ (?:layers deep|bodies|pieces?|holes?|filament\(s\)|filaments|separate pieces|more)|change between \d+"
     rf"|\d+ changes? of filament|\d+ (?:h|min|layers,)|{NUMBER} g of purged filament|about \d+ of them"
     rf"|(?:normal|facing|along) \({NUMBER}(?:, {NUMBER})+\)|There is no opening \d+\. The part has \d+, counted from 0"
 )
@@ -106,6 +107,18 @@ def test_an_imported_mesh_and_what_is_done_to_it(tmp_path):
     said += [mesh_edit.fit_to(design, 0, 0.3)]
 
     assert {text: unexplained(text) for text in said if unexplained(text)} == {}
+
+
+def test_what_a_trace_says(tmp_path):
+    image = Image.new("RGB", (200, 100), "white")
+    ImageDraw.Draw(image).ellipse((20, 20, 80, 80), fill="black")
+    ImageDraw.Draw(image).ellipse((120, 20, 180, 80), fill="black")
+    image.save(tmp_path / "dots.png")
+
+    _, summary = outlines.trace(tmp_path / "dots.png", width=30)
+
+    assert summary.startswith("Traced the dark parts of dots.png: 2 pieces with 0 holes")
+    assert unexplained(summary) == []
 
 
 @pytest.mark.parametrize("code", PARTS.values(), ids=PARTS)

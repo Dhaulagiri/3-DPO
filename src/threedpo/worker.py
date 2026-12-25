@@ -58,6 +58,7 @@ from .params import apply_overrides, as_json, expect_is_parametric, extract
 from .presets import PresetError, PresetLibrary, layer_height
 from .render import render
 from .slicer import SliceError, slice_model
+from .outlines import save, trace
 
 IMPORT_SECONDS = time.perf_counter() - STARTED
 
@@ -234,6 +235,24 @@ def op_help(request: dict) -> dict:
     return {"text": pydoc.render_doc(found, renderer=pydoc.plaintext)[:HELP_LIMIT]}
 
 
+# ---------------------------------------------------------------- pictures
+
+
+def op_trace(request: dict) -> dict:
+    workdir = Path(_need(request, "workdir"))
+    folder = workdir / "designs" / _need(request, "name")
+    picture = (workdir / str(_need(request, "picture"))).resolve()
+    if not picture.is_relative_to(workdir.resolve()):
+        raise RequestError("The picture has to be in the working folder, such as ./attachments/logo.png.")
+    options = {key: request[key] for key in ("width", "height", "threshold", "invert", "transparency") if request.get(key) is not None}
+    outline, summary = trace(picture, **options)
+    file = save(outline, folder, picture.stem)
+    return {
+        "file": file.name, "summary": summary, "width": outline.width, "height": outline.height,
+        "area": outline.area, "pieces": len(outline.shapes), "holes": outline.holes,
+    }
+
+
 # ---------------------------------------------------------------- slicing
 
 
@@ -262,7 +281,7 @@ def op_slice(request: dict) -> dict:
 
 OPS: dict[str, Callable[[dict], dict]] = {
     "live": op_live, "full": op_full, "params": op_params, "apply": op_apply,
-    "describe": op_describe, "resolve": op_resolve, "help": op_help, "slice": op_slice,
+    "describe": op_describe, "resolve": op_resolve, "help": op_help, "slice": op_slice, "trace": op_trace,
 }
 
 
