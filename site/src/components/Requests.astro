@@ -5,14 +5,14 @@
  * out: this file, `scripts/requests.ts`, `requests` in the site's data, and the
  * two lines in `Demo.astro`.
  */
-import { requests } from '../data/site';
+import { requests, shown } from '../data/site';
 ---
 
 <section class="requests" aria-labelledby="requests-heading" data-requests>
   <div>
     <h2 id="requests-heading">{requests.heading}</h2>
     <div class="chips">
-      {requests.items.map(({ id, part, text }) => (
+      {shown.asks.map(({ id, part, text }) => (
         <button type="button" data-request={id} data-only={part} hidden={part !== 'tray'}>
           {text}
         </button>
@@ -35,8 +35,8 @@ import { requests } from '../data/site';
     border-bottom: 1px solid var(--rule);
   }
   :global(.demo:not([data-ready])) .requests,
-  /* The dinosaur needs the 3D view. */
-  :global(.demo:not([data-live])) [data-request='dinosaur'] {
+  /* The toys need the 3D view. */
+  :global(.demo:not([data-live])) :is([data-request='dinosaur'], [data-request='bee']) {
     visibility: hidden;
   }
   h2 {

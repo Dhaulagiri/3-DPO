@@ -1,14 +1,14 @@
 ---
 /**
- * A parts tray and a toy dinosaur, to handle as in the app. The page carries
+ * A parts tray and toys, to handle as in the app. The page carries
  * the tray's flat drawing and figures; `scripts/demo.ts` makes the sliders work
- * and fetches the 3D view, which then takes the drawing's place. The dinosaur
- * needs that view, so it is not mentioned before then.
+ * and fetches the 3D view, which then takes the drawing's place. The toys need
+ * that view, so they are not mentioned before then.
  */
 import Requests from './Requests.astro';
-import { demo, toy } from '../data/site';
+import { demo, shown, toyCopy } from '../data/site';
 import { drawingLens, drawTray } from '../lib/drawing';
-import { HORNS, hornLengths, startingHorns, toyMeasurements } from '../lib/toy';
+import { choiceText, toys } from '../lib/toy';
 import {
   describeTray,
   measurementNames,
@@ -47,6 +47,10 @@ const turns = [
   ['out', 'Zoom out', 'M6 12h12'],
   ['in', 'Zoom in', 'M6 12h12M12 6v12'],
 ];
+const shownToys = shown.parts
+  .map(([name]) => name)
+  .filter((name) => name !== 'tray')
+  .map((name) => ({ name, copy: toyCopy[name], ...toys[name] }));
 const square = 'M5 5h14v14H5z';
 const views = [
   ['top', 'Top view', square, 'M5 5h14v6H5z'],
@@ -61,7 +65,7 @@ const views = [
   <div class="ask">
     <fieldset class="switch parts">
       <legend class="visually-hidden">{demo.partsLabel}</legend>
-      {demo.parts.map(([value, label], i) => (
+      {shown.parts.map(([value, label], i) => (
         <label>
           <input type="radio" name="part" value={value} checked={i === 0} autocomplete="off" />
           <span>{label}</span>
@@ -219,39 +223,41 @@ const views = [
           );
         })}
       </div>
-      <div data-only="toy" hidden>
-        <p class="note">{toy.readOnly}</p>
-        <ul class="sliders">
-          {[...toyMeasurements]
-            .sort((a, b) => Number(b.name === HORNS) - Number(a.name === HORNS))
-            .map(({ name, label, value }) => {
-              const isHorns = name === HORNS;
-              const Name = isHorns ? 'label' : 'span';
-              return (
-                <li class:list={['slider', { wide: isHorns }]} data-measurement={name}>
-                  <Name for={isHorns ? 'demo-horns' : undefined}>{label}</Name>
-                  <svg class="scope" viewBox="0 0 24 24" aria-hidden="true">
-                    <use href="#scope" />
-                  </svg>
-                  <span class="value" aria-hidden={isHorns ? 'true' : undefined} data-value>
-                    {lengthNumber(value, 'in')}
-                  </span>
-                  {isHorns && (
-                    <input
-                      type="range"
-                      id="demo-horns"
-                      name={name}
-                      min="0"
-                      max={hornLengths.length - 1}
-                      step="1"
-                      value={hornLengths.indexOf(startingHorns)}
-                    />
-                  )}
-                </li>
-              );
-            })}
-        </ul>
-      </div>
+      {shownToys.map(({ name: toy, copy, measurements: all, choice }) => (
+        <div data-only={toy} hidden>
+          <p class="note">{copy.readOnly}</p>
+          <ul class="sliders">
+            {[...all]
+              .sort((a, b) => Number(b.name === choice.name) - Number(a.name === choice.name))
+              .map(({ name, label, value }) => {
+                const isChoice = name === choice.name;
+                const Name = isChoice ? 'label' : 'span';
+                return (
+                  <li class:list={['slider', { wide: isChoice }]} data-measurement={name}>
+                    <Name for={isChoice ? `demo-${name}` : undefined}>{label}</Name>
+                    <svg class="scope" viewBox="0 0 24 24" aria-hidden="true">
+                      <use href="#scope" />
+                    </svg>
+                    <span class="value" aria-hidden={isChoice ? 'true' : undefined} data-value>
+                      {isChoice ? choiceText(toy, value, 'in') : lengthNumber(value, 'in')}
+                    </span>
+                    {isChoice && (
+                      <input
+                        type="range"
+                        id={`demo-${name}`}
+                        name={name}
+                        min="0"
+                        max={choice.values.length - 1}
+                        step="1"
+                        value={choice.values.indexOf(choice.start)}
+                      />
+                    )}
+                  </li>
+                );
+              })}
+          </ul>
+        </div>
+      ))}
     </form>
   </div>
 

@@ -4,10 +4,10 @@
  * sent, and what the answer says is worked out from the part on the page.
  */
 import { requests } from '../data/site.ts';
-import { hornLengths, startingHorns, toySize } from '../lib/toy.ts';
+import { toys, type ToyName } from '../lib/toy.ts';
 import { withMeasurement } from '../lib/tray.ts';
 import { fromMm, lengthText } from '../lib/units.ts';
-import { changeTray, currentHorns, currentTray, currentUnits, showToy } from './demo.ts';
+import { changeTray, currentChoice, currentTray, currentUnits, showToy } from './demo.ts';
 
 const { steps, answers } = requests;
 const section = document.querySelector<HTMLElement>('[data-requests]')!;
@@ -18,16 +18,32 @@ type Play = { steps?: string[]; change?: () => void | Promise<boolean>; answer: 
 
 const size = (mm: number) => lengthText(mm, currentUnits());
 
-function horns(by: 1 | -1): Play {
-  const at = hornLengths.indexOf(currentHorns() ?? startingHorns);
-  const next = hornLengths[at + by];
-  if (!next) return { answer: () => (by > 0 ? answers.longest : answers.shortest) };
+/** The next build of a toy one way or the other, or how to say there is none. */
+function choose(
+  toy: ToyName,
+  by: 1 | -1,
+  said: (now: number, before: number) => string,
+  noMore: string,
+): Play {
+  const { values } = toys[toy].choice;
+  const before = currentChoice(toy);
+  const next = values[values.indexOf(before) + by];
+  if (!next) return { answer: () => noMore };
   return {
     steps: steps.edit,
-    change: () => showToy(next),
-    answer: () => answers.horns(size(next), size(hornLengths[at])),
+    change: () => showToy(toy, next),
+    answer: () => said(next, before),
   };
 }
+const horns = (by: 1 | -1) =>
+  choose(
+    'dinosaur',
+    by,
+    (now, before) => answers.horns(size(now), size(before)),
+    by > 0 ? answers.longest : answers.shortest,
+  );
+const stripes = (by: 1 | -1) =>
+  choose('bee', by, answers.stripes, by > 0 ? answers.mostStripes : answers.fewestStripes);
 
 const plays: Record<string, () => Play> = {
   dividers() {
@@ -53,11 +69,18 @@ const plays: Record<string, () => Play> = {
   },
   dinosaur: () => ({
     steps: steps.make,
-    change: () => showToy(startingHorns),
-    answer: () => answers.dinosaur(size(toySize[1])),
+    change: () => showToy('dinosaur', toys.dinosaur.choice.start),
+    answer: () => answers.dinosaur(size(toys.dinosaur.size[1])),
+  }),
+  bee: () => ({
+    steps: steps.make,
+    change: () => showToy('bee', toys.bee.choice.start),
+    answer: () => answers.bee(size(toys.bee.size[2])),
   }),
   bigger: () => horns(1),
   smaller: () => horns(-1),
+  'more-stripes': () => stripes(1),
+  'fewer-stripes': () => stripes(-1),
 };
 
 function add(kind: string, text: string) {

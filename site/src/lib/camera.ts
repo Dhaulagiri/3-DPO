@@ -16,14 +16,13 @@ export const views = {
 } as const;
 export type ViewName = keyof typeof views;
 
-export type Camera = {
-  target: Vec3;
-  distance: number;
+export type Angles = {
   /** Radians around +Z, from +X. */
   azimuth: number;
   /** Radians above the bed. */
   elevation: number;
 };
+export type Camera = Angles & { target: Vec3; distance: number };
 
 /** The view's size, and how much of each side something else covers. */
 export type Lens = {
