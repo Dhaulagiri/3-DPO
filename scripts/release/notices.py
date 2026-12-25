@@ -33,7 +33,8 @@ CONDITIONS = {
         """The kernel is under the GNU Lesser General Public License 2.1, with the Open CASCADE exception,
 which covers only what the bindings take from its header files. 3-DPO uses the kernel unchanged, as separate
 dynamic libraries: python/lib/python3.12/site-packages/nanocct/.dylibs/libTK*.dylib inside the app's
-Contents/Resources. Its source is at https://github.com/Open-Cascade-SAS/OCCT, tag V8_0_2. You may change the
+Contents/Resources. Its source is at https://github.com/Open-Cascade-SAS/OCCT, tag V8_0_2, and is also
+beside the app on 3-DPO's release page, https://github.com/Dhaulagiri/3-DPO/releases. You may change the
 kernel, put your own build of those libraries in their place, and take the app apart to find out why
 your build does not work. macOS then wants the app signed again. In Terminal, sign the libraries you replaced and
 Contents/Resources/python/bin/python3 with "codesign --force --sign -", and then the app; if you leave out
@@ -50,8 +51,9 @@ reserved. This software is based in part on the work of the Independent JPEG Gro
         """scipy/.dylibs has libgfortran and libgcc_s, under the GNU General Public License 3 with the GCC Runtime
 Library Exception, which lets programs of any license use and carry them, and libquadmath, under the GNU Lesser
 General Public License 2.1 or later. They are unchanged and are separate dynamic libraries, which you may replace
-as described for Open CASCADE above. Their source is at https://gcc.gnu.org/git/gcc.git (GCC 13.4.0). The text of
-the Lesser General Public License 2.1 is printed below under nanocct.""",
+as described for Open CASCADE above. Their source is at https://gcc.gnu.org/git/gcc.git (GCC 13.4.0), and is
+also beside the app on 3-DPO's release page, https://github.com/Dhaulagiri/3-DPO/releases. The text of the
+Lesser General Public License 2.1 is printed below under nanocct.""",
     ),
     "certifi": (
         "Mozilla's list of certificate authorities",
