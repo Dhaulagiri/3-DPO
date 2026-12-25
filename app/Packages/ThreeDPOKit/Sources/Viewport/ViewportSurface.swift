@@ -47,6 +47,9 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
     /// Where next and previous face step from: the highlight, or a face picked since, whose
     /// highlight may still be on its way.
     private var current: Int?
+    /// Something is selected, though perhaps nothing that can be coloured: a point on a plain mesh,
+    /// or a face that has gone from the part.
+    var hasSelection = false
 
     var look = ViewportAppearance.light { didSet { if look != oldValue { updateTheme() } } }
     var style = ViewportLook.standard { didSet { if style != oldValue { updateTheme() } } }
@@ -351,7 +354,7 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
             case "-": zoom(1 / Self.zoomStep)
             case "]": stepFace(by: 1)
             case "[": stepFace(by: -1)
-            case "\u{1b}" where current != nil: report(nil)
+            case "\u{1b}" where current != nil || hasSelection: report(nil)
             default: super.keyDown(with: event)
             }
         }

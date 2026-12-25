@@ -18,6 +18,7 @@ struct PartArea: View {
                 mesh: state.mesh,
                 // Nil for a plain mesh, whose one face is the whole body.
                 highlight: state.selection?.face,
+                hasSelection: state.selection != nil,
                 style: look.viewport,
                 gridSpacing: state.units.gridSpacing,
                 obscured: margins(geometry.safeAreaInsets),
