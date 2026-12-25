@@ -1,6 +1,7 @@
 ---
 import Demo from '../components/Demo.astro';
 import GetApp from '../components/GetApp.astro';
+import Pictures from '../components/Pictures.astro';
 import RichText from '../components/RichText.astro';
 import { limits, page, release, steps } from '../data/site';
 import Base from '../layouts/Base.astro';
@@ -18,6 +19,8 @@ import Base from '../layouts/Base.astro';
       </div>
       <Demo />
     </section>
+
+    <Pictures />
 
     <section class="steps" aria-labelledby="steps-heading">
       <h2 id="steps-heading">{steps.heading}</h2>
