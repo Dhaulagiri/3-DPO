@@ -40,7 +40,8 @@ final class SerialWork {
     }
 
     private var last: Task<Void, Never>?
-    private var waiting = 0
+    /// How many jobs are running or queued.
+    private(set) var waiting = 0
     private var generation = 0
     private(set) var isClosed = false
 

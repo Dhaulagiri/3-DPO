@@ -254,13 +254,15 @@ import Testing
         ], pace: .milliseconds(30))
         try await bench.turn("A block")
         bench.session.setPrinter(Self.printer)
-        try await bench.set("HEIGHT", to: 14)
+        try await bench.settle()
+        // The design settles before the scripted agent has played the end of its turn.
+        while await bench.launcher.sessions[0].isBusy { try await Task.sleep(for: .milliseconds(2)) }
         let old = try DesignPackage(fileWrapper: bench.package.fileWrapper())
         bench.session.send(Prompt("Print it with tree supports"))
         try await bench.wait("the agent to be working") { bench.texts.last == "assistant: Working." }
         let other = Gate()
         bench.session.work.add { _ in await other.wait() }
-        try await Task.sleep(for: .milliseconds(300))  // its slice is waiting behind the other work
+        try await bench.wait("its slice to wait behind the other work") { bench.session.work.waiting == 2 }
         bench.session.restoreVersion(old)
         await other.open()
         try await bench.settle()
