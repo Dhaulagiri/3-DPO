@@ -1,16 +1,41 @@
 # 3-DPO
 
-Describe a part to an AI coding agent, and get it onto a Bambu Lab printer without opening Bambu Studio.
+A Mac app for Bambu Lab printers. You describe the part you need, see it in 3D, adjust it, and send it to the printer without opening Bambu Studio.
 
-The agent writes the part as [build123d](https://build123d.readthedocs.io) code. `3dpo` checks the geometry, draws a preview, slices it with Bambu Studio's engine running headless, and opens the result in Bambu Connect, where you click Send.
+The app has Claude or Codex write the part as [build123d](https://build123d.readthedocs.io) code. It checks the geometry, slices the part with Bambu Studio's engine running in the background, and opens the result in Bambu Connect, where you click Send.
 
-This repository holds the command-line toolkit (`3dpo`) and the Mac app being built on top of it. How the code is laid out and checked is in [docs/architecture.md](docs/architecture.md).
+How the code is laid out and checked is in [docs/architecture.md](docs/architecture.md).
 
-## Using it
+## Requirements
 
-Open this folder in Claude Code and ask for a part, for example "design a clip that holds a 7 mm cable and screws to my desk, then print it". The `design-print` skill takes it from there.
+- A Mac with Apple silicon, running macOS 27 or later
+- Bambu Studio and Bambu Connect, both free from Bambu Lab, with Bambu Connect signed in
+- Claude Code or Codex, signed in with your own account. The app runs it for you and uses that account; you never work in it directly.
 
-The same steps by hand:
+## Getting the app
+
+There is no download yet. To build it from this repository you also need Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and [uv](https://docs.astral.sh/uv/):
+
+```
+uv sync
+(cd app && xcodegen generate)
+xcodebuild -project app/3-DPO.xcodeproj -scheme 3-DPO -derivedDataPath app/build -destination 'platform=macOS' build
+open app/build/Build/Products/Debug/3-DPO.app
+```
+
+The first time it opens, it checks for Bambu Studio, Bambu Connect and Claude Code or Codex, and says where to get any that are missing.
+
+## Making a part
+
+1. Choose File > New.
+2. Describe the part with its measurements, for example "A small-parts tray, 4 × 2.5 × 1 in, with three compartments", and press Return.
+3. Turn the part to look at it. Click a face to ask for a change to it, or change a measurement in the Design tab.
+4. Click Prepare Print File to see the print time and filament.
+5. Click Send to Bambu Connect, then click Send there to start the print.
+
+## Without the app
+
+The app is built on a command-line toolkit, `3dpo`, which you can also use on its own. It needs uv and Bambu Studio. Open this folder in Claude Code or Codex and ask for a part, and the agent follows the `design-print` skill. Or run the steps yourself:
 
 ```
 uv run 3dpo new cable-clip      # start designs/cable-clip/part.py
@@ -20,11 +45,7 @@ uv run 3dpo send cable-clip     # open the sliced file in Bambu Connect
 uv run 3dpo presets             # list filaments and processes
 ```
 
-## Requirements
-
-- macOS with [uv](https://docs.astral.sh/uv/)
-- Bambu Studio installed (only its engine is used; the app never opens)
-- Bambu Connect installed and signed in
+The sections below are about the toolkit.
 
 ## Setup
 
