@@ -37,21 +37,17 @@ enum Toolkit {
 }
 
 /// The session over the real engine: the recorded agent's own code, built by the Python worker in
-/// its sandbox. One test slices with Bambu Studio's command line; the other, which slices after
-/// every change, does it with a stand-in. The agent is still the scripted one, and nothing here
-/// opens a window or reaches a printer.
+/// its sandbox, and sliced by the stand-in. What Bambu Studio itself does with a part is for the
+/// toolkit's tests. The agent is still the scripted one, and nothing here opens a window or
+/// reaches a printer.
 @MainActor
 @Suite(.serialized) struct RealEngineTests {
-    private func session(_ fixture: String, slicer: URL? = nil) throws -> (Session, UndoManager, URL) {
-        try session(ScriptedAgentLauncher(fixtures: fixture), slicer: slicer)
-    }
-
-    private func session(_ agents: ScriptedAgentLauncher, slicer: URL?) throws -> (Session, UndoManager, URL) {
+    private func session(_ fixture: String, slicer: StandInSlicer) throws -> (Session, UndoManager, URL) {
         let folder = try Fixtures.temporaryFolder("real-engine")
         var configuration = Toolkit.configuration
-        if let slicer { configuration.bambuStudio = slicer }
+        configuration.bambuStudio = slicer.app
         let environment = SessionEnvironment(
-            agents: agents,
+            agents: try ScriptedAgentLauncher(fixtures: fixture),
             makeEngine: { [configuration] in WorkerEngine(design: $0, configuration: configuration) },
             template: DesignTemplate(
                 code: "\"\"\"block: describe what the part is for and how it is used.\"\"\"\n",
@@ -82,7 +78,7 @@ enum Toolkit {
     func aRecordedTurnIsBuiltByTheRealEngineAndItsFacesAreFoundAgain() async throws {
         let slicer = try StandInSlicer(toolkit: Toolkit.repository, configuration: Toolkit.configuration)
         defer { slicer.remove() }
-        let (session, undo, folder) = try session("block-claude", slicer: slicer.app)
+        let (session, undo, folder) = try session("block-claude", slicer: slicer)
         defer { try? FileManager.default.removeItem(at: folder) }
         let (state, package) = (session.state, session.package)
 
@@ -163,7 +159,9 @@ enum Toolkit {
 
     @Test(.enabled(if: Toolkit.isUsable, Toolkit.missing))
     func aRecordedTurnIsSlicedAndThePrintFileIsTheAppsOwnCopy() async throws {
-        let (session, _, folder) = try session("block-claude")
+        let slicer = try StandInSlicer(toolkit: Toolkit.repository, configuration: Toolkit.configuration)
+        defer { slicer.remove() }
+        let (session, _, folder) = try session("block-claude", slicer: slicer)
         defer { try? FileManager.default.removeItem(at: folder) }
         let (state, package) = (session.state, session.package)
 
@@ -172,7 +170,7 @@ enum Toolkit {
 
         let figures = try #require(state.sliceSummary, "\(state.activity)")
         #expect(state.sliceIsCurrent)
-        #expect(figures.seconds > 60 && figures.grams > 0.5 && figures.layers > 10)
+        #expect(figures.seconds == 780.5 && figures.grams == 2.06 && figures.layers == 64)
         #expect(package.history.first?.metrics?.slice == figures)
         #expect(state.activity == Activity(.idle, "Sliced", figures: figures))
 
