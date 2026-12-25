@@ -1,0 +1,48 @@
+"""Which side of a part is its front. A design says so with `FRONT = "-Y"`, and most do not.
+
+docs/worker-protocol.md, "The front", says what follows from it.
+"""
+
+import math
+
+from .checks import DesignError
+
+# The upright sides in turn: each is on the right of someone who faces the one before.
+ROUND = ("-Y", "+X", "+Y", "-X")
+USUAL = "-Y"  # the front of a part whose design does not say
+# Where a part with a front is first seen from: to the right of it, and above the bed.
+ASIDE_DEG = 20
+ABOVE_DEG = 20
+
+
+def front_of(namespace: dict) -> str | None:
+    """The front a design marks, from the names its code leaves, or None if it marks none."""
+    if "FRONT" not in namespace:
+        return None
+    front = namespace["FRONT"]
+    if not isinstance(front, str) or front not in ROUND:
+        raise DesignError(f'FRONT is {front!r}. It must be the side the front of the part faces: "+X", "-X", "+Y" or "-Y". Leave the line out if the part has no front.')
+    return front
+
+
+def side_names(front: str | None) -> dict[str, str]:
+    """What each side is called when this one is the front."""
+    first = ROUND.index(front or USUAL)
+    return {ROUND[(first + turns) % 4]: name for turns, name in enumerate(("front", "right", "back", "left"))} | {"+Z": "top", "-Z": "bottom"}
+
+
+def side_named(name: str, front: str | None) -> str:
+    return next(side for side, called in side_names(front).items() if called == name)
+
+
+def along(side: str) -> tuple[int, int, int]:
+    """The way a side faces, as a direction."""
+    return tuple((1 if side[0] == "+" else -1) * (axis == side[1]) for axis in "XYZ")
+
+
+def first_seen_from(front: str) -> tuple[float, float, float]:
+    """The direction from a part with this front to where it is first seen from."""
+    ahead, right = along(front), along(side_named("right", front))
+    aside, above = math.radians(ASIDE_DEG), math.radians(ABOVE_DEG)
+    x, y = (math.cos(above) * (math.cos(aside) * a + math.sin(aside) * r) for a, r in zip(ahead[:2], right[:2]))
+    return x, y, math.sin(above)

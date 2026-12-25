@@ -148,6 +148,10 @@ def test_expect_over_the_parameters_is_recognised():
     assert not expect_is_parametric("LENGTH = 40\n")
 
 
+def test_the_front_of_the_part_is_not_a_parameter():
+    assert [p.name for p in extract('LENGTH = 40\nFRONT = "-Y"  # its face\n')] == ["LENGTH"]
+
+
 def test_the_cable_clip_yields_its_twelve_parameters():
     params = [p for p in extract(CABLE_CLIP.read_text()) if not p.derived]
 
