@@ -8,13 +8,13 @@ import Foundation
 extension Session {
     /// A change the user asked for with the app's own controls. It becomes one iteration.
     public func changeModel(_ operation: MeshOperation) {
-        guard !state.parametersLocked, !isClosed, state.isPlainMesh else { return }
+        guard !state.parametersLocked, state.isPlainMesh else { return }
         commitTweakNow()
         work.add { [self, asked = restorations] in await change(operation, asked) }
     }
 
     private func change(_ operation: MeshOperation, _ asked: Int) async {
-        guard let engine, !isClosed, asked == restorations, let codeBefore = folder.code() else { return }
+        guard let engine, asked == restorations, let codeBefore = folder.code() else { return }
         state.activity = Activity(.building, operation == .measure ? "Measuring…" : "Changing the model…")
         let result: MeshOperationResult
         do {

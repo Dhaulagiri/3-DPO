@@ -78,14 +78,14 @@ extension Session {
 
     private func begin(_ text: String, selection: FaceReference?, attachments: [URL]) async {
         // Behind whatever the design was doing, a parameter change included.
-        await work.add { [self] in
+        let ready: Void? = await work.add { [self] in
             await prepare()
             endPreview()
             // A value that did not build was never written, and the agent is about to write the code.
             state.pendingValues = [:]
             state.failedValue = nil
         }.value
-        guard let turn, isPrepared, !isClosed else { return abandonTurn() }
+        guard ready != nil, let turn, isPrepared else { return abandonTurn() }
         guard !turn.stopAsked else { return turnEnded(.cancelled) }
         do {
             let agent = try await agentSession(for: turn.agent)
@@ -110,8 +110,9 @@ extension Session {
     /// the agent was being made ready.
     private var isCalledOff: Bool { isClosed || turn?.stopAsked == true }
 
-    /// Ends a turn the agent never took. The failure has been said already.
-    private func abandonTurn() {
+    /// Ends a turn whose result is not recorded: the agent never took it, which has been said
+    /// already, or the design was closed.
+    func abandonTurn() {
         turn = nil
         state.isTurnRunning = false
         if state.activity.phase != .failed { rest() }

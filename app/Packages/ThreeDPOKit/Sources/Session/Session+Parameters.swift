@@ -88,7 +88,7 @@ extension Session {
     /// Writes the pending values into the code and records the result. A value that does not
     /// build is not written: it stays in its control with the reason beside it.
     private func commitTweak(_ asked: Int) async {
-        guard let engine, !isClosed, asked == restorations else { return }
+        guard let engine, asked == restorations else { return }
         let failed = state.failedValue
         var values = state.pendingValues
         if let failed { values[failed.parameter] = nil }

@@ -41,7 +41,7 @@ public final class Session: DesignActions {
     var toolServer: ToolServer?
     private var isStarted = false
     var isPrepared = false
-    var isClosed = false
+    var isClosed: Bool { work.isClosed }
 
     // The agent. See Session+Turn.
     var agent: RunningAgent?
@@ -153,7 +153,9 @@ public final class Session: DesignActions {
             }
         }
         guard !isClosed else { return }
-        isClosed = true
+        work.close()
+        // What would have recorded its result does not run any more.
+        if turn != nil { abandonTurn() }
         commitTimer?.cancel()
         commitTimer = nil
         slicing?.cancel()
@@ -198,8 +200,9 @@ public final class Session: DesignActions {
         record.window = window
     }
 
+    /// Runs inside a job, before anything that needs the working folder or the engine.
     func prepare() async {
-        guard !isPrepared, !isClosed else { return }
+        guard !isPrepared else { return }
         do {
             try folder.prepare(code: package.code, printerSettings: printerSettings(), instructions: instructions(), sources: sourceFiles())
         } catch {

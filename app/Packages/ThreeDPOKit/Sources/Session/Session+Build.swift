@@ -19,6 +19,9 @@ struct Sliced {
 /// The app's tools as an agent calls them: through the relay for a live agent, directly for a
 /// scripted one.
 struct SessionTools: AgentToolHandler {
+    /// The answer to a call that comes, or is still waiting, when the design has been closed.
+    static let closed = ToolResult(isError: true, text: "This design has been closed.")
+
     var run: @Sendable (String, JSONValue) async -> ToolResult
 
     func call(tool: String, arguments: JSONValue) async -> ToolResult { await run(tool, arguments) }
@@ -225,7 +228,7 @@ extension Session {
 
     var tools: SessionTools {
         SessionTools { [weak self] tool, arguments in
-            await self?.callTool(tool, arguments) ?? ToolResult(isError: true, text: "This design has been closed.")
+            await self?.callTool(tool, arguments) ?? SessionTools.closed
         }
     }
 
@@ -242,12 +245,12 @@ extension Session {
             let job = work.add { [self, supports] in await buildForAgent(slicing: tool == AgentTools.slice.name, supports: supports) }
             // The agent stops waiting when its turn is stopped, and the slice it asked for stops too.
             return await withTaskCancellationHandler {
-                await job.value
+                await job.value ?? SessionTools.closed
             } onCancel: {
                 Task { @MainActor [weak self] in self?.slicing?.cancel() }
             }
         case AgentTools.measure.name, AgentTools.scale.name, AgentTools.addBase.name, AgentTools.fitTo.name:
-            return await work.add { [self] in await changeModelForAgent(tool, arguments) }.value
+            return await work.add { [self] in await changeModelForAgent(tool, arguments) }.value ?? SessionTools.closed
         case AgentTools.help.name:
             guard let engine else { return ToolResult(isError: true, text: "The design is not ready yet.") }
             do {

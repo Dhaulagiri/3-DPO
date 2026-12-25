@@ -13,7 +13,7 @@ extension Session {
     /// `state.printFile` is for the part on screen and is taken away the moment that is no longer
     /// so: see `withdrawPrintFile`.
     public func preparePrintFile() {
-        guard !state.isTurnRunning, !isClosed, state.hasPart else { return }
+        guard !state.isTurnRunning, state.hasPart else { return }
         commitTweakNow()
         work.add { [self] in
             endPreview()
@@ -118,7 +118,7 @@ extension Session {
     /// engine's worker only ever reads it. What it made of it is kept in the document, so that
     /// the design can be rebuilt without the original file.
     public func importModel(from file: URL) {
-        guard !state.isTurnRunning, !isClosed else { return }
+        guard !state.isTurnRunning else { return }
         commitTweakNow()
         work.add { [self, asked = restorations] in
             await prepare()
