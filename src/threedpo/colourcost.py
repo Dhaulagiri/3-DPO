@@ -160,7 +160,7 @@ def check_cost(cost: ColourCost) -> Check:
     name = "colour changes"
     if not cost.changes:
         return Check(name, "ok", "one filament from the bed to the top, so no changes")
-    figures = f"about {_changes(cost.changes)}, {_time(cost.minutes)} and {_grams(cost.grams)} g of purged filament (an estimate until it is sliced)"
+    figures = f"about {changes_text(cost.changes)}, {_time(cost.minutes)} and {_grams(cost.grams)} g of purged filament (an estimate until it is sliced)"
     if cost.changes <= MANY:
         return Check(name, "ok", figures)
     return Check(name, "warn", f"{figures}; {_blame(cost)}. {ADVICE}")
@@ -184,7 +184,7 @@ ADVICE = (
 )
 
 
-def _changes(number: int) -> str:
+def changes_text(number: int) -> str:
     return "1 change of filament" if number == 1 else f"{number} changes of filament"
 
 

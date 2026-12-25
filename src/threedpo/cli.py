@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 
 from .bodies import Printing, saved
+from .colourcost import changes_text
 from .config import Config, ConfigError, load_config
 from .connect import ConnectError, hand_off, import_url
 from .design import BuildResult, DesignError, bed_size, build
@@ -126,7 +127,7 @@ def cmd_slice(config: Config, args) -> None:
     if sliced.bodies:
         for used in sliced.filaments:
             print(f"    slot {used.slot}: {used.name}, {used.colour}, {used.grams:.1f} g ({used.metres:.2f} m), {used.wasted_grams:.1f} g of it wasted")
-        print(f"  changes:  {sliced.filament_changes} changes of filament, {sliced.wasted_grams:.1f} g wasted on them")
+        print(f"  changes:  {changes_text(sliced.filament_changes)}, {sliced.wasted_grams:.1f} g wasted on {'it' if sliced.filament_changes == 1 else 'them'}")
     if sliced.warning:
         print(f"  WARN      {sliced.warning}")
     print(f"  file:     {sliced.file}")
