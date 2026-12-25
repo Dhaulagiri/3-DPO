@@ -186,6 +186,25 @@ def test_each_body_is_a_part_of_one_object_in_its_own_filament(project, coloured
     ]
 
 
+def test_a_slice_in_several_filaments_purges_into_the_infill(project, coloured):
+    model, bodies = coloured
+    config = load_config(project)
+
+    def given(**choices):
+        slice_model(config, model, model.parent, "widget", **choices)
+        with zipfile.ZipFile(model.parent / "presets" / "model.3mf") as archive:
+            in_project = json.loads(archive.read("Metadata/project_settings.config")).get("flush_into_infill")
+        in_preset = json.loads((model.parent / "presets" / "process.json").read_text()).get("flush_into_infill")
+        assert in_project == in_preset
+        return in_preset
+
+    assert given(bodies=bodies) == "1"
+    assert given(bodies=bodies, overrides={"flush_into_infill": "0"}) == "0", "a setting given by hand wins"
+    assert given() is None, "a slice in one filament is as it was"
+    config = replace(config, bodies={"dot": BodyChoice("#FFFFFF")})
+    assert given(bodies=bodies) is None, "and so is one of several bodies in one filament"
+
+
 def test_the_use_and_the_waste_are_told_for_each_filament(project, coloured):
     model, bodies = coloured
 
@@ -284,6 +303,7 @@ def test_each_body_is_really_printed_in_its_own_filament(tmp_path):
     sizes = {tool: (right - left, back - front) for tool, (left, front, right, back) in printed_by(gcode).items()}
     assert sizes[0] == pytest.approx((40, 20), abs=0.6) and sizes[1] == pytest.approx((10, 10), abs=0.6)
     assert sliced.filament_changes == 4 == result.colour_cost["changes"] and "; FEATURE: Prime tower" in gcode
+    assert "\n; flush_into_infill = 1\n" in gcode, "Bambu Studio took the setting by this name"
     assert 60 < sliced.change_seconds / 4 < 180
     assert all(0 < used.wasted_grams < used.grams for used in sliced.filaments)
     assert sliced.wasted_grams < sliced.grams and sliced.warning == ""

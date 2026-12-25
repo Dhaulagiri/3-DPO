@@ -119,8 +119,8 @@ def test_the_checks_words():
     assert "let it into a flat top" in many.detail and "main colour" in many.detail
 
 
-@pytest.mark.parametrize(("height", "status"), [(8, "ok"), (8.2, "warn")])
-def test_the_warning_starts_above_forty_changes(height, status):
+@pytest.mark.parametrize(("height", "status"), [(4, "ok"), (4.2, "warn")])
+def test_the_warning_starts_above_twenty_changes(height, status):
     cost = cost_of(Named("body", GREEN, block(0, 20)), Named("stripe", CREAM, block(2, 2 + height, x=11, size=2)))
     assert check_cost(cost).status == status
 
@@ -140,7 +140,7 @@ def test_a_change_costs_what_it_did_in_the_last_slice(tmp_path):
 
 @pytest.mark.parametrize(
     ("source", "seconds", "grams"),
-    [(coloured_designs.DOT, 514, 3.1), (coloured_designs.NAME_TAG, 705, 3.9), (coloured_designs.POST, 15_874, 76.5)],
+    [(coloured_designs.DOT, 514, 3.07), (coloured_designs.NAME_TAG, 705, 3.87), (coloured_designs.POST, 15_808, 74.75)],
 )
 def test_the_estimate_is_near_what_bambu_studio_made_of_it(tmp_path, source, seconds, grams):
     script = tmp_path / "part.py"
@@ -170,7 +170,7 @@ def test_the_examples_take_as_many_changes_as_bambu_studio_made(tmp_path, source
     # One too many for the post: the top layer of its round eyes is too narrow to be printed.
     assert result.colour_cost["changes"] - sliced in (0, 1)
     check = next(check for check in result.checks if check.name == "colour changes")
-    assert check.status == ("ok" if sliced < 40 else "warn")
+    assert check.status == ("ok" if sliced <= 20 else "warn")
 
 
 def test_a_design_that_is_raised_is_counted_from_its_underside(tmp_path):

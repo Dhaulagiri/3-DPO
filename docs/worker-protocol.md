@@ -150,7 +150,7 @@ A build says what the colours of a design in bodies will cost, without slicing i
 
 The entries of `bodies` do not add up to `changes`. Two pieces of one colour in the same layers each account for none, because the other would still need them.
 
-It is `null` for a design in one filament. If it has bodies, a full build also has the check `colour changes`, which is a warning above 40 of them.
+It is `null` for a design in one filament. If it has bodies, a full build also has the check `colour changes`, which is a warning above 20 of them.
 
 ## Building
 
@@ -380,6 +380,8 @@ To slice the design's last full build with the process, the filament and the sup
 
 `supports` under `[defaults]` in that file is `none`, `tree` or `normal`, and `none` if it is left out. `full` reads it too: with supports on, its `overhangs` check is `ok`.
 
+A design in more than one filament is sliced with Bambu Studio's `flush_into_infill` on, so that part of what is purged becomes the part's infill. The amount purged at each change is Bambu Studio's own. A design in one filament is sliced without the setting, and a project keeps its designer's choice.
+
 To slice a 3MF project as its designer set it up, changing only the machine:
 
 ```json
@@ -399,7 +401,7 @@ To slice a 3MF project as its designer set it up, changing only the machine:
 | `supports` | What it was sliced with: `none`, `tree` or `normal`. For a project that is its designer's choice. |
 | `filaments` | `[{"slot", "name", "grams", "metres", "colour", "wasted_grams"}]`, one per filament used. `colour` is `#RRGGBB` or `null`. |
 | `filament_changes` | How many times the printer changes filament during the print, 0 for one filament. |
-| `wasted_grams` | How much of `grams` does not end up in the part or its supports: what is flushed out of the nozzle at each change, and the prime tower. Each filament's own share is in `filaments`. |
+| `wasted_grams` | How much of `grams` does not end up in the part or its supports: what is flushed out of the nozzle at each change, and the prime tower. What is purged into the infill is in the part, so it is not counted. Each filament's own share is in `filaments`. |
 | `change_seconds` | How much of `seconds` goes on the changes: flushing the nozzle, and the prime tower. |
 | `bodies` | As under "Bodies and filaments". Empty for a project. |
 | `wall_seconds` | How long the slice took. |
