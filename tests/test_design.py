@@ -116,6 +116,27 @@ def test_the_viewport_mesh_is_coarser_than_the_stl(tmp_path):
     assert header["triangleCount"] == result.viewport_triangles < result.triangles / 2
 
 
+def test_a_design_can_say_which_side_is_its_front(tmp_path):
+    for body in ("part = Box(20, 10, 5)\n", MESH_DESIGN):
+        for front in (None, "+X", "-X", "+Y", "-Y"):
+            script = design(tmp_path, body + (f'FRONT = "{front}"\n' if front else ""))
+
+            result, _ = build(script, tmp_path / "out", BED)
+            header, _ = pkvm.read(tmp_path / "out" / VIEWPORT_NAME)
+
+            assert result.front == header.get("front") == front
+            assert json.loads((tmp_path / "out" / "report.json").read_text())["front"] == front
+            shutil.rmtree(script.parent)
+
+
+@pytest.mark.parametrize("front", ["'left'", "'+Z'", "'Y'", "(0, -1)", "['-Y']", "-90", "None", "''"])
+def test_a_front_that_is_no_side_is_an_error(tmp_path, front):
+    script = design(tmp_path, f"FRONT = {front}\npart = Box(20, 10, 5)\n")
+
+    with pytest.raises(DesignError, match=r'^FRONT is .*"\+X", "-X", "\+Y" or "-Y"'):
+        build(script, tmp_path / "out", BED)
+
+
 def test_a_design_that_leaves_no_shape_is_an_error(tmp_path):
     for body in ("LENGTH = 20\n", "part = Part()\n"):
         script = design(tmp_path, body)

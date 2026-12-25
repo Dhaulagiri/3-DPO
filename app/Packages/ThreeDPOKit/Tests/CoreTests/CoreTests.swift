@@ -225,6 +225,22 @@ import Testing
         }
     }
 
+    @Test func aMeshSaysWhichSideIsTheFrontIfTheDesignDoes() throws {
+        #expect(MeshFixtures.box(size: [40, 20, 10]).front == nil)
+        for side in PartSide.allCases {
+            #expect(MeshFixtures.box(size: [40, 20, 10], front: side).front == side)
+        }
+        // Up is no front, and a file can come from elsewhere.
+        var data = MeshFixtures.box(size: [40, 20, 10], front: .plusX).data
+        data.replaceSubrange(try #require(data.firstRange(of: Data(#""front":"+X""#.utf8))), with: Data(#""front":"+Z""#.utf8))
+        #expect(throws: ViewportMesh.FormatError.self) { try ViewportMesh(data: data) }
+    }
+
+    @Test func theOtherSidesFollowFromTheFront() {
+        #expect([PartSide.usualFront, .minusY.right, .minusY.back, .minusY.left] == [.minusY, .plusX, .plusY, .minusX])
+        #expect([PartSide.plusX.right, .plusX.back, .plusX.left] == [.plusY, .minusX, .minusY])
+    }
+
     @Test func aPlainMeshIsOnePickTarget() {
         let mesh = MeshFixtures.plainBox(size: [48, 48, 30])
         #expect(!mesh.isCAD)

@@ -185,3 +185,20 @@ def test_a_spot_on_a_mesh_by_the_sides_of_its_bounding_box():
         "- the bounding box is the smallest box around the whole model, so the model's own surface may be nearer than its sides",
     ]
     assert "faces" not in spots.describe_on_mesh(mesh, [1, 2, 2.5], None)["text"].split("\n")[1]
+
+
+@pytest.mark.parametrize(("front", "words"), [
+    (None, "12.00 mm from the left edge and 8.50 mm from the front edge"),
+    ("-Y", "12.00 mm from the left edge and 8.50 mm from the front edge"),
+    ("+X", "12.00 mm from the back edge and 8.50 mm from the left edge"),
+    ("+Y", "12.00 mm from the right edge and 8.50 mm from the back edge"),
+    ("-X", "12.00 mm from the front edge and 8.50 mm from the right edge"),
+])
+def test_the_sides_go_by_the_front_the_design_marks(front, words):
+    assert said(BLOCK, flat(BLOCK, 0, 0, 1), (-8, -1.5, 10), front=front)[1] == f"- {words} of this face"
+
+
+def test_the_sides_of_a_mesh_go_by_its_front_too():
+    text = spots.describe_on_mesh(trimesh.creation.box((20, 10, 5)), [1, 2, 2.5], None, "+X")["text"]
+
+    assert "7.00 mm from the left and 3.00 mm from the right, 9.00 mm from the front and 11.00 mm from the back, 5.00 mm above" in text

@@ -1,3 +1,4 @@
+import Core
 import CoreGraphics
 import simd
 
@@ -5,12 +6,15 @@ import simd
 public enum StandardView: String, CaseIterable, Sendable {
     case top, front, right, isometric
 
-    var angles: (azimuth: Float, elevation: Float) {
-        switch self {
-        case .top: (-.pi / 2, .pi / 2)
-        case .front: (-.pi / 2, 0)
-        case .right: (0, 0)
-        case .isometric: (-.pi / 4, atan(1 / Float(2).squareRoot()))
+    /// - Parameter front: The side the part's design marks as its front. The views go by it, and
+    ///   from the top it is at the bottom of the picture.
+    func angles(front: PartSide? = nil) -> (azimuth: Float, elevation: Float) {
+        let ahead = -.pi / 2 + Float((front ?? .usualFront).quarterTurns) * .pi / 2
+        return switch self {
+        case .top: (ahead, .pi / 2)
+        case .front: (ahead, 0)
+        case .right: (ahead + .pi / 2, 0)
+        case .isometric: (ahead + .pi / 4, atan(1 / Float(2).squareRoot()))
         }
     }
 }
@@ -70,9 +74,9 @@ struct OrbitCamera: Equatable {
     var target: SIMD3<Float> = .zero
     var distance: Float = 100
     /// Radians around +Z, from +X.
-    var azimuth: Float = StandardView.isometric.angles.azimuth
+    var azimuth: Float = StandardView.isometric.angles().azimuth
     /// Radians above the bed.
-    var elevation: Float = StandardView.isometric.angles.elevation
+    var elevation: Float = StandardView.isometric.angles().elevation
 
     /// The camera's axes. Worked out from the angles, so that looking straight down is not a
     /// special case.
@@ -101,8 +105,17 @@ struct OrbitCamera: Equatable {
         return simd_normalize(right * offset.x + up * offset.y - back)
     }
 
-    mutating func look(_ view: StandardView) {
-        (azimuth, elevation) = view.angles
+    mutating func look(_ view: StandardView, front: PartSide? = nil) {
+        (azimuth, elevation) = view.angles(front: front)
+    }
+
+    /// Turns to where a part is first seen from: a marked front from a little above and to one
+    /// side, as docs/worker-protocol.md has it, and any other part from its corner.
+    mutating func lookAsOpened(front: PartSide?) {
+        look(front == nil ? .isometric : .front, front: front)
+        guard front != nil else { return }
+        azimuth += 20 * .pi / 180
+        elevation = 20 * .pi / 180
     }
 
     /// Moves so that `box` just fits the uncovered part of the view from the current angle.

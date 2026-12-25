@@ -190,10 +190,19 @@ import TestSupport
     }
 
     @Test func thePictureIsFromAsManySidesAsItTakes() throws {
-        #expect(try views(three).map(\.words) == ["From the front and the right, above"])
+        #expect(try views(three).map { $0.words(front: nil) } == ["From the front and the right, above"])
         let behind = pin(4, FacePick(face: 3, point: [0, 10, 5], normal: [0, 1, 0])), under = pin(5, FacePick(face: 4, point: [0, 0, 0], normal: [0, 0, -1]))
         let both = try views(three + [behind, under])
-        #expect(both.count == 2 && both[1].words.contains("the back") && both[1].words.hasSuffix(", below"), "one that shows both")
+        #expect(both.count == 2 && both[1].words(front: nil).contains("the back") && both[1].words(front: nil).hasSuffix(", below"), "one that shows both")
+    }
+
+    @Test func thePictureNamesSidesFromTheFrontTheDesignMarks() {
+        #expect(PinPicture.View(.right).words(front: nil) == "From the right")
+        #expect(PinPicture.View(.right).words(front: .plusX) == "From the front")
+        for front in PartSide.allCases {
+            #expect(PinPicture.View(.front, front: front).words(front: front) == "From the front")
+            #expect(PinPicture.View(.isometric, front: front).words(front: front) == "From the front and the right, above")
+        }
     }
 
     @Test func thePictureIsAPNGWithThePinsOnIt() throws {

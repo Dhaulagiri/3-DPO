@@ -37,6 +37,46 @@ func makeSurface(_ mesh: ViewportMesh?, size: NSSize = NSSize(width: 900, height
         }
     }
 
+    /// Which upright face is in the middle of the view, by the fixture's order.
+    private func side(_ surface: ViewportSurface) -> PartSide? {
+        let sides: [PartSide] = [.minusX, .plusX, .minusY, .plusY]
+        return surface.pick(at: CGPoint(x: 450, y: 300)).flatMap { sides.indices.contains($0.face) ? sides[$0.face] : nil }
+    }
+
+    @Test(arguments: PartSide.allCases) func aPartWithAFrontOpensFromItAndTheViewsGoByIt(front: PartSide) throws {
+        let surface = try makeSurface(MeshFixtures.box(size: [20, 20, 60], front: front))
+        #expect(side(surface) == front)
+        #expect(surface.bounds.contains(outline(surface)))
+        // From above, and with the side to its right in view too.
+        let towards = surface.camera.back, corner = Float(0.3)
+        #expect(towards.z > corner && towards.z < 0.5)
+        surface.show(.right)
+        #expect(side(surface) == front.right)
+        #expect(simd_dot(surface.camera.back, towards) > corner)
+        surface.show(.front)
+        #expect(side(surface) == front)
+        let right = surface.camera.right
+        surface.show(.top)
+        #expect(surface.camera.right == right, "the front is at the bottom of the view from above")
+    }
+
+    @Test func aPartWithoutAFrontOpensFromTheCorner() throws {
+        let surface = try makeSurface(box)
+        #expect(surface.camera.azimuth == -.pi / 4 && surface.camera.elevation == atan(1 / Float(2).squareRoot()))
+    }
+
+    @Test func onlyTheFirstPartIsTurnedToItsFront() throws {
+        let surface = try makeSurface(box)
+        surface.camera.orbit(dx: 30, dy: 10)
+        let (azimuth, elevation) = (surface.camera.azimuth, surface.camera.elevation)
+        try surface.show(MeshFixtures.box(size: [40, 20, 12], front: .plusY), fits: false)
+        #expect(surface.camera.azimuth == azimuth && surface.camera.elevation == elevation)
+        // After there was none, the next part is a first one again.
+        try surface.show(nil, fits: false)
+        try surface.show(MeshFixtures.box(size: [40, 20, 12], front: .plusY), fits: false)
+        #expect(surface.camera.back.y > 0.8)
+    }
+
     @Test func fitKeepsClearOfWhatCoversTheView() throws {
         let surface = try makeSurface(box)
         surface.obscured = NSEdgeInsets(top: 50, left: 0, bottom: 0, right: 320)

@@ -11,7 +11,7 @@ extension ViewportController {
     /// - Parameter mesh: The part the pins were put on, which may not be the one on screen.
     public func pinPicture(of mesh: ViewportMesh, pins: [ViewportPin], highlight: Int? = nil, bodyColours: [String?]? = nil) -> Data? {
         let angles = surface.map { PinPicture.View(azimuth: $0.camera.azimuth, elevation: $0.camera.elevation) }
-        guard let image = try? PinPicture.render(mesh, pins: pins, from: angles ?? .init(.isometric), highlight: highlight, bodyColours: bodyColours) else { return nil }
+        guard let image = try? PinPicture.render(mesh, pins: pins, from: angles ?? .init(.isometric, front: mesh.front), highlight: highlight, bodyColours: bodyColours) else { return nil }
         let data = NSMutableData()
         guard let file = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(file, image, nil)
@@ -24,13 +24,15 @@ enum PinPicture {
         var azimuth, elevation: Float
 
         init(azimuth: Float, elevation: Float) { (self.azimuth, self.elevation) = (azimuth, elevation) }
-        init(_ view: StandardView) { (azimuth, elevation) = view.angles }
+        init(_ view: StandardView, front: PartSide? = nil) { (azimuth, elevation) = view.angles(front: front) }
 
-        /// "From the front and the right, above": which sides of the part are seen.
-        var words: String {
+        /// "From the front and the right, above": which sides of the part are seen,
+        /// named from the front its design marks.
+        func words(front: PartSide?) -> String {
             if elevation > 1.45 { return "From above" }
             if elevation < -1.45 { return "From below" }
-            let x = cos(azimuth), y = sin(azimuth)
+            let turned = azimuth - Float((front ?? .usualFront).quarterTurns) * .pi / 2
+            let x = cos(turned), y = sin(turned)
             let sides = [y < -0.38 ? "the front" : y > 0.38 ? "the back" : nil, x < -0.38 ? "the left" : x > 0.38 ? "the right" : nil].compactMap(\.self)
             return "From " + sides.joined(separator: " and ") + (elevation > 0.15 ? ", above" : elevation < -0.15 ? ", below" : "")
         }
@@ -42,7 +44,7 @@ enum PinPicture {
 
     /// Every other side it may be drawn from: the eight corners, then straight at each side.
     private static let others: [View] = {
-        let tilt = StandardView.isometric.angles.elevation
+        let tilt = StandardView.isometric.angles().elevation
         let corners = [tilt, -tilt].flatMap { elevation in [-1, 1, 3, -3].map { View(azimuth: Float($0) * .pi / 4, elevation: elevation) } }
         return corners + [View(.front), View(.right), View(azimuth: .pi / 2, elevation: 0), View(azimuth: .pi, elevation: 0), View(.top), View(azimuth: -.pi / 2, elevation: -.pi / 2)]
     }()
@@ -117,7 +119,7 @@ enum PinPicture {
                 mark.draw(in: context)
                 context.restoreGState()
             }
-            let words = view.words + (marks.contains { $0.1.isHidden } ? ". A faint pin is behind the part." : "")
+            let words = view.words(front: mesh.front) + (marks.contains { $0.1.isHidden } ? ". A faint pin is behind the part." : "")
             let line = CTLineCreateWithAttributedString(NSAttributedString(string: words, attributes: [
                 .font: NSFont.systemFont(ofSize: 20, weight: .semibold), .foregroundColor: NSColor(cgColor: inkColour) ?? .black]))
             context.textMatrix = .identity

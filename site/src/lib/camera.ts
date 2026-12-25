@@ -15,6 +15,9 @@ export const views = {
   corner: [-Math.PI / 4, Math.atan(1 / Math.SQRT2)],
 } as const;
 export type ViewName = keyof typeof views;
+/** Where the app first shows a part whose design marks its front, at -Y: 20
+    degrees to the right of it and 20 above the bed. */
+const beforeFront: Angles = { azimuth: (-70 * Math.PI) / 180, elevation: (20 * Math.PI) / 180 };
 
 export type Angles = {
   /** Radians around +Z, from +X. */
@@ -131,6 +134,12 @@ export function follow(camera: Camera, box: Box, lens: Lens): Camera {
 
 export const cornerView = (box: Box, lens: Lens) =>
   frame(look({ target: [0, 0, 0], distance: 1, azimuth: 0, elevation: 0 }, 'corner'), box, lens);
+
+/** Where a part is first seen from: its corner, or its front if it has one. */
+export const openingView = (solid: { box: Box; front?: '-Y' }, lens: Lens) =>
+  solid.front
+    ? frame({ ...cornerView(solid.box, lens), ...beforeFront }, solid.box, lens)
+    : cornerView(solid.box, lens);
 
 /** `dx` and `dy` in CSS pixels, y down. */
 export const orbit = (camera: Camera, dx: number, dy: number): Camera => ({
