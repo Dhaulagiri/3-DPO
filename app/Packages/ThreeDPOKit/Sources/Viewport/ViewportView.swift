@@ -6,9 +6,11 @@ import SwiftUI
 ///
 /// The view owns the camera and nothing else. The caller owns the selection: a click is reported
 /// through `onPick`, and the face is coloured once the caller passes it back as `highlight`.
-/// Replacing the mesh keeps the camera; the first mesh after none is fitted to the view.
+/// Replacing the mesh keeps the camera, unless the new one is `shownWhole`; the first mesh after
+/// none is fitted to the view.
 public struct ViewportView<MenuContent: View>: View {
     private let mesh: ViewportMesh?
+    private let shownWhole: ViewportMesh?
     private let highlight: Int?
     private let hasSelection: Bool
     private let appearance: ViewportAppearance?
@@ -24,6 +26,8 @@ public struct ViewportView<MenuContent: View>: View {
     @Environment(\.colorScheme) private var colorScheme
 
     /// - Parameters:
+    ///   - shownWhole: A mesh that is fitted to the view when it replaces another, such as a
+    ///     model that has just been imported.
     ///   - highlight: The index of the face to colour, in this mesh. Face 0 of a plain mesh is
     ///     the whole body.
     ///   - hasSelection: Whether there is a selection for Escape to clear even without a
@@ -41,21 +45,22 @@ public struct ViewportView<MenuContent: View>: View {
     ///   - menu: The context menu for the face under the pointer, or for `nil` beside the part.
     ///     It does not change the selection. Return nothing to show no menu.
     public init(
-        mesh: ViewportMesh?, highlight: Int? = nil, hasSelection: Bool = false, appearance: ViewportAppearance? = nil, style: ViewportLook = .standard,
+        mesh: ViewportMesh?, shownWhole: ViewportMesh? = nil, highlight: Int? = nil, hasSelection: Bool = false, appearance: ViewportAppearance? = nil, style: ViewportLook = .standard,
         gridSpacing: Double = 10, obscured: EdgeInsets = EdgeInsets(), controller: ViewportController,
         summary: String = "", marks: [String] = [], faceName: @escaping (ViewportMesh.Face) -> String, onPick: @escaping (FacePick?) -> Void,
         @ViewBuilder menu: @escaping (FacePick?) -> MenuContent
     ) {
-        self.init(mesh: mesh, highlight: highlight, hasSelection: hasSelection, appearance: appearance, style: style, gridSpacing: gridSpacing,
+        self.init(mesh: mesh, shownWhole: shownWhole, highlight: highlight, hasSelection: hasSelection, appearance: appearance, style: style, gridSpacing: gridSpacing,
                   obscured: obscured, controller: controller, summary: summary, marks: marks, faceName: faceName, onPick: onPick, optionalMenu: menu)
     }
 
     private init(
-        mesh: ViewportMesh?, highlight: Int?, hasSelection: Bool, appearance: ViewportAppearance?, style: ViewportLook, gridSpacing: Double,
+        mesh: ViewportMesh?, shownWhole: ViewportMesh?, highlight: Int?, hasSelection: Bool, appearance: ViewportAppearance?, style: ViewportLook, gridSpacing: Double,
         obscured: EdgeInsets, controller: ViewportController, summary: String, marks: [String], faceName: @escaping (ViewportMesh.Face) -> String,
         onPick: @escaping (FacePick?) -> Void, optionalMenu: ((FacePick?) -> MenuContent)?
     ) {
         self.mesh = mesh
+        self.shownWhole = shownWhole
         self.highlight = highlight
         self.hasSelection = hasSelection
         self.appearance = appearance
@@ -111,8 +116,7 @@ public struct ViewportView<MenuContent: View>: View {
             // Comparing meshes is cheap: the same mesh shares its bytes, and another one almost
             // always differs in length or in its header.
             if surface.mesh != view.mesh {
-                let fits = view.controller.fitsNextMesh
-                view.controller.fitsNextMesh = false
+                let fits = view.mesh != nil && view.mesh == view.shownWhole
                 do { try surface.show(view.mesh, fits: fits) } catch { try? surface.show(nil, fits: false) }
             }
         }
@@ -122,11 +126,11 @@ public struct ViewportView<MenuContent: View>: View {
 public extension ViewportView where MenuContent == EmptyView {
     /// A view without a context menu.
     init(
-        mesh: ViewportMesh?, highlight: Int? = nil, hasSelection: Bool = false, appearance: ViewportAppearance? = nil, style: ViewportLook = .standard,
+        mesh: ViewportMesh?, shownWhole: ViewportMesh? = nil, highlight: Int? = nil, hasSelection: Bool = false, appearance: ViewportAppearance? = nil, style: ViewportLook = .standard,
         gridSpacing: Double = 10, obscured: EdgeInsets = EdgeInsets(), controller: ViewportController,
         summary: String = "", marks: [String] = [], faceName: @escaping (ViewportMesh.Face) -> String, onPick: @escaping (FacePick?) -> Void
     ) {
-        self.init(mesh: mesh, highlight: highlight, hasSelection: hasSelection, appearance: appearance, style: style, gridSpacing: gridSpacing,
+        self.init(mesh: mesh, shownWhole: shownWhole, highlight: highlight, hasSelection: hasSelection, appearance: appearance, style: style, gridSpacing: gridSpacing,
                   obscured: obscured, controller: controller, summary: summary, marks: marks, faceName: faceName, onPick: onPick, optionalMenu: nil)
     }
 }

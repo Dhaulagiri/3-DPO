@@ -228,20 +228,8 @@ final class WindowModel {
     func importModel(among files: [URL]) -> Bool {
         guard !state.isTurnRunning,
               let file = files.first(where: { ["stl", "3mf"].contains($0.pathExtension.lowercased()) }) else { return false }
-        fitImportOnceAccepted()
         actions.importModel(from: file)
         return true
-    }
-
-    /// Shows the imported model whole. An import can still be refused or fail, and the camera then
-    /// stays put. One that is accepted gives the design its source, just before the model is built;
-    /// a design that has a source already takes no other model.
-    private func fitImportOnceAccepted() {
-        guard state.source == nil else { return }
-        withObservationTracking { _ = state.source } onChange: { [viewport] in
-            // The state only changes on the main actor.
-            MainActor.assumeIsolated { viewport.fitNextMesh() }
-        }
     }
 
     // MARK: history

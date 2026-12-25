@@ -34,22 +34,19 @@ public final class Session: DesignActions {
     public var onTitleSuggested: ((String) -> Void)?
 
     let environment: SessionEnvironment
-    let editor: DesignEditor
+    /// Private, so that the document is changed only as "changing the document" below allows.
+    private let editor: DesignEditor
     let folder: WorkingFolder
     let work = SerialWork()
     var engine: (any Engine)?
     var toolServer: ToolServer?
     private var isStarted = false
     var isPrepared = false
-    var isClosed = false
+    var isClosed: Bool { work.isClosed }
 
     // The agent. See Session+Turn.
     var agent: RunningAgent?
     var turn: Turn?
-
-    /// Counts `restoreVersion`, which moves the head at once, past the work that is waiting. What
-    /// was asked for before it is not recorded on top of what the user went back to.
-    var restorations = 0
 
     // The part. See Session+Build.
     /// The last full build of the code in the working folder.
@@ -133,7 +130,7 @@ public final class Session: DesignActions {
     public func start() {
         guard !isStarted else { return }
         isStarted = true
-        work.add { [self] in
+        work.add { [self] _ in
             await prepare()
             if package.head != nil { await adoptHead(tellingAgent: false) }
         }
@@ -153,7 +150,9 @@ public final class Session: DesignActions {
             }
         }
         guard !isClosed else { return }
-        isClosed = true
+        work.close()
+        // What would have recorded its result does not run any more.
+        if turn != nil { abandonTurn() }
         commitTimer?.cancel()
         commitTimer = nil
         slicing?.cancel()
@@ -198,8 +197,9 @@ public final class Session: DesignActions {
         record.window = window
     }
 
+    /// Runs inside a job, before anything that needs the working folder or the engine.
     func prepare() async {
-        guard !isPrepared, !isClosed else { return }
+        guard !isPrepared else { return }
         do {
             try folder.prepare(code: package.code, printerSettings: printerSettings(), instructions: instructions(), sources: sourceFiles())
         } catch {
@@ -257,6 +257,32 @@ public final class Session: DesignActions {
             record.notesForAgent.removeAll { $0 == AgentText.units(units == .imperial ? .metric : .imperial) }
             if !record.notesForAgent.contains(note) { record.notesForAgent.append(note) }
         }
+    }
+
+    // MARK: changing the document
+
+    /// Adds an iteration, as one undo step, for the job the ticket is of.
+    ///
+    /// - Returns: Whether it was added. It is not if the ticket is no longer current.
+    func addIteration(_ iteration: NewIteration, actionName: String?, ticket: SerialWork.Ticket) -> Bool {
+        guard ticket.isCurrent else { return false }
+        editor.record(iteration, actionName: actionName)
+        return true
+    }
+
+    /// Goes back to an iteration, as a step on top, for the job the ticket is of.
+    ///
+    /// - Returns: Whether the design went back. It does not if the ticket is no longer current.
+    func restoreIteration(_ iteration: Iteration.ID, ticket: SerialWork.Ticket) -> Bool {
+        guard ticket.isCurrent else { return false }
+        return editor.restore(iteration) != nil
+    }
+
+    /// Puts an old version of the file on top at once, past the jobs that are waiting, whose
+    /// tickets are not current any more.
+    func addRestoredVersion(_ version: DesignPackage) {
+        work.outdateTickets()
+        editor.restoreVersion(version)
     }
 
     // MARK: the document

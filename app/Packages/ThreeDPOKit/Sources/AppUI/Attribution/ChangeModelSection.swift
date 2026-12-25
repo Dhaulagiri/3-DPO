@@ -67,7 +67,6 @@ struct ChangeModelSection: View {
 
     private func scale() {
         guard let longest, longest > 0 else { return }
-        model.viewport.fitNextMesh()
         model.actions.changeModel(.scale(.longestSide(longest)))
     }
 
@@ -78,7 +77,6 @@ struct ChangeModelSection: View {
 
     private func makePeg(for openings: [CircularOpening]) {
         guard let clearance, clearance >= 0, openings.indices.contains(opening) else { return }
-        model.viewport.fitNextMesh()
         model.actions.changeModel(.fitTo(opening: opening, clearance: clearance))
     }
 }

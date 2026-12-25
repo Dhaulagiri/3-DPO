@@ -8,13 +8,13 @@ import Foundation
 extension Session {
     /// A change the user asked for with the app's own controls. It becomes one iteration.
     public func changeModel(_ operation: MeshOperation) {
-        guard !state.parametersLocked, !isClosed, state.isPlainMesh else { return }
+        guard !state.parametersLocked, state.isPlainMesh else { return }
         commitTweakNow()
-        work.add { [self, asked = restorations] in await change(operation, asked) }
+        work.add { [self] ticket in await change(operation, ticket) }
     }
 
-    private func change(_ operation: MeshOperation, _ asked: Int) async {
-        guard let engine, !isClosed, asked == restorations, let codeBefore = folder.code() else { return }
+    private func change(_ operation: MeshOperation, _ ticket: SerialWork.Ticket) async {
+        guard let engine, ticket.isCurrent, let codeBefore = folder.code() else { return }
         state.activity = Activity(.building, operation == .measure ? "Measuring…" : "Changing the model…")
         let result: MeshOperationResult
         do {
@@ -32,7 +32,7 @@ extension Session {
         // A value that did not build was never written, and the code has just changed.
         state.pendingValues = [:]
         state.failedValue = nil
-        guard case .built = await build(renderPreview: false) else {
+        guard case .built = await build(renderPreview: false, showingWhole: operation.reshapes) else {
             // The code goes back to what was last recorded, and so does the part.
             let reason = state.buildError
             try? folder.write(code: codeBefore)
@@ -40,7 +40,7 @@ extension Session {
             return fail("The changed model did not build, so it is as it was before. \(reason ?? "")", status: "The model was not changed")
         }
         let summary = state.units.text(fromToolkit: result.summary)
-        guard await recordIteration(kind: .tweak, summary: summary, actionName: Words.action(operation), asked: asked) else { return }
+        guard await recordIteration(kind: .tweak, summary: summary, actionName: Words.action(operation), ticket: ticket) else { return }
         tellAgent("The user changed the model with the app’s controls: \(result.summary) The code has the change.")
         startSlice()
     }
@@ -91,6 +91,16 @@ extension Session {
             return .fitTo(opening: opening, clearance: clearance.value ?? 0.3)
         default:
             return nil
+        }
+    }
+}
+
+private extension MeshOperation {
+    /// Whether the part comes out of it a size or shape the camera is not set for.
+    var reshapes: Bool {
+        switch self {
+        case .scale, .fitTo: true
+        case .measure, .addBase: false
         }
     }
 }

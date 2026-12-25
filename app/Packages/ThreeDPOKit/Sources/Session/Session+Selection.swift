@@ -11,9 +11,9 @@ extension Session {
             return showSelectionParameters()
         }
         // A click on an earlier iteration's part is not a click on this design's faces.
-        guard state.previewing == nil, !isClosed else { return }
+        guard state.previewing == nil else { return }
         let asked = selectionAsked
-        work.add { [self] in
+        work.add { [self] _ in
             guard asked == selectionAsked, let engine, state.previewing == nil else { return }
             do {
                 let reference = try await engine.describeFace(pick)

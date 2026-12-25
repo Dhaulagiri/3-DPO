@@ -22,6 +22,22 @@ How the code is laid out and checked is in `docs/architecture.md`. Every commit 
 8. **Do not ask for Accessibility or Screen Recording permission** as a side effect of a test. UI tests that need a permission are started by a person.
 9. **Live agent runs use the person's own Claude or Codex plan.** Tests play back recorded sessions. A live run is only for recording new fixtures and for the milestone run in `scripts/acceptance.sh`.
 
+### Rules a check enforces
+
+Each of these is easy to break from inside one file, and most were broken more than once before the check was added. Breaking one fails `scripts/check.sh`, and the check's message says what to use instead. When a mistake keeps coming back, add a row here together with the check that stops it, not a row without one.
+
+| Rule | What enforces it |
+|---|---|
+| A module imports only what the table in `docs/architecture.md` allows. | `ArchitectureTests/ImportTableTests.swift` |
+| Nothing in the views is animated, coloured text is only a symbol's, and nothing opens with `DisclosureGroup`. | `ArchitectureTests/AccessibilityRulesTests.swift` |
+| Claude changes files without a card only in the design's working folder, never its own settings, reads no settings it finds, and gets no flag that skips cards. Codex runs sandboxed in the working folder and asks the user to leave it. | `AgentKitTests/AgentPolicyTests.swift` |
+| Only `ChildProcess` in Core starts a process or writes to one. Agents and workers are started, read and stopped the same way. | `ArchitectureTests/ProcessRulesTests.swift` |
+| A design's queued work changes the document only with the ticket its job was given, and none runs once the design is closed. | `SerialWork.Ticket` can be made only by the queue; `ArchitectureTests/QueuedWorkRulesTests.swift` |
+| No file is read as a mapping, and only `DesignPackage+Files.swift` touches a `FileWrapper`'s raw contents. | `ArchitectureTests/FileReadingRulesTests.swift` |
+| A mesh file whose numbers cannot be true is refused when it is read. | `ViewportMesh.init(data:)`, and its tests in `CoreTests` |
+| Every slice is checked against the AMS slots by `too_many_filaments` in `config.py`, and Bambu Studio is never started with more filaments than that. | `headless.run`; `tests/test_project_slice.py`, `tests/test_slicer.py` |
+| The 3D view is fitted to a new part only when the design marks it with `DesignState.meshShownWhole`. | There is no other way to ask for a fit. |
+
 ## Site
 
 `site/` is the public page at https://3dpo.brianrunnells.com, an Astro static site with its own exact-pinned `package.json`.

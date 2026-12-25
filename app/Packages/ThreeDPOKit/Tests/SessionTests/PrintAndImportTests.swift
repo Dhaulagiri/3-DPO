@@ -242,6 +242,35 @@ import Testing
         #expect(bench.package.printerSettings?.contains("supports = \"tree\"") == true)
     }
 
+    /// The user went back to an older version while the agent's slice was waiting, so the turn is
+    /// not recorded, and nothing the agent asked for in it is done either.
+    @Test func anAgentsChoiceOfSupportsWaitsForNoRestoredVersion() async throws {
+        let slice = Script.Step.step(.tool(.init(name: AgentTools.slice.name, arguments: ["supports": "tree"])))
+        let bench = try Bench(scripts: [
+            try Script.session(turns: [
+                [Script.started("s"), Script.write(Script.block()), Script.build, Script.ended()],
+                [Script.say("Working."), slice, Script.ended()],
+            ]),
+        ], pace: .milliseconds(30))
+        try await bench.turn("A block")
+        bench.session.setPrinter(Self.printer)
+        try await bench.set("HEIGHT", to: 14)
+        let old = try DesignPackage(fileWrapper: bench.package.fileWrapper())
+        bench.session.send(Prompt("Print it with tree supports"))
+        try await bench.wait("the agent to be working") { bench.texts.last == "assistant: Working." }
+        let other = Gate()
+        bench.session.work.add { _ in await other.wait() }
+        try await Task.sleep(for: .milliseconds(300))  // its slice is waiting behind the other work
+        bench.session.restoreVersion(old)
+        await other.open()
+        try await bench.settle()
+
+        #expect(bench.state.printer?.supports == Self.printer.supports)
+        #expect(!bench.texts.contains { $0.contains("supports for this design") })
+        let answers = await bench.launcher.sessions[0].notes.compactMap { if case .tool(_, let result) = $0 { result } else { nil } }
+        #expect(answers.last?.text.hasPrefix("The user went back to an earlier version") == true)
+    }
+
     @Test func figuresForAnotherPrinterAreNotTakenForThisOnes() async throws {
         let bench = try Bench("block-claude")
         try await bench.turn(firstPrompt)

@@ -55,6 +55,8 @@ One package with a target per module keeps almost all code testable with `swift 
 
 `scripts/check.sh` is the one command that says a commit is good. It runs the toolkit's tests, the Swift package's tests and the app's build, and builds the UI tests without running them.
 
+`Tests/ArchitectureTests` also reads the package's sources for mistakes that have been made more than once, such as starting a process without `ChildProcess` or reading a file as a mapping. `AGENTS.md` lists each of these rules with the check that enforces it.
+
 Tests never start a real agent, slicer or print. Agent sessions are played back from recordings in `Sources/TestSupport/Fixtures`; `scripts/redact_recording.py` scrubs a new recording before it is committed, and `--check` says whether one is clean.
 
 ### The UI tests

@@ -22,13 +22,13 @@ extension Session {
     /// Which iteration to go back to is settled when it is this job's turn: what was waiting
     /// before it, an earlier press of the same button included, has moved the design by then.
     private func goBack(to target: @escaping @MainActor (DesignPackage) -> Iteration.ID?) {
-        guard !state.isTurnRunning, !isClosed else { return }
+        guard !state.isTurnRunning else { return }
         commitTweakNow()
         withdrawPrintFile()
-        work.add { [self, asked = restorations] in
+        work.add { [self] ticket in
             await prepare()
             endPreview()
-            guard asked == restorations, let iteration = target(package), editor.restore(iteration) != nil else { return }
+            guard let iteration = target(package), restoreIteration(iteration, ticket: ticket) else { return }
             await adoptHead()
         }
     }
@@ -119,7 +119,7 @@ extension Session {
         withdrawPrintFile()
         commitTimer?.cancel()
         commitTimer = nil
-        work.add { [self] in
+        work.add { [self] _ in
             await prepare()
             endPreview()
             await adoptHead()
@@ -136,9 +136,8 @@ extension Session {
         commitTimer = nil
         if state.isTurnRunning { stop() }
         withdrawPrintFile()
-        restorations += 1
-        editor.restoreVersion(version)
-        work.add { [self] in
+        addRestoredVersion(version)
+        work.add { [self] _ in
             await prepare()
             endPreview()
             await adoptHead()
@@ -152,7 +151,7 @@ extension Session {
     /// which answers questions about a face only for a part it has built, and it brings back the
     /// parameters. It records nothing.
     func adoptHead(tellingAgent: Bool = true) async {
-        guard isPrepared, !isClosed else { return }
+        guard isPrepared else { return }
         await stopSlicing()
         state.pendingValues = [:]
         state.failedValue = nil

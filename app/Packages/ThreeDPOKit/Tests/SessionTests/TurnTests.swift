@@ -388,7 +388,7 @@ import Testing
         let bench = try Bench("block-claude")
         try await bench.settle()
         let build = Gate()
-        bench.session.work.add { await build.wait() }
+        bench.session.work.add { _ in await build.wait() }
         bench.session.send(Prompt(firstPrompt))
         // Until the prompt is waiting behind the build.
         try await Task.sleep(for: .milliseconds(20))
