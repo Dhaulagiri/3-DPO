@@ -40,6 +40,36 @@ import Testing
         return bench
     }
 
+    // MARK: what the agent is told
+
+    @Test func aPictureIsPointedOutWithTheToolEachAgentLooksWith() async throws {
+        for agent in AgentKind.allCases {
+            let script = try Script.session(agent, turns: [[Script.started("s"), Script.ended()]])
+            let bench = try Bench(scripts: [script])
+            if agent != bench.state.agent { bench.session.selectAgent(agent) }
+            let files = [try picture("Logo.PNG", in: bench), try picture("notes.txt", in: bench)]
+            bench.session.send(Prompt("A keychain of this", attachments: files))
+            try await bench.settle()
+            let viewer = agent == .claude ? "Read" : "view_image"
+            let reader = agent == .claude ? "which you can open with Read" : "which you can read in the shell"
+            #expect(await sent(bench) == """
+                A keychain of this
+
+                Attached picture: ./attachments/Logo.PNG. Look at it with \(viewer), then read PICTURE-GUIDE.md here: \
+                trace a logo or drawing with 3dpo_trace, never redraw it by eye.
+                Attached files, \(reader): ./attachments/notes.txt
+                """)
+        }
+    }
+
+    @Test func filesThatAreNotPicturesAreOnlyListed() async throws {
+        let script = try Script.session(turns: [[Script.started("s"), Script.ended()]])
+        let bench = try Bench(scripts: [script])
+        bench.session.send(Prompt("Read this", attachments: [try picture("sizes.pdf", in: bench)]))
+        try await bench.settle()
+        #expect(await sent(bench) == "Read this\n\nAttached files, which you can open with Read: ./attachments/sizes.pdf")
+    }
+
     // MARK: tracing
 
     @Test func theAgentTracesAPictureAndTheDocumentKeepsTheOutline() async throws {

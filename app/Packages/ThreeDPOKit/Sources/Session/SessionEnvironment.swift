@@ -57,13 +57,14 @@ public struct DesignTemplate: Sendable, Equatable {
     public var printerSettings: String
     /// The agent's instructions for the working folder, for each unit system the user may read.
     public var instructions: [DisplayUnits: String]
-    /// The guide to designing in several colours, beside the instructions. An agent reads it when it needs it.
-    public var colorGuide: String
+    /// Guides beside the instructions, by file name, such as the one to designing in several
+    /// colours. An agent reads one when the instructions say it needs it.
+    public var guides: [String: String]
 
-    public init(code: String, printerSettings: String, instructions: [DisplayUnits: String], colorGuide: String = "") {
+    public init(code: String, printerSettings: String, instructions: [DisplayUnits: String], guides: [String: String] = [:]) {
         self.code = code
         self.printerSettings = printerSettings
         self.instructions = instructions
-        self.colorGuide = colorGuide
+        self.guides = guides
     }
 }

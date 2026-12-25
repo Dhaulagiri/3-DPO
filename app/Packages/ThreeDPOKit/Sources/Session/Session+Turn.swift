@@ -185,9 +185,7 @@ extension Session {
             parts.append("Selected face (the user clicked it in the 3D view; “this” refers to it):\n\(selection.description)")
         }
         if let pins { parts.append(pins) }
-        if !attachments.isEmpty {
-            parts.append("Attached files, which you can open with Read: " + attachments.joined(separator: ", "))
-        }
+        if let attached = Attachments.text(attachments, for: agent.kind) { parts.append(attached) }
         var notes = notes
         if agent.isNew, package.head != nil {
             notes.insert("This design already has a part. Read \(folder.design.script.path.replacing(folder.url.path + "/", with: "")) as it is now before you change anything.", at: 0)

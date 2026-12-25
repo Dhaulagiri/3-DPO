@@ -16,7 +16,7 @@ extension Session {
         do {
             let result = try await engine.trace(request)
             return ToolResult(text: "\(result.summary)\nWrote \(result.file) beside part.py. Read it there with `outlines.load(\"\(result.file)\")` "
-                + "after `from threedpo import outlines`: see “Pictures” in AGENTS.md.")
+                + "after `from threedpo import outlines`, as PICTURE-GUIDE.md shows.")
         } catch {
             return ToolResult(isError: true, text: Words.shortened(error.localizedDescription))
         }
@@ -73,5 +73,32 @@ extension Session {
     private struct OutlineFile: Decodable {
         var format: Int
         var shapes: [JSONValue]
+    }
+}
+
+/// What the agent is told about the files attached to a prompt.
+enum Attachments {
+    /// What the toolkit can trace, and what both agents can look at.
+    static let pictureExtensions: Set<String> = ["png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "webp"]
+
+    static func isPicture(_ path: String) -> Bool {
+        pictureExtensions.contains((path as NSString).pathExtension.lowercased())
+    }
+
+    /// `paths` are relative to the working folder.
+    static func text(_ paths: [String], for agent: AgentKind) -> String? {
+        let pictures = paths.filter(isPicture), others = paths.filter { !isPicture($0) }
+        var parts: [String] = []
+        if !pictures.isEmpty {
+            let viewer = agent == .claude ? "Read" : "view_image"
+            parts.append("Attached \(pictures.count == 1 ? "picture" : "pictures"): \(pictures.joined(separator: ", ")). "
+                + "Look at \(pictures.count == 1 ? "it" : "each") with \(viewer), then read PICTURE-GUIDE.md here: "
+                + "trace a logo or drawing with 3dpo_trace, never redraw it by eye.")
+        }
+        if !others.isEmpty {
+            let reader = agent == .claude ? "which you can open with Read" : "which you can read in the shell"
+            parts.append("Attached files, \(reader): \(others.joined(separator: ", "))")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: "\n")
     }
 }

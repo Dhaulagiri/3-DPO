@@ -33,7 +33,7 @@ final class Bench {
         code: "\"\"\"part: describe what the part is for.\"\"\"\n\nLENGTH = 40\nWIDTH = 20\nHEIGHT = 10\n",
         printerSettings: "[printer]\nmodel = \"P2S\"\n",
         instructions: [.imperial: "The user reads sizes in inches.", .metric: "The user reads sizes in millimetres."],
-        colorGuide: "How to lay colour out.")
+        guides: ["COLOR-GUIDE.md": "How to lay colour out.", "PICTURE-GUIDE.md": "How to make a picture a part."])
 
     /// A new design. `fixtures` and `scripts` are the agent sessions it may start, in order.
     convenience init(

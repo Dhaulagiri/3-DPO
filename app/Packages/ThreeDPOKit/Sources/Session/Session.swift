@@ -208,7 +208,7 @@ public final class Session: DesignActions {
     func prepare() async {
         guard !isPrepared else { return }
         do {
-            try folder.prepare(code: package.code, printerSettings: printerSettings(), instructions: instructions(), colorGuide: environment.template.colorGuide, sources: sourceFiles())
+            try folder.prepare(code: package.code, printerSettings: printerSettings(), instructions: instructions(), guides: environment.template.guides, sources: sourceFiles())
         } catch {
             fail("The design’s working folder could not be made: \(error.localizedDescription)", status: "The design could not be opened")
             return
