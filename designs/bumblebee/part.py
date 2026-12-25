@@ -13,7 +13,7 @@ EYE_WIDTH = 3.6  # 3.2..4.8, each 0.4 mm more is two more filament changes
 
 YELLOW, BLACK, CREAM = "#F6B820", "#1C1C1E", "#FFF3D6"
 
-# --- where things are; the front is -Y ---
+# --- where things are ---
 # The printer changes filament for every colour a layer has beyond the first, so the colours lie in
 # bands right across the bee, one change each, and the wings are as tall as the cream band. Only the
 # face shares its layers with another colour, and the eyes and the smile share the same few.
@@ -106,6 +106,7 @@ volume = (
     + 2 * 4 / 3 * math.pi * feeler_tip**3
 )
 EXPECT = {"size": (width, depth, HEIGHT), "volume": (0.92 * volume, 1.08 * volume)}
+FRONT = "-Y"  # its face
 
 
 # --- model: Z is up on the printer, and the bee sits on its flat underside ---
