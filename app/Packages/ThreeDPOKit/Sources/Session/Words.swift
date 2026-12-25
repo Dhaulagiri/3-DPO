@@ -215,7 +215,9 @@ enum AgentText {
             for used in summary.filaments {
                 lines.append("    slot \(used.slot): \(used.name), \(used.colour ?? "no colour"), \(grams(used.grams)), \(grams(used.wastedGrams)) of it wasted")
             }
-            lines.append("  changes:  \(summary.filamentChanges ?? 0) changes of filament, \(grams(summary.wastedGrams)) wasted on them")
+            let changes = summary.filamentChanges ?? 0
+            let (counted, them) = changes == 1 ? ("1 change", "it") : ("\(changes) changes", "them")
+            lines.append("  changes:  \(counted) of filament, \(grams(summary.wastedGrams)) wasted on \(them)")
         }
         if !summary.warning.isEmpty { lines.append("  WARN      \(summary.warning)") }
         lines.append("The app shows the print time and filament to the user.")
