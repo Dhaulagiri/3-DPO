@@ -23,6 +23,7 @@ struct TranscriptView: View {
                     }
                 }
                 if model.canGoAhead { PlanCard(model: model) }
+                if state.rejectedModel != nil, !state.isTurnRunning { RejectedModelCard(model: model) }
             }
             .padding(.horizontal, look.space.transcriptMargin.width).padding(.vertical, look.space.transcriptMargin.height)
         }

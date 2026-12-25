@@ -24,13 +24,33 @@ struct ClaudeWire: AgentWire {
     private var waiting: [String: JSONValue] = [:]
     /// Claude's running total of cost, to find a turn's own share when Claude does not give it.
     private var totalCost: Double?
+    /// The model that was asked for, if any.
+    private let model: String?
+    /// Claude has said in this turn that it cannot use that model.
+    private var modelRejected = false
+    /// Told the models Claude offers, which it lists as it starts.
+    private let onModels: (@Sendable ([AgentModel]) -> Void)?
 
-    init(workingFolder: URL, resume sessionID: String? = nil) {
+    init(workingFolder: URL, resume sessionID: String? = nil, model: String? = nil, onModels: (@Sendable ([AgentModel]) -> Void)? = nil) {
         folder = FolderPaths(workingFolder)
         resumedSessionID = sessionID
+        self.model = model
+        self.onModels = onModels
     }
 
     var turnIsRunning: Bool { turn.isRunning }
+
+    /// What `--model` takes for the account's own default. A conversation that is picked up again
+    /// keeps its last model unless one is named.
+    static let defaultModel = "default"
+
+    /// The models in Claude's answer to `initialize`, without the entry for the default.
+    static func models(in answer: JSONValue?) -> [AgentModel] {
+        (answer?["models"]?.arrayValue ?? []).compactMap { entry in
+            guard let id = entry["value"]?.stringValue, id != defaultModel else { return nil }
+            return AgentModel(id: id, name: entry["displayName"]?.stringValue ?? AgentKind.shownModel(id))
+        }
+    }
 
     /// The arguments after `claude`. `instructions` is the file that tells Claude how to work here.
     static func arguments(
@@ -93,6 +113,7 @@ struct ClaudeWire: AgentWire {
     mutating func prompt(_ text: String) -> WireStep {
         turn = TurnProgress(isRunning: true)
         interruptAsked = false
+        modelRejected = false
         return WireStep(messages: [[
             "type": "user", "session_id": .string(sessionID ?? resumedSessionID ?? ""), "parent_tool_use_id": nil,
             "message": ["role": "user", "content": [["type": "text", "text": .string(text)]]],
@@ -134,6 +155,8 @@ struct ClaudeWire: AgentWire {
             if message["subtype"] == "init", sessionID == nil, let id = message["session_id"]?.stringValue {
                 sessionID = id
                 step.events.append(.sessionStarted(id: id, model: message["model"]?.stringValue ?? ""))
+            } else if message["subtype"] == "model_refusal_fallback", let from = message["original_model"]?.stringValue, let to = message["fallback_model"]?.stringValue {
+                step.events.append(.modelSwitched(from: from, to: to))
             }
         case "stream_event":
             let event = message["event"]
@@ -149,6 +172,7 @@ struct ClaudeWire: AgentWire {
                 break
             }
         case "assistant":
+            if message["error"] == "model_not_found" { modelRejected = true }
             for block in message["message"]?["content"]?.arrayValue ?? [] where block["type"] == "tool_use" {
                 guard let id = block["id"]?.stringValue, startedTools.insert(id).inserted else { continue }
                 turn.tools.append(id)
@@ -185,6 +209,7 @@ struct ClaudeWire: AgentWire {
             guard let id = initializeID, response?["request_id"]?.stringValue == id else { break }
             initializeID = nil
             if response?["subtype"] == "success" {
+                onModels?(Self.models(in: response?["response"]))
                 step.start = .ready
             } else {
                 let problem = response?["error"]?.stringValue ?? "it did not say why"
@@ -220,6 +245,7 @@ struct ClaudeWire: AgentWire {
             status = .cancelled
         } else {
             status = .failed
+            if modelRejected, let model { return [.error(.rejected(model: model, by: .claude))] + endTurn(TurnResult(status: .failed)) }
             // With `success` and an error, the result is the error's text, such as a refused login.
             let said = subtype == "success" ? message["result"]?.stringValue : nil
             events.append(.error(AgentFailure(message: said ?? "Claude could not finish this turn (\(subtype.replacing("_", with: " "))).")))

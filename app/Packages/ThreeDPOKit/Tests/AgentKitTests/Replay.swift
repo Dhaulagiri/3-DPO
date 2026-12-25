@@ -153,6 +153,7 @@ enum Replay {
             case .permission(let request): entry = "ask \(request.tool): \(request.summary)"
             case .permissionWithdrawn: entry = "withdrawn"
             case .turnFinished(let result): entry = "end \(result.status.rawValue)"
+            case .modelSwitched(let from, let to): entry = "switched \(from) to \(to)"
             case .error(let failure): entry = "error \(failure.message)"
             }
             if entry != "text" || out.last != "text" { out.append(entry) }

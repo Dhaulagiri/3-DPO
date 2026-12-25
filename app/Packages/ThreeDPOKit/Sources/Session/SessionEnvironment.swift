@@ -20,6 +20,8 @@ public struct SessionEnvironment: Sendable {
     public var picture: (@Sendable (ViewportMesh) async -> PreviewImage?)?
     /// The units the user reads sizes in, asked for at the start and whenever the setting changes.
     public var units: @Sendable () -> DisplayUnits
+    /// The model each agent starts a new design with, where the user has chosen one.
+    public var models: @Sendable () -> [AgentKind: String]
     /// How long after the last parameter change the change becomes an iteration.
     public var tweakPause: Duration
     /// The design's folder name under `designs/` in a new design's working folder.
@@ -33,6 +35,7 @@ public struct SessionEnvironment: Sendable {
         workingFolders: URL,
         picture: (@Sendable (ViewportMesh) async -> PreviewImage?)? = nil,
         units: @escaping @Sendable () -> DisplayUnits = { DisplayUnits.saved() },
+        models: @escaping @Sendable () -> [AgentKind: String] = { [:] },
         tweakPause: Duration = .milliseconds(900),
         designName: String = "part"
     ) {
@@ -43,6 +46,7 @@ public struct SessionEnvironment: Sendable {
         self.workingFolders = workingFolders
         self.picture = picture
         self.units = units
+        self.models = models
         self.tweakPause = tweakPause
         self.designName = designName
     }

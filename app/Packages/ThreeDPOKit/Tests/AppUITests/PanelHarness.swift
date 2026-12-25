@@ -119,9 +119,26 @@ enum SetupFixtures {
     }
 
     static func setup(
-        missing: Set<ExternalTool> = [], codex: AgentSignIn = .signedIn, links: FakeLinkOpener = FakeLinkOpener(), recorded: Bool = false
+        missing: Set<ExternalTool> = [], codex: AgentSignIn = .signedIn, links: FakeLinkOpener = FakeLinkOpener(), recorded: Bool = false,
+        installer: (any ToolInstaller)? = PretendInstaller(), keys: MemoryKeyStore = MemoryKeyStore(),
+        models: @escaping @Sendable (AgentKind) async throws -> [AgentModel] = { _ in standInModels }
     ) -> AppSetup {
-        AppSetup(report: report(missing: missing), signIn: [.claude: .unknown, .codex: codex], links: links, linksAreRecorded: recorded)
+        let setup = AppSetup(report: report(missing: missing), signIn: [.claude: .unknown, .codex: codex], links: links, linksAreRecorded: recorded)
+        setup.installs = Installs(installer)
+        let defaults = UserDefaults(suiteName: "local.3dpo.tests.\(UUID().uuidString)")!
+        setup.access = AgentAccessModel(AgentAccessSettings(defaults: defaults, keys: keys))
+        setup.models = AgentModels(AgentModelSettings(defaults: defaults), ask: models)
+        return setup
+    }
+
+    /// Made up: what the agents offer is theirs to say.
+    nonisolated static let standInModels = [AgentModel(id: "large", name: "Large 9.1"), AgentModel(id: "small", name: "Small 9.1")]
+
+    static func offer(_ tool: ExternalTool) -> InstallOffer {
+        tool == .claude || tool == .codex
+            ? InstallOffer(tool: tool, address: URL(string: "https://claude.ai/install.sh")!, destination: "your home folder", command: "/bin/bash install.sh")
+            : InstallOffer(tool: tool, address: URL(string: "https://github.com/bambulab/BambuStudio/releases/download/v1/Bambu_Studio_v1.dmg")!,
+                           bytes: 255_390_572, destination: "the Applications folder")
     }
 
     static let catalogue = PrinterCatalogue(
@@ -155,5 +172,21 @@ enum SetupFixtures {
         ]
         state.sliceSummary = summary
         state.printFile?.summary = summary
+    }
+}
+
+/// Goes through an install's steps and installs nothing.
+struct PretendInstaller: ToolInstaller {
+    var problem: InstallProblem?
+    /// Called at the end, where a real one has put the program in place.
+    var finish: @MainActor @Sendable () -> Void = {}
+    var waits = false
+
+    func offer(for tool: ExternalTool) async throws -> InstallOffer { await SetupFixtures.offer(tool) }
+    func install(_ offer: InstallOffer, report: @escaping @Sendable (InstallStep) -> Void) async throws {
+        report(.downloading(received: 100_000_000, total: offer.bytes))
+        if waits { try await Task.sleep(for: .seconds(600)) }
+        if let problem { throw problem }
+        await finish()
     }
 }

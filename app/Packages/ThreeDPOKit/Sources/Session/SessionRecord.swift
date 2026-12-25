@@ -13,6 +13,10 @@ public struct SessionRecord: Codable, Equatable, Sendable {
     public var agent: AgentKind
     /// The session to resume for each agent, from its `.sessionStarted` event.
     public var agentSessions: [AgentKind: String]
+    /// The model chosen for this design, for each agent that is not to use its default.
+    public var models: [AgentKind: String]
+    /// The model each of those sessions was last asked to use. None for the agent's default.
+    public var sessionModels: [AgentKind: String]
     /// The user has changed parameters since an agent last wrote the code.
     public var tweaked: Bool
     /// What happened in the app since the agent's last turn, to tell it with the next prompt.
@@ -27,13 +31,16 @@ public struct SessionRecord: Codable, Equatable, Sendable {
 
     public init(
         workingFolder: UUID = UUID(), designName: String, agent: AgentKind = .claude,
-        agentSessions: [AgentKind: String] = [:], tweaked: Bool = false, notesForAgent: [String] = [],
+        agentSessions: [AgentKind: String] = [:],
+        models: [AgentKind: String] = [:], sessionModels: [AgentKind: String] = [:], tweaked: Bool = false, notesForAgent: [String] = [],
         planIsWaiting: Bool = false, projectSettings: ProjectSettings? = nil, window: JSONValue? = nil
     ) {
         self.workingFolder = workingFolder
         self.designName = designName
         self.agent = agent
         self.agentSessions = agentSessions
+        self.models = models
+        self.sessionModels = sessionModels
         self.tweaked = tweaked
         self.notesForAgent = notesForAgent
         self.planIsWaiting = planIsWaiting
@@ -42,7 +49,7 @@ public struct SessionRecord: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case workingFolder, designName, agent, agentSessions, tweaked, notesForAgent, planIsWaiting, projectSettings, window
+        case workingFolder, designName, agent, agentSessions, models, sessionModels, tweaked, notesForAgent, planIsWaiting, projectSettings, window
     }
 
     public init(from decoder: Decoder) throws {
@@ -51,8 +58,14 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         designName = try container.decode(String.self, forKey: .designName)
         agent = try container.decodeIfPresent(AgentKind.self, forKey: .agent) ?? .claude
         // Keyed by the agent's name, so that the file reads as an object and not as a list.
-        let sessions = try container.decodeIfPresent([String: String].self, forKey: .agentSessions) ?? [:]
-        agentSessions = Dictionary(uniqueKeysWithValues: sessions.compactMap { name, id in AgentKind(rawValue: name).map { ($0, id) } })
+        func byAgent(_ key: CodingKeys) throws -> [AgentKind: String] {
+            let named = try container.decodeIfPresent([String: String].self, forKey: key) ?? [:]
+            return Dictionary(uniqueKeysWithValues: named.compactMap { name, value in AgentKind(rawValue: name).map { ($0, value) } })
+        }
+        agentSessions = try byAgent(.agentSessions)
+        // Not in documents from before a model could be chosen.
+        models = try byAgent(.models)
+        sessionModels = try byAgent(.sessionModels)
         tweaked = try container.decodeIfPresent(Bool.self, forKey: .tweaked) ?? false
         notesForAgent = try container.decodeIfPresent([String].self, forKey: .notesForAgent) ?? []
         planIsWaiting = try container.decodeIfPresent(Bool.self, forKey: .planIsWaiting) ?? false
@@ -65,7 +78,12 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         try container.encode(workingFolder, forKey: .workingFolder)
         try container.encode(designName, forKey: .designName)
         try container.encode(agent, forKey: .agent)
-        try container.encode(Dictionary(uniqueKeysWithValues: agentSessions.map { ($0.key.rawValue, $0.value) }), forKey: .agentSessions)
+        func encode(_ byAgent: [AgentKind: String], _ key: CodingKeys) throws {
+            try container.encode(Dictionary(uniqueKeysWithValues: byAgent.map { ($0.key.rawValue, $0.value) }), forKey: key)
+        }
+        try encode(agentSessions, .agentSessions)
+        try encode(models, .models)
+        try encode(sessionModels, .sessionModels)
         try container.encode(tweaked, forKey: .tweaked)
         try container.encode(notesForAgent, forKey: .notesForAgent)
         try container.encode(planIsWaiting, forKey: .planIsWaiting)

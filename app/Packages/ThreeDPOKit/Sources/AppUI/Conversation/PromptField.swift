@@ -39,6 +39,7 @@ struct PromptField: View {
                 .labelsHidden().fixedSize()
                 .disabled(state.isTurnRunning)
                 .help("The agent the next message goes to. Changing it starts a new conversation with that agent.")
+                ModelMenu(model: model)
                 Toggle("Plan", isOn: $model.planFirst)
                     .toggleStyle(.button)
                     .accessibilityLabel("Plan first")
