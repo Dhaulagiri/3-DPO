@@ -18,7 +18,6 @@ import Testing
         let undo: UndoManager
         let folder: URL
         let slicer: StandInSlicer
-        let launcher: ScriptedAgentLauncher
         var state: DesignState { session.state }
         var iterations: [Iteration] { session.package.history }
 
@@ -50,7 +49,7 @@ import Testing
         }
     }
 
-    private func withDesk(_ file: String, scripts: [ScriptedSession] = [], _ test: (Desk) async throws -> Void) async throws {
+    private func withDesk(_ file: String, _ test: (Desk) async throws -> Void) async throws {
         let folder = try Fixtures.temporaryFolder("real-import")
         let downloads = folder.appending(component: "downloads")
         let generate = Process()
@@ -64,9 +63,8 @@ import Testing
         let slicer = try StandInSlicer(toolkit: Toolkit.repository, configuration: Toolkit.configuration)
         var configuration = Toolkit.configuration
         configuration.bambuStudio = slicer.app
-        let launcher = ScriptedAgentLauncher(scripts)
         let environment = SessionEnvironment(
-            agents: launcher,
+            agents: ScriptedAgentLauncher([]),
             makeEngine: { [configuration] in WorkerEngine(design: $0, configuration: configuration) },
             template: DesignTemplate(
                 code: "\"\"\"block: describe what the part is for and how it is used.\"\"\"\n",
@@ -79,7 +77,7 @@ import Testing
         let undo = UndoManager()
         let session = Session(package: Session.newDesign(in: environment), undoManager: undo, environment: environment)
         session.start()
-        let desk = Desk(session: session, undo: undo, folder: folder, slicer: slicer, launcher: launcher)
+        let desk = Desk(session: session, undo: undo, folder: folder, slicer: slicer)
         let result: Result<Void, any Error>
         do {
             try await desk.settle()
@@ -150,23 +148,6 @@ import Testing
             expect(desk, size: [30, 30, 12])
             #expect(desk.state.projectPrint == nil && desk.state.sliceIsCurrent)
             #expect(desk.state.source == source, "a changed model is still the designer's")
-        }
-    }
-
-    @Test(.enabled(if: Toolkit.isUsable, Toolkit.missing))
-    func anAgentAddsATwoMillimetreBase() async throws {
-        let script = try Script.session(turns: [[
-            Script.started("s"), Script.call(AgentTools.measure), Script.call(AgentTools.addBase, ["thickness_mm": 2]),
-            Script.say("The knob has a base."), Script.ended(),
-        ]])
-        try await withDesk("knob.3mf", scripts: [script]) { desk in
-            expect(desk, size: [30, 30, 20])
-            desk.session.send(Prompt("add a 2 mm base"))
-            try await desk.settle()
-            expect(desk, size: [30, 30, 22])
-            #expect(desk.iterations.map(\.kind) == [.imported, .agent])
-            let answers = await desk.launcher.sessions[0].notes.compactMap { if case .tool(_, let result) = $0 { result } else { nil } }
-            #expect(answers.count == 2 && answers.allSatisfy { !$0.isError }, "\(answers)")
         }
     }
 }

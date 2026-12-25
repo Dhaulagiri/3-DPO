@@ -91,6 +91,13 @@ enum Toolkit {
             #expect(report.faces.count == report.mesh.faces.count)
             #expect(report.faces[cylinder.index].label == reference.label)
             #expect(try await engine.resolve(reference.signature) == cylinder.index)
+
+            // A pin on its underside, in the toolkit's words.
+            let bottom = try #require(report.faces.firstIndex { $0.label == "Flat face facing -Z" && $0.place.contains(", 0.0) mm") })
+            let spot = try #require(try await engine.describeSpot(FacePick(face: bottom, point: [-14, 0, 0], normal: [0, 0, -1])))
+            #expect(spot.description.contains("1.00 mm from the left edge"), "\(spot.description)")
+            #expect(spot.description.contains("- parameters that move this face: "), "\(spot.description)")
+
             #expect(try await engine.help(for: "CounterSinkHole").contains("CounterSinkHole"))
 
             try await engine.apply(overrides: ["WIDTH": .number(18)])
@@ -112,23 +119,6 @@ enum Toolkit {
                 return
             }
             #expect(refused.message.contains("FRONT is 'forward'. It must be the side"))
-        }
-    }
-
-    @Test(.enabled(if: Toolkit.canSlice, "needs threedpo.worker and Bambu Studio"))
-    func slicesTheCableClip() async throws {
-        let slicer = try StandInSlicer(toolkit: Toolkit.repository, configuration: Toolkit.configuration)
-        defer { slicer.remove() }
-        try await Toolkit.withEngine(configure: { $0.bambuStudio = slicer.app }) { engine in
-            guard case .built = try await engine.fullBuild(BuildOptions()) else {
-                Issue.record("the full build failed")
-                return
-            }
-            let sliced = try await engine.slice(SliceRequest())
-            #expect(FileManager.default.fileExists(atPath: sliced.file.path))
-            #expect(sliced.summary.seconds == 780.5 && sliced.summary.layers == 64)
-            #expect(sliced.summary.grams == 2.06 && abs(sliced.summary.metres - 0.67848) < 1e-9)
-            #expect(sliced.summary.filaments.count == 1)
         }
     }
 
@@ -171,7 +161,10 @@ enum Toolkit {
             let top = try #require(report.mesh.faces.first { $0.body == 1 })
             #expect(try await engine.describeFace(FacePick(face: top.index)).body == "left eye")
 
-            let slice = try await engine.slice(SliceRequest()).summary
+            let sliced = try await engine.slice(SliceRequest()), slice = sliced.summary
+            #expect(FileManager.default.fileExists(atPath: sliced.file.path))
+            #expect(slice.seconds == 780.5 && slice.layers == 64)
+            #expect(slice.grams == 4.12 && abs(slice.metres - 2 * 0.67848) < 1e-9)
             #expect(slice.bodies == bodies && slice.filamentChanges == 2 && slice.wastedGrams == 1 && slice.changeSeconds == 200)
             #expect(slice.filaments.map(\.colour) == ["#FFFFFF", "#0000FF"])
             #expect(settings.made(slice) && PrinterSettings(toml: toml)?.made(slice) == false)
