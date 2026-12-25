@@ -6,8 +6,8 @@ import simd
 public enum MeshFixtures {
     /// A box sitting on the bed, centred in X and Y, as a CAD part: six flat faces in the order
     /// left (−X), right (+X), front (−Y), back (+Y), bottom (−Z), top (+Z), and twelve edges.
-    public static func box(size: [Double]) -> ViewportMesh {
-        mesh(size: size, isCAD: true)
+    public static func box(size: [Double], front: PartSide? = nil) -> ViewportMesh {
+        mesh(size: size, isCAD: true, front: front)
     }
 
     /// The same box as a plain mesh: one face 0 over every triangle, and no edges.
@@ -33,7 +33,7 @@ public enum MeshFixtures {
         try! ViewportMesh(contentsOf: Fixtures.folder.appending(components: "meshes", "\(name).pkvm"))
     }
 
-    private static func mesh(size: [Double], isCAD: Bool, bodies: [ViewportMesh.Body] = []) -> ViewportMesh {
+    private static func mesh(size: [Double], isCAD: Bool, bodies: [ViewportMesh.Body] = [], front: PartSide? = nil) -> ViewportMesh {
         let half = SIMD3<Float>(Float(size[0]) / 2, Float(size[1]) / 2, Float(size[2]) / 2)
         let centre = SIMD3<Float>(0, 0, half.z)
         func unit(_ axis: Int) -> SIMD3<Float> {
@@ -89,6 +89,6 @@ public enum MeshFixtures {
         }
         // The arrays above are consistent by construction, so this cannot throw.
         return try! ViewportMesh(positions: positions, normals: normals, indices: indices, faces: faces,
-                                 edgePoints: edgePoints, edges: edges, bodies: bodies, isCAD: isCAD)
+                                 edgePoints: edgePoints, edges: edges, bodies: bodies, front: front, isCAD: isCAD)
     }
 }

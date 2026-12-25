@@ -152,6 +152,20 @@ The entries of `bodies` do not add up to `changes`. Two pieces of one colour in 
 
 It is `null` for a design in one filament. If it has bodies, a full build also has the check `colour changes`, which is a warning above 40 of them.
 
+## The front
+
+A design can say which side of the part is its front, with one line at module level in `part.py`:
+
+```python
+FRONT = "-Y"
+```
+
+It is one of `"+X"`, `"-X"`, `"+Y"` and `"-Y"`: the way the front faces, as a face's label says it. Anything else is a `build` error that says so. Most designs have no front and leave the line out. It is not a parameter, so `params` does not list it.
+
+`live` and `full` reply with it as `front`, which is `null` for a design that does not say, and the viewport mesh has it in its header. The design that `import_mesh` writes does not say.
+
+A part with a front is first shown, and drawn in pictures, from 20 degrees to the right of its front, as seen by someone facing it, and 20 degrees above the bed. A part without one is shown from the corner between -Y and +X. "Front", "back", "left" and "right" in the app's standard views and in the text about a spot go by the marked front, and where there is none the front is -Y.
+
 ## Building
 
 ### `live`
@@ -170,6 +184,7 @@ The slider path. Rebuild with some parameter values replaced, and write the view
 | `volume` | mm³ for a mesh design, `null` for a CAD design, where it is left to the full build. |
 | `bodies`, `filaments` | As under "Bodies and filaments". |
 | `colour_cost` | As under "What the colours cost", or `null`. |
+| `front` | As under "The front", or `null`. |
 | `seconds` | `{"exec": …, "total": …}`. |
 
 ### `full`
@@ -190,6 +205,7 @@ The toolkit's own build: STEP, STL, every check, the viewport mesh, and on reque
 | `solids` | Number of separate solids. Bodies that touch are separate. |
 | `bodies`, `filaments` | As under "Bodies and filaments". |
 | `colour_cost` | As under "What the colours cost", or `null`. |
+| `front` | As under "The front", or `null`. |
 | `triangles` | Triangles in the STL. |
 | `checks` | `[{"name", "status", "detail"}]`, with `status` one of `ok`, `warn`, `fail`, `stale`. |
 | `failed` | True if any check has status `fail`. |
@@ -303,7 +319,7 @@ The reply then has one more field, and the others are as they are without it. `s
 
 - the face as in the description above: its number, type, size, place and neighbours, and the body it is on;
 - the position and the way the surface faces there;
-- on a flat face, the distance to its nearest edge in each direction, by name: left is -X, right +X, front -Y, back +Y, bottom -Z and top +Z. On a face that slopes, the edge further up is the upper one. Near a rounded corner, where an edge ends before it is level with the spot, the distance is to the line the edge is on, and the text says so. An edge with no such name is told by the face on its other side, and is listed if it is nearer than those with names;
+- on a flat face, the distance to its nearest edge in each direction, by name: left is -X, right +X, front -Y, back +Y, bottom -Z and top +Z. If the design marks another side as its front, left, right, front and back go by that. On a face that slopes, the edge further up is the upper one. Near a rounded corner, where an edge ends before it is level with the spot, the distance is to the line the edge is on, and the text says so. An edge with no such name is told by the face on its other side, and is listed if it is nearer than those with names;
 - on a cylinder, the distance from each end along its axis, and the angle around it;
 - up to four holes, bosses, fillets and other round faces within 15 mm, nearest first, with the distance to the surface of each. For a hole or a boss, the distance to its axis too;
 - the parameters that move the face. They are known after a `full` build and not after a `live` one, and are left out when they are not known.
@@ -510,5 +526,7 @@ open boundary edges, each a two-point polyline with `derived: true`.
 One rule is fixed here because picking depends on it: **face id = position in `part.faces()`**, in build123d's own order, and each face's triangles are a contiguous run. A mesh design has no CAD faces, so it is written with `cad: false` as a single face 0 covering every triangle and no edges, and is one pick target.
 
 The mesh of a design in bodies has two more things in its header, and that of any other design has neither: `bodies`, a list of `{"label", "colour"}` as in the replies, and in each entry of `faces` a `body`, the position in that list of the body the face belongs to. A face that two bodies share is inside the part, and belongs to the first of them.
+
+The header of the mesh of a design that marks its front has `front`, one of the four sides under "The front". No other mesh has it.
 
 The tessellation settings for the viewport mesh live in one place in the toolkit. The STL keeps the toolkit's own, finer settings.
