@@ -122,7 +122,8 @@ public final class Session: DesignActions {
 
     isolated deinit {
         if let unitsObserver { NotificationCenter.default.removeObserver(unitsObserver) }
-        Self.foldersInUse.remove(record.workingFolder)
+        // Closing gave the folder up, and the document may have been opened again in it since.
+        if !isClosed { Self.foldersInUse.remove(record.workingFolder) }
     }
 
     // MARK: opening and closing
