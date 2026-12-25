@@ -1,0 +1,86 @@
+# The same checks as on the owner's Mac, on a clean one: scripts/check.sh with the real Bambu Studio,
+# and the site's own checks. Pull requests from forks run here without any secret, because this is
+# `pull_request` and never `pull_request_target`.
+name: Check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch makes the run still going pointless.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  toolkit-and-app:
+    name: Toolkit and app (scripts/check.sh)
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      # The version src/threedpo/headless.py is written against. Changing it is how Bambu Studio is
+      # upgraded: the real-slice tests then show what the new version does differently.
+      BAMBU_STUDIO_DMG: Bambu_Studio_mac-v02.09.02.62-20261124164959.dmg
+      BAMBU_STUDIO_URL: https://github.com/bambulab/BambuStudio/releases/download/v02.09.02.62/Bambu_Studio_mac-v02.09.02.62-20261124164959.dmg
+      BAMBU_STUDIO_SHA256: bcd8bbec4b95e673badb156de56fe6a9d86987425a7cf7d89807771373a20213
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Keep the Bambu Studio download between runs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/bambu-studio/${{ env.BAMBU_STUDIO_DMG }}
+          key: bambu-studio-${{ env.BAMBU_STUDIO_SHA256 }}
+
+      # Without it the real-slice tests would skip themselves and the check would pass having
+      # proved less, so a failed install fails the job.
+      - name: Install Bambu Studio
+        run: |
+          dmg=~/bambu-studio/$BAMBU_STUDIO_DMG
+          if [ ! -f "$dmg" ]; then
+            mkdir -p ~/bambu-studio
+            curl --fail --location --silent --show-error --output "$dmg" "$BAMBU_STUDIO_URL"
+          fi
+          echo "$BAMBU_STUDIO_SHA256  $dmg" | shasum -a 256 --check
+          volume=$(hdiutil attach -nobrowse -readonly "$dmg" | awk -F '\t' '/\/Volumes\// {print $NF}')
+          cp -R "$volume/BambuStudio.app" /Applications/
+          hdiutil detach "$volume"
+          test -x /Applications/BambuStudio.app/Contents/MacOS/BambuStudio
+          defaults read /Applications/BambuStudio.app/Contents/Info.plist CFBundleShortVersionString
+
+      - name: Check
+        run: scripts/check.sh
+
+  site:
+    name: Site
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: site/package.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: site/.node-version
+          cache: pnpm
+          cache-dependency-path: site/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm test
+      - run: pnpm build
