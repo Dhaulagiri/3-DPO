@@ -45,7 +45,7 @@ def main() -> None:
     size.add_argument("--width", type=float, help="the outline's width in mm")
     size.add_argument("--height", type=float, help="the outline's height in mm")
     tracing.add_argument("--threshold", type=float, help="the level between dark and light, 0 black to 1 white; found from the picture if left out")
-    tracing.add_argument("--invert", action="store_true", help="trace the background's colour instead of the shape's")
+    tracing.add_argument("--invert", action="store_true", help="trace the background's color instead of the shape's")
     tracing.add_argument("--transparency", choices=("auto", "shape", "ignore"), default="auto", help="whether what is opaque is the shape")
     tracing.add_argument("--min-area", type=float, default=0.3, help="drop pieces and holes smaller than this, in mm2")
     tracing.add_argument("--smooth", type=float, default=0.15, help="how much to even out the edge, in mm")
