@@ -10,6 +10,7 @@ from .presets import PresetError, PresetLibrary, layer_height
 from .render import render
 from .slicer import SliceError, slice_model
 from .template import PART_TEMPLATE
+from .outlines import TraceError, save, trace
 
 MARKS = {"ok": "ok  ", "warn": "WARN", "fail": "FAIL"}
 
@@ -37,11 +38,25 @@ def main() -> None:
 
     commands.add_parser("presets", help="list the filament and process presets for this printer")
 
+    tracing = commands.add_parser("trace", help="trace a picture into an outline file that the design's part.py reads")
+    tracing.add_argument("design")
+    tracing.add_argument("picture")
+    size = tracing.add_mutually_exclusive_group(required=True)
+    size.add_argument("--width", type=float, help="the outline's width in mm")
+    size.add_argument("--height", type=float, help="the outline's height in mm")
+    tracing.add_argument("--threshold", type=float, help="the level between dark and light, 0 black to 1 white; found from the picture if left out")
+    tracing.add_argument("--invert", action="store_true", help="trace the background's colour instead of the shape's")
+    tracing.add_argument("--transparency", choices=("auto", "shape", "ignore"), default="auto", help="whether what is opaque is the shape")
+    tracing.add_argument("--min-area", type=float, default=0.3, help="drop pieces and holes smaller than this, in mm2")
+    tracing.add_argument("--smooth", type=float, default=0.15, help="how much to even out the edge, in mm")
+    tracing.add_argument("--name", help="the outline file's name, without .outline.json; the picture's by default")
+
     args = parser.parse_args()
     try:
         config = load_config()
-        {"new": cmd_new, "build": cmd_build, "slice": cmd_slice, "send": cmd_send, "presets": cmd_presets}[args.command](config, args)
-    except (ConfigError, DesignError, PresetError, SliceError, ConnectError) as problem:
+        commands = {"new": cmd_new, "build": cmd_build, "slice": cmd_slice, "send": cmd_send, "presets": cmd_presets, "trace": cmd_trace}
+        commands[args.command](config, args)
+    except (ConfigError, DesignError, PresetError, SliceError, ConnectError, TraceError) as problem:
         sys.exit(f"error: {problem}")
 
 
@@ -133,6 +148,18 @@ def cmd_presets(config: Config, args) -> None:
         print(f"{kind} presets for {config.machine_preset}:")
         for name in library.compatible(kind, config.machine_preset):
             print(f"  {name.split(' @')[0]}")
+
+
+def cmd_trace(config: Config, args) -> None:
+    folder = design_dir(config, args.design)
+    picture = Path(args.picture)
+    outline, summary = trace(
+        picture, args.width, args.height, threshold=args.threshold, invert=args.invert,
+        transparency=args.transparency, min_area=args.min_area, smooth=args.smooth)
+    file = save(outline, folder, args.name or picture.stem)
+    print(summary)
+    print(f"  file: {file}")
+    print(f'  use:  outlines.load("{file.name}").faces() in part.py, after `from threedpo import outlines`')
 
 
 def _key_value(item: str) -> tuple[str, str]:

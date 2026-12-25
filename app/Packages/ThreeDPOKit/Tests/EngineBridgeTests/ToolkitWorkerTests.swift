@@ -206,6 +206,48 @@ enum Toolkit {
         }
     }
 
+    @Test(.enabled(if: Toolkit.hasWorker, "the repository has no Python environment: run `uv sync`"))
+    func tracesAnAttachedPictureThatTheDesignThenReads() async throws {
+        try await Toolkit.withEngine { engine in
+            let attachments = engine.design.workingFolder.appending(component: "attachments")
+            try FileManager.default.createDirectory(at: attachments, withIntermediateDirectories: true)
+            try Self.bmp(width: 40, height: 20, dark: { x, y in (10..<30).contains(x) && (5..<15).contains(y) })
+                .write(to: attachments.appending(component: "Badge.bmp"))
+            let traced = try await engine.trace(TraceRequest(picture: "./attachments/Badge.bmp", size: .width(30)))
+            #expect(traced.file == "badge.outline.json")
+            #expect(traced.summary.hasPrefix("Traced the dark parts of Badge.bmp: 1 piece with 0 holes, 30.00 x 15.0"))
+            try Data("""
+                from build123d import *
+                from threedpo import outlines
+
+                logo = outlines.load("badge.outline.json")
+                part = extrude(logo.faces()[0], amount=2)
+
+                """.utf8).write(to: engine.design.script)
+            guard case .built(let report) = try await engine.fullBuild(BuildOptions()) else {
+                Issue.record("the design that reads the outline did not build")
+                return
+            }
+            #expect(abs(report.size[0] - 30) < 0.01)
+            await #expect(throws: EngineError.self) { try await engine.trace(TraceRequest(picture: "../elsewhere.png", size: .width(30))) }
+        }
+    }
+
+    /// An uncompressed 24-bit BMP, black where `dark` says and white elsewhere.
+    private static func bmp(width: Int, height: Int, dark: (Int, Int) -> Bool) -> Data {
+        let row = (width * 3 + 3) / 4 * 4
+        var data = Data("BM".utf8)
+        func append<T: FixedWidthInteger>(_ value: T) { withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) } }
+        append(UInt32(54 + row * height)); append(UInt32(0)); append(UInt32(54))
+        append(UInt32(40)); append(Int32(width)); append(Int32(-height)); append(UInt16(1)); append(UInt16(24))
+        append(UInt32(0)); append(UInt32(row * height)); append(Int32(2835)); append(Int32(2835)); append(UInt32(0)); append(UInt32(0))
+        for y in 0..<height {
+            for x in 0..<width { data.append(contentsOf: [UInt8](repeating: dark(x, y) ? 0 : 255, count: 3)) }
+            data.append(contentsOf: [UInt8](repeating: 0, count: row - width * 3))
+        }
+        return data
+    }
+
     /// Binary STL: an 80-byte header, a count, then 50 bytes a triangle.
     private static func stl(of mesh: ViewportMesh) -> Data {
         var data = Data(count: 80)

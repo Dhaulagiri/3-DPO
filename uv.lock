@@ -8,9 +8,11 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "build123d" },
+    { name = "contourpy" },
     { name = "manifold3d" },
     { name = "matplotlib" },
     { name = "numpy" },
+    { name = "pillow" },
     { name = "trimesh" },
 ]
 
@@ -22,9 +24,11 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "build123d", specifier = ">=0.15.0" },
+    { name = "contourpy", specifier = ">=1.4" },
     { name = "manifold3d", specifier = ">=4" },
     { name = "matplotlib", specifier = ">=3.11.2" },
     { name = "numpy", specifier = ">=2.5.5" },
+    { name = "pillow", specifier = ">=13" },
     { name = "trimesh", specifier = ">=5.2.6" },
 ]
 

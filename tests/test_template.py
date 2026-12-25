@@ -3,9 +3,13 @@ import re
 import subprocess
 import sys
 
-from threedpo.design import build
+import pytest
+from PIL import Image, ImageDraw
+
+from threedpo import outlines
+from threedpo.design import build, run_design
 from threedpo.params import expect_is_parametric, extract
-from threedpo.template import PART_TEMPLATE, app_instructions, color_guide
+from threedpo.template import PART_TEMPLATE, app_instructions, color_guide, picture_guide
 
 BED = (256, 256, 256)
 
@@ -104,5 +108,31 @@ def test_the_app_can_ask_for_its_templates_as_json():
 
     assert templates["part"] == PART_TEMPLATE.format(name="tray")
     assert templates["instructions"] == {"imperial": app_instructions("tray"), "metric": app_instructions("tray", "metric")}
-    assert templates["color_guide"] == color_guide()
+    assert templates["guides"] == {"COLOR-GUIDE.md": color_guide(), "PICTURE-GUIDE.md": picture_guide()}
     assert "[printer]" in templates["printer"]
+
+
+def test_the_apps_instructions_send_an_agent_with_a_picture_to_its_guide():
+    text = app_instructions("badge")
+
+    assert text.count("`PICTURE-GUIDE.md`") == 1 and "3dpo_trace" in text
+
+
+def test_the_guide_to_pictures_holds_code_that_builds(tmp_path):
+    pictures = picture_guide()
+    assert "3dpo_trace" in pictures and "Never redraw it by eye" in pictures
+    assert all(kind in pictures for kind in ("**A logo", "**A photo", "**A sketch"))
+    assert "{units}" not in pictures and "{name}" not in pictures, "a guide is copied as it is"
+
+    image = Image.new("RGB", (300, 200), "white")
+    ImageDraw.Draw(image).ellipse((50, 25, 250, 175), fill="black")
+    image.save(tmp_path / "logo.png")
+    outline, _ = outlines.trace(tmp_path / "logo.png", width=40)
+    outlines.save(outline, tmp_path, "logo")
+    script = tmp_path / "part.py"
+    script.write_text(re.search(r"```python\n(.*?)```", pictures, re.S).group(1))
+
+    part, namespace = run_design(script)
+
+    assert part.bounding_box().size.X == pytest.approx(50, abs=0.01)
+    assert part.volume == pytest.approx(namespace["volume"], rel=1e-3)

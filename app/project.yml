@@ -63,6 +63,17 @@ targets:
             LSItemContentTypes: [local.3dpo.design]
             LSTypeIsPackage: true
             NSDocumentClass: $(PRODUCT_MODULE_NAME).Document
+          # So that the Dock icon takes pictures and models. They have no document class: the app
+          # delegate starts designs with them. Alternate never makes this the app that opens them.
+          - CFBundleTypeName: Picture
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.image]
+          # By extension: each slicer gives 3MF a type of its own.
+          - CFBundleTypeName: 3D Model
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            CFBundleTypeExtensions: [stl, 3mf]
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: local.3dpo.design
             UTTypeDescription: 3-DPO Design

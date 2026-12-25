@@ -114,6 +114,16 @@ final class WindowModel {
 
     // MARK: conversation
 
+    /// What the empty prompt says. With a picture attached it asks what the picture is for: a
+    /// picture is not sent without words. Notes at pins are words enough.
+    var placeholder: String {
+        if pins.list.contains(where: { !$0.line.isEmpty }) { return "Anything else? Notes can go alone." }
+        let pictures = attachments.filter(Self.isPicture).count
+        guard pictures > 0 else { return state.hasPart ? "Ask for a change…" : "Describe a part…" }
+        let them = pictures == 1 ? "the picture" : "the pictures"
+        return state.hasPart ? "Say what to do with \(them)…" : "Say what to make from \(them)…"
+    }
+
     var canSend: Bool { !state.isTurnRunning && Prompt(draft, pins: pins.list).request != nil }
 
     func send() {
@@ -271,10 +281,30 @@ final class WindowModel {
     @discardableResult
     func importModel(among files: [URL]) -> Bool {
         guard !state.isTurnRunning,
-              let file = files.first(where: { ["stl", "3mf"].contains($0.pathExtension.lowercased()) }) else { return false }
+              let file = files.first(where: Self.isModel) else { return false }
         changePart { [self] in
             actions.importModel(from: file)
         }
+        return true
+    }
+
+    static func isModel(_ file: URL) -> Bool { ["stl", "3mf"].contains(file.pathExtension.lowercased()) }
+
+    /// Whether the system counts the file as a picture: a PNG, JPEG, HEIC, SVG and so on.
+    static func isPicture(_ file: URL) -> Bool {
+        file.isFileURL && UTType(filenameExtension: file.pathExtension)?.conforms(to: .image) == true
+    }
+
+    /// Files dropped on the part. The first model is imported; the pictures are attached to the
+    /// message, as if they had been dropped on it, and the cursor goes there so the user can say
+    /// what they are for. Anything else is left alone. Says whether anything was taken.
+    @discardableResult
+    func drop(_ files: [URL]) -> Bool {
+        let imported = importModel(among: files)
+        let pictures = files.filter(Self.isPicture)
+        guard !pictures.isEmpty else { return imported }
+        attach(pictures)
+        showConversation(focusingPrompt: true)
         return true
     }
 

@@ -15,17 +15,16 @@ struct WorkingFolder: Sendable {
 
     /// Both agents find their instructions under their own file name.
     static let instructionFiles = ["AGENTS.md", "CLAUDE.md"]
-    /// What an agent reads before it designs in several colours. The instructions name it.
-    static let guideFile = "COLOR-GUIDE.md"
     static let attachmentsFolder = "attachments"
     static let pinPicturesFolder = "pins"
 
     /// Makes the folder, or brings one that is already there into line with the document.
-    func prepare(code: String, printerSettings: String, instructions: String, colorGuide: String, sources: [String: Data]) throws {
+    /// - Parameter guides: What an agent reads when it needs to, by file name. The instructions name them.
+    func prepare(code: String, printerSettings: String, instructions: String, guides: [String: String], sources: [String: Data]) throws {
         try FileManager.default.createDirectory(at: design.folder, withIntermediateDirectories: true)
         try write(printerSettings: printerSettings)
         try write(instructions: instructions)
-        if !colorGuide.isEmpty { try write(Data(colorGuide.utf8), to: url.appending(component: Self.guideFile)) }
+        for (name, text) in guides { try write(Data(text.utf8), to: url.appending(component: name)) }
         for (name, data) in sources { try write(data, to: design.folder.appending(component: name)) }
         try write(code: code)
     }
@@ -48,20 +47,23 @@ struct WorkingFolder: Sendable {
     }
 
     /// Copies files the user attached to where the agent can read them, and returns their paths
-    /// relative to the folder.
+    /// relative to the folder. A picture in a form it could not read is copied in one that it can.
     func attach(_ files: [URL]) -> [String] {
         let folder = url.appending(component: Self.attachmentsFolder)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return files.compactMap { file in
-            var name = file.lastPathComponent
+            let picture = ReadablePicture(copyOf: file)
+            let base = file.deletingPathExtension().lastPathComponent
+            let ending = picture?.fileExtension ?? file.pathExtension
+            var name = ending.isEmpty ? base : "\(base).\(ending)"
             var copy = 1
             while FileManager.default.fileExists(atPath: folder.appending(component: name).path) {
                 copy += 1
-                let base = file.deletingPathExtension().lastPathComponent
-                name = file.pathExtension.isEmpty ? "\(base) \(copy)" : "\(base) \(copy).\(file.pathExtension)"
+                name = ending.isEmpty ? "\(base) \(copy)" : "\(base) \(copy).\(ending)"
             }
+            let place = folder.appending(component: name)
             do {
-                try FileManager.default.copyItem(at: file, to: folder.appending(component: name))
+                if let picture { try picture.data.write(to: place) } else { try FileManager.default.copyItem(at: file, to: place) }
                 return "./\(Self.attachmentsFolder)/\(name)"
             } catch {
                 return nil

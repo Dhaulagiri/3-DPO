@@ -262,6 +262,11 @@ extension Session {
                 guard asked?.isCurrent ?? true else { return SessionTools.restored }
                 return await changeModelForAgent(tool, arguments)
             }.value ?? SessionTools.closed
+        case AgentTools.trace.name:
+            return await work.add { [self, asked = turn?.ticket] _ in
+                guard asked?.isCurrent ?? true else { return SessionTools.restored }
+                return await traceForAgent(arguments)
+            }.value ?? SessionTools.closed
         case AgentTools.help.name:
             guard let engine else { return ToolResult(isError: true, text: "The design is not ready yet.") }
             do {
