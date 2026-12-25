@@ -40,6 +40,9 @@ struct CodexWire: AgentWire {
     private var waiting: [String: Waiting] = [:]
     /// Commands refused before Codex had said they began, so that they are not shown twice.
     private var refusedEarly: Set<String> = []
+    /// The files each change of this turn touches, by the item it belongs to. Codex names them
+    /// when the change begins and not when it asks about it.
+    private var changedFiles: [String: [String]] = [:]
     private var interruptAsked = false
     private var interruptSent = false
     /// Tokens used by the turn so far. Codex reports each model call as it ends.
@@ -189,12 +192,15 @@ struct CodexWire: AgentWire {
         case "item/reasoning/summaryTextDelta", "item/reasoning/textDelta":
             if let thinking = parameters["delta"]?.stringValue, !thinking.isEmpty { step.events.append(.thinking(thinking)) }
         case "item/started":
+            if let id = item["id"]?.stringValue, item["type"] == "fileChange" { changedFiles[id] = Self.files(in: item["changes"]) }
             if item["type"] == "agentMessage" {
                 step.events += turn.newMessage()
             } else if let id = item["id"]?.stringValue, !refusedEarly.contains(id), let (name, input) = tool(item) {
                 turn.tools.append(id)
                 step.events.append(.toolStarted(id: id, name: name, input: folder.shortened(input)))
             }
+        case "item/fileChange/patchUpdated":
+            if let id = parameters["itemId"]?.stringValue { changedFiles[id] = Self.files(in: parameters["changes"]) }
         case "item/completed":
             guard let id = item["id"]?.stringValue, tool(item) != nil, let open = turn.tools.firstIndex(of: id) else { break }
             // Stopped with its request still unanswered: the request goes first.
@@ -253,13 +259,27 @@ struct CodexWire: AgentWire {
                 step.events += refused(command ?? "", item: parameters["itemId"]?.stringValue ?? permission, saying: refusal.message)
                 break
             }
-            // What the command does, without the shell it is wrapped in.
-            let summary = (actions.count == 1 ? actions[0]["command"]?.stringValue : nil) ?? command ?? parameters["reason"]?.stringValue ?? "a file change"
+            // What would really happen. The parts Codex reads in a command and the reason it gives
+            // are its own account of it, so they stand in only where there is nothing else.
+            let isCommand = method.contains("command")
+            var summary: String
+            var input: [String: JSONValue] = [:]
+            if isCommand {
+                summary = command.map(Self.withoutShell) ?? parameters["reason"]?.stringValue ?? "a command Codex did not name"
+                input["command"] = command.map { .string(folder.shortened($0)) }
+            } else {
+                let files = parameters["itemId"]?.stringValue.flatMap { changedFiles[$0] } ?? []
+                summary = files.isEmpty ? "files Codex did not name" : files.joined(separator: "\n")
+                if !files.isEmpty { input["file_path"] = .string(folder.shortened(files.joined(separator: ", "))) }
+                if let root = parameters["grantRoot"]?.stringValue {
+                    summary += "\nand from now on anything in \(root)"
+                    input["grant_root"] = .string(folder.shortened(root))
+                }
+            }
             waiting[permission] = .approval(request: id, item: parameters["itemId"]?.stringValue)
             turn.requests.append(permission)
             step.events.append(.permission(PermissionRequest(
-                id: permission, tool: method.contains("command") ? "Bash" : "Edit", summary: folder.shortened(summary),
-                input: command.map { ["command": .string(folder.shortened($0))] } ?? [:])))
+                id: permission, tool: isCommand ? "Bash" : "Edit", summary: folder.shortened(summary), input: .object(input))))
         case "mcpServer/elicitation/request":
             let meta = parameters["_meta"]
             let server = parameters["serverName"]?.stringValue ?? ""
@@ -312,8 +332,7 @@ struct CodexWire: AgentWire {
         case "commandExecution":
             return ("Bash", ["command": item["command"] ?? ""])
         case "fileChange":
-            let paths = (item["changes"]?.arrayValue ?? []).compactMap { $0["path"]?.stringValue }
-            return ("Edit", ["file_path": .string(paths.joined(separator: ", "))])
+            return ("Edit", ["file_path": .string(Self.files(in: item["changes"]).joined(separator: ", "))])
         case "mcpToolCall":
             return ("mcp__\(item["server"]?.stringValue ?? "")__\(item["tool"]?.stringValue ?? "")", item["arguments"] ?? [:])
         case "webSearch":
@@ -323,6 +342,18 @@ struct CodexWire: AgentWire {
         default:
             return nil
         }
+    }
+
+    /// Every file a change touches, with the new place of one that is moved.
+    private static func files(in changes: JSONValue?) -> [String] {
+        (changes?.arrayValue ?? []).flatMap { [$0["path"]?.stringValue, $0["kind"]?["move_path"]?.stringValue].compactMap(\.self) }
+    }
+
+    /// The command inside `/bin/zsh -lc '…'`, which is how Codex runs every command. Only when all
+    /// of it is one quoted text given to one of the system's shells; anything else stays as it is.
+    private static func withoutShell(_ command: String) -> String {
+        guard let match = command.wholeMatch(of: /\/(?:usr\/)?bin\/(?:zsh|bash|sh) -lc '([^']+)'/) else { return command }
+        return String(match.1)
     }
 
     private mutating func withdraw(_ permission: String) -> [AgentEvent] {
@@ -337,6 +368,7 @@ struct CodexWire: AgentWire {
         for id in turn.requests { waiting.removeValue(forKey: id) }
         let result = TurnResult(status: status, inputTokens: tokens?.input, outputTokens: tokens?.output)
         (turnID, tokens, interruptAsked, interruptSent) = (nil, nil, false, false)
+        changedFiles = [:]
         return turn.end(status) + [.turnFinished(result)]
     }
 }
