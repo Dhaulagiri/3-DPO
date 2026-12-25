@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Social card</title>
+<!--
+  The site's social card, 1200 x 630. scripts/social-card.sh serves this page beside the built site
+  and takes a picture of it. The heading, the introduction and the request are read from the home
+  page, and the 3D view is the home page's own, so the card says what the page says.
+-->
+<style>
+  html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: #e9ecee; color: #1d222a; }
+  body { font-family: Archivo, system-ui, sans-serif; }
+  .copy { position: absolute; left: 56px; top: 0; bottom: 0; width: 470px; display: flex; flex-direction: column; justify-content: center; }
+  h1 { font-size: 68px; line-height: 1.02; letter-spacing: -0.025em; font-weight: 800; margin: 0 0 30px; }
+  p { font-size: 23px; line-height: 1.45; margin: 0; }
+  .view { position: absolute; left: 566px; top: 50px; width: 584px; height: 530px; box-sizing: border-box; border: 2px solid #1d222a; border-radius: 10px; overflow: hidden; background: #f7f2e8; }
+  .view iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; }
+  .bubble { position: absolute; right: 20px; top: 20px; width: 300px; background: #2b303a; color: #fff; border-radius: 14px; padding: 14px 18px; font-size: 19px; line-height: 1.35; }
+</style>
+</head>
+<body>
+<div class="copy"><h1 data-heading></h1><p data-introduction></p></div>
+<div class="view"><iframe src="/" width="1280" height="900" scrolling="no" title="Home page"></iframe><div class="bubble" data-prompt></div></div>
+<script>
+  const frame = document.querySelector('iframe');
+  frame.addEventListener('load', () => {
+    const page = frame.contentDocument;
+    for (const link of page.querySelectorAll('link[rel="stylesheet"]')) document.head.prepend(link.cloneNode());
+    const text = (selector) => page.querySelector(selector).textContent.trim();
+    document.querySelector('[data-heading]').textContent = text('h1');
+    document.querySelector('[data-introduction]').textContent = text('.introduction');
+    document.querySelector('[data-prompt]').textContent = text('[data-prompt]');
+
+    // Leave only the part and its dimensions in the view.
+    const quiet = page.createElement('style');
+    quiet.textContent = '.buttons, .title-block, .selection { visibility: hidden !important; }';
+    page.head.append(quiet);
+
+    // Fit the 3D view into the box, a little enlarged, its centre a little below the box's own.
+    const box = document.querySelector('.view').getBoundingClientRect();
+    const view = page.querySelector('.view').getBoundingClientRect();
+    const scale = Math.max((box.width - 4) / view.width, (box.height - 4) / view.height) * 1.12;
+    const x = (box.width - 4) / 2 - (view.left + view.width / 2) * scale;
+    const y = (box.height - 4) / 2 - (view.top + view.height * 0.47) * scale;
+    frame.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+  });
+</script>
+</body>
+</html>
