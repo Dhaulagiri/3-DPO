@@ -21,7 +21,7 @@ struct PromptField: View {
             PromptTextView(model: model)
                 .overlay(alignment: .topLeading) {
                     if model.draft.isEmpty {
-                        Text(state.hasPart ? "Ask for a change…" : "Describe a part…")
+                        Text(model.placeholder)
                             .foregroundStyle(.placeholder).allowsHitTesting(false).accessibilityHidden(true)
                     }
                 }

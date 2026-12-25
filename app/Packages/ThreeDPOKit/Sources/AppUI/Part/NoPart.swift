@@ -21,7 +21,7 @@ struct NoPart: View {
                 ProblemDetails(problem: problem, words: model.shown, isCentred: true).frame(maxWidth: 380)
             }
         } else {
-            EmptyDrawing(title: "No Part Yet", text: "Describe a part to start, or drop an STL or 3MF file here.") {}
+            EmptyDrawing(title: "No Part Yet", text: "Describe a part to start, or drop a picture,\nan STL file or a 3MF file here.") {}
         }
     }
 }
