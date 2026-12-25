@@ -143,6 +143,13 @@ extension DesignPackage {
         return wrapper
     }
 
+    /// Reads the generated files that are still only on disk, for when something else is about to
+    /// replace the package there. They stay in memory from then on.
+    public func readCache() {
+        // A wrapper keeps what it has read.
+        for file in cache.values.flatMap(\.values) { _ = file.fileContents }
+    }
+
     /// Forgets the tree on disk, so that the next save writes everything from memory. Needed
     /// once something else has replaced the package.
     func detachFromDisk() {

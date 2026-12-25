@@ -278,6 +278,34 @@ import Testing
         #expect(again.package.transcript == desk.package.transcript)
     }
 
+    @Test func theShapesOfLaterIterationsOutliveGoingBackToAnOlderVersion() async throws {
+        let desk = try desk("block-claude")
+        desk.session.start()
+        try await desk.turn(firstPrompt)
+        try await desk.document.save(to: desk.file, for: .saveAsOperation)
+        let version = desk.folder.appending(component: "Version.3dpo")
+        try FileManager.default.copyItem(at: desk.file, to: version)
+        try await desk.turn("Make the hole 8 mm.")
+        desk.session.setParameter("HEIGHT", to: .number(14))
+        try await desk.settle()
+        try await desk.document.autosaveNow()
+        let second = desk.package.history[1].id
+        desk.document.close()
+        await desk.session.close()
+
+        // Opened again, so that the shapes are only on disk, but for the one that is shown.
+        let again = try await opened(desk.file, in: desk.folder)
+        again.document.prepareToRevert()
+        _ = try FileManager.default.replaceItemAt(desk.file, withItemAt: version)
+        try again.document.revert(toContentsOf: desk.file, ofType: Self.type)
+        try await again.settle()
+
+        #expect(again.package.head != second)
+        #expect(again.package.cachedFile(PackageLayout.Cached.mesh, of: second) != nil)
+        try await again.document.autosaveNow()
+        #expect(try DesignPackage(fileWrapper: FileWrapper(url: desk.file, options: .immediate)).cachedFile(PackageLayout.Cached.mesh, of: second) != nil)
+    }
+
     // MARK: undo
 
     @Test func undoIsOffWhileATurnRunsAndMovesTheDesignAfterwards() async throws {
