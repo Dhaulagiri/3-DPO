@@ -32,6 +32,7 @@ FILE_FORMAT = 1
 FIRST_LOOK_PIXELS = 1500  # the long side of the picture while the outline's size is found
 WORKING_MM = 0.04  # the size of a pixel the outline is traced at, once its size is known
 WORKING_PIXELS = 3000  # but never more than this along the long side
+LARGEST_READ = 4000  # a larger picture is made this size along its long side before it is traced
 SPECK_FRACTION = 0.0005  # a piece smaller than this share of the largest is a speck
 
 
@@ -157,7 +158,7 @@ def trace(
     """
     if (width is None) == (height is None):
         raise TraceError("Give the outline's width or its height in mm, not both.")
-    if (width or height) <= 0:
+    if (width if width is not None else height) <= 0:
         raise TraceError("The outline's size must be more than 0 mm.")
     if threshold is not None and not 0 < threshold < 1:
         raise TraceError("The threshold is between 0 and 1.")
@@ -231,10 +232,13 @@ def save(outline: Outline, folder: Path, name: str) -> Path:
 
 def _shape_values(image: Image.Image, threshold: float | None, invert: bool, transparency: str):
     """Each pixel's value, high where the shape is, the level that divides it, and what that is."""
-    rgba = np.asarray(image.convert("RGBA"), dtype=np.float32) / 255
+    image = image.convert("RGBA")
+    if max(image.size) > LARGEST_READ:
+        factor = LARGEST_READ / max(image.size)
+        image = image.resize((max(1, round(image.width * factor)), max(1, round(image.height * factor))), Image.Resampling.BOX)
+    rgba = np.asarray(image, dtype=np.float32) / 255
     alpha = rgba[..., 3]
-    clear = image.mode in ("RGBA", "LA", "PA", "La", "RGBa") or "transparency" in image.info
-    if transparency == "shape" or (transparency == "auto" and clear and (alpha < 0.5).mean() > 0.01):
+    if transparency == "shape" or (transparency == "auto" and (alpha < 0.5).mean() > 0.01):
         values, level = alpha, 0.5 if threshold is None else threshold
         shape_is_high, what = True, "the opaque parts"
     else:
@@ -258,6 +262,7 @@ def _border_is_low(values: np.ndarray, level: float) -> bool:
 
 
 def _otsu(values: np.ndarray) -> float:
+    """The level that best parts dark from light, halfway between the two."""
     counts, edges = np.histogram(values, bins=256, range=(0, 1))
     centres = (edges[:-1] + edges[1:]) / 2
     weight = np.cumsum(counts)
@@ -268,9 +273,9 @@ def _otsu(values: np.ndarray) -> float:
     between[~np.isfinite(between)] = 0
     if not between.any():
         return 0.5
-    # A picture of two colours scores the same anywhere between them, so take the middle.
-    best = np.flatnonzero(between >= between.max() * (1 - 1e-6))
-    return float(edges[best + 1].mean())
+    split = int(np.argmax(between))
+    # Halfway between the means of the two, so that an edge that is blurred stays where it was.
+    return float((mean[split] / weight[split] + (mean[-1] - mean[split]) / (total - weight[split])) / 2)
 
 
 def _resized(values: np.ndarray, scale: float) -> np.ndarray:

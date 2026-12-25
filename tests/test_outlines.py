@@ -207,3 +207,16 @@ def test_the_worker_traces_a_picture_in_the_working_folder(tmp_path):
     assert (tmp_path / "designs" / "badge" / "logo.outline.json").is_file()
     elsewhere = worker.answer(json.dumps({"id": 2, "op": "trace", "workdir": str(tmp_path / "designs"), "name": "badge", "picture": "../attachments/Logo.png", "width": 25}))
     assert not elsewhere["ok"] and elsewhere["kind"] == "request"
+
+
+def test_a_large_picture_is_traced_at_a_size_that_fits(tmp_path):
+    image, draw, path = picture(tmp_path / "wide.png", size=(6000, 1500))
+    draw.rectangle((1000, 250, 4999, 1249), fill="black")
+    image.save(path)
+    outline, _ = outlines.trace(path, width=80)
+    assert outline.height == pytest.approx(20, abs=0.1)
+
+
+def test_a_size_of_nothing_is_refused(tmp_path):
+    with pytest.raises(outlines.TraceError, match="more than 0 mm"):
+        outlines.trace(tmp_path / "any.png", width=0)
