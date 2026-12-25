@@ -108,12 +108,14 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
 
     // MARK: the mesh and the camera
 
-    /// Shows a mesh. The camera stays put unless `fits` is set or nothing was shown before.
+    /// Shows a mesh. The camera stays put unless `fits` is set or nothing was shown before, and only
+    /// then does it turn to the part's front.
     func show(_ mesh: ViewportMesh?, fits: Bool) throws {
         let isFirst = geometry == nil
         geometry = try mesh.map(geometry(of:))
         current = highlight
         faceElements = nil
+        if let mesh, isFirst { camera.lookAsOpened(front: mesh.front) }
         if mesh != nil, isFirst || fits { fit() }
         if mesh == nil { camera = OrbitCamera(); framed = nil }
         needsDisplay = true
@@ -131,8 +133,8 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
     }
 
     func show(_ view: StandardView) {
-        guard mesh != nil else { return }
-        camera.look(view)
+        guard let mesh else { return }
+        camera.look(view, front: mesh.front)
         fit()
     }
 

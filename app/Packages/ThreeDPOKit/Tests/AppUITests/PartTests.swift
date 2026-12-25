@@ -75,7 +75,7 @@ import Testing
         #expect(abs(surface.camera.distance - start.distance) < 0.01)
         for (command, view) in [(Command.viewTop, StandardView.top), (.viewFront, .front), (.viewRight, .right), (.viewIsometric, .isometric)] {
             window.model.perform(command)
-            #expect(surface.camera.azimuth == view.angles.azimuth && surface.camera.elevation == view.angles.elevation, "\(view)")
+            #expect(surface.camera.azimuth == view.angles().azimuth && surface.camera.elevation == view.angles().elevation, "\(view)")
         }
         window.model.perform(.nextFace)
         window.model.perform(.nextFace)
@@ -118,6 +118,25 @@ import Testing
         window.state.mesh = imported
         await window.settle()
         #expect(try surface(window).camera != camera)
+    }
+
+    @Test func aRebuildKeepsTheCameraOfAPartOpenedFromItsFront() async throws {
+        let state = DesignFixtures.tray()
+        state.mesh = MeshFixtures.box(size: [100, 60, 25], front: .plusX)
+        let window = await TestWindow(state)
+        let surface = try surface(window), opened = surface.camera
+        var front = opened
+        front.lookAsOpened(front: .plusX)
+        #expect(opened == front)
+
+        window.model.perform(.viewRight)
+        window.model.perform(.zoomIn)
+        let left = surface.camera
+        for front in [PartSide.plusX, .minusX, nil] {
+            window.state.mesh = MeshFixtures.box(size: [100, 60, 26], front: front)
+            await window.settle()
+            #expect(surface.camera == left)
+        }
     }
 
     @Test func theContextMenuActsOnTheFaceUnderThePointer() async throws {
