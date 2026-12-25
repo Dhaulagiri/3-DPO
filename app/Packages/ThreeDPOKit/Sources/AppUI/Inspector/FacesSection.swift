@@ -21,13 +21,17 @@ struct FacesSection: View {
                 Text("Faces")
             } footer: {
                 if model.listsFaces {
-                    Text("+Z is up, −Y is the front and +X is the right. Places are measured from the design’s own zero point.")
+                    let front = model.front.rawValue, right = model.front.right.rawValue
+                    Text("+Z is up, \(front.replacing("-", with: "−")) is the front and \(right.replacing("-", with: "−")) is the right. Places are measured from the design’s own zero point.")
                         .font(.caption).foregroundStyle(.secondary)
-                        .accessibilityLabel("Plus Z is up, minus Y is the front and plus X is the right. Places are measured from the design’s own zero point.")
+                        .accessibilityLabel("Plus Z is up, \(spoken(front)) is the front and \(spoken(right)) is the right. Places are measured from the design’s own zero point.")
                 }
             }
         }
     }
+
+    /// "minus Y" for "-Y".
+    private func spoken(_ side: String) -> String { side.replacing("-", with: "minus ").replacing("+", with: "plus ") }
 }
 
 private struct FaceRow: View {

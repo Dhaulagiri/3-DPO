@@ -29,6 +29,19 @@ import Testing
         #expect(rows(window).last == "Flat face facing up; centre of area (0.0, 0.0, 25.0) millimetres; area 6000.0 square millimetres")
     }
 
+    @Test func theSidesGoByTheFrontTheDesignMarks() async throws {
+        let state = DesignFixtures.trayWithFaces()
+        state.mesh = MeshFixtures.box(size: [100, 60, 25], front: .plusX)
+        let window = await window(state)
+        // In the fixture's order: -X, +X, -Y, +Y.
+        let sides = rows(window).prefix(4).map { String($0.prefix { $0 != ";" }.dropFirst("Flat face facing the ".count)) }
+        #expect(sides == ["back", "front", "left", "right"])
+        let names = (window.surface?.accessibilityChildren() ?? []).compactMap { ($0 as? NSAccessibilityElement)?.accessibilityLabel() }
+        #expect(names.dropFirst().first?.hasPrefix("Flat face facing the front, face 2") == true)
+        let texts = window.accessibleElements(in: window.controller.panes.inspectorItem.viewController.view).map(\.name)
+        #expect(texts.contains { $0.hasPrefix("Plus Z is up, plus X is the front and plus Y is the right.") })
+    }
+
     @Test func choosingARowIsAClickOnTheFace() async throws {
         let window = await window(DesignFixtures.trayWithFaces())
         #expect(Controls.press("Flat face facing the left; centre of area (minus 1.97, 0, 0.492) inches; area 2.33 square inches", in: window.window))
