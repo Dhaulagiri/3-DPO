@@ -69,6 +69,36 @@ import Testing
         #expect(bench.iterations.count == 3)
     }
 
+    @Test func goingBackTwiceQuicklyGoesBackTwoSteps() async throws {
+        let bench = try await twoTurns()
+        try await bench.set("HEIGHT", to: 14)
+        for _ in 1...4 { bench.session.goBack() }
+        try await bench.settle()
+        #expect(bench.iterations.dropFirst(3).map(\.summary) == ["Went back to #2", "Went back to #1"], "and no further than the first")
+        #expect(bench.package.code == bench.package.code(of: bench.iterations[0].id))
+        #expect(bench.codeInWorkingFolder == bench.package.code)
+        #expect(bench.state.activity.text == "Sliced")
+    }
+
+    @Test func goingBackWhileAParameterMovesGoesToWhatWasThereBeforeIt() async throws {
+        let bench = try await twoTurns()
+        bench.session.setParameter("HEIGHT", to: .number(14))
+        bench.session.goBack()
+        try await bench.settle()
+        #expect(bench.iterations.dropFirst(2).map(\.kind) == [.tweak, .restore])
+        #expect(bench.head?.restoredFrom == bench.iterations[1].id)
+    }
+
+    @Test func restoringTheSameIterationTwiceQuicklyMakesOneStep() async throws {
+        let bench = try await twoTurns()
+        let first = bench.iterations[0].id
+        bench.session.restore(first)
+        bench.session.restore(first)
+        try await bench.settle()
+        #expect(bench.iterations.count == 3)
+        #expect(bench.head?.restoredFrom == first)
+    }
+
     @Test func anyEarlierIterationCanBeMadeCurrentAgain() async throws {
         let bench = try await twoTurns()
         try await bench.set("HEIGHT", to: 14)
