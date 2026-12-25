@@ -259,10 +259,12 @@ final class WindowModel {
     @discardableResult
     func importModel(among files: [URL]) -> Bool {
         guard !state.isTurnRunning,
-              let file = files.first(where: { ["stl", "3mf"].contains($0.pathExtension.lowercased()) }) else { return false }
+              let file = files.first(where: Self.isModel) else { return false }
         actions.importModel(from: file)
         return true
     }
+
+    static func isModel(_ file: URL) -> Bool { ["stl", "3mf"].contains(file.pathExtension.lowercased()) }
 
     /// Whether the system counts the file as a picture: a PNG, JPEG, HEIC, SVG and so on.
     static func isPicture(_ file: URL) -> Bool {

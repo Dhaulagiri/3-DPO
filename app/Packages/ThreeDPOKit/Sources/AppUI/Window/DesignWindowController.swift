@@ -72,11 +72,15 @@ public final class DesignWindowController: NSWindowController, NSToolbarDelegate
     /// Puts words in the prompt, ready to be changed and sent.
     public func startPrompt(with text: String) { model.startPrompt(with: text) }
 
-    /// Attaches files to the message, ready for the user to say what to make of them.
-    public func startPrompt(attaching files: [URL]) {
-        model.attach(files)
-        model.showConversation(focusingPrompt: true)
+    /// The files each new design starts with: every model has its own, as a design holds one, and
+    /// the pictures share the last, whose message box is then ready to type in.
+    public static func newDesigns(from files: [URL]) -> [[URL]] {
+        let pictures = files.filter(WindowModel.isPicture)
+        return files.filter(WindowModel.isModel).map { [$0] } + (pictures.isEmpty ? [] : [pictures])
     }
+
+    /// Takes files as if they had been dropped on the part.
+    public func take(_ files: [URL]) { model.drop(files) }
 
     /// Keeps the parts of the window that are not SwiftUI in step with the state.
     private func follow() {

@@ -1,7 +1,6 @@
 import AppKit
 import AppUI
 import Core
-import UniformTypeIdentifiers
 
 // The app target stays thin: the app delegate, the document's window, and the one place that
 // decides what a document works with (`AppEnvironment`). Everything else is in the package.
@@ -42,14 +41,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SettingsPresenting {
     /// An acceptance run makes its designs itself, with the menu.
     func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool { !AcceptanceRun.Request.isAsked }
 
-    /// Pictures dropped on the Dock icon, or opened with the app from the Finder, start one new
-    /// design with all of them attached. The system opens designs itself and does not ask here.
+    /// Pictures and models dropped on the Dock icon, or opened with the app from the Finder, start
+    /// new designs. The system opens designs itself and does not ask here.
     func application(_ application: NSApplication, open files: [URL]) {
-        let pictures = files.filter(\.isPicture)
-        guard !pictures.isEmpty else { return }
         do {
-            let new = try NSDocumentController.shared.openUntitledDocumentAndDisplay(true) as? Document
-            new?.designWindow?.startPrompt(attaching: pictures)
+            for group in DesignWindowController.newDesigns(from: files) {
+                let new = try NSDocumentController.shared.openUntitledDocumentAndDisplay(true) as? Document
+                new?.designWindow?.take(group)
+            }
         } catch {
             application.presentError(error)
         }
@@ -60,11 +59,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SettingsPresenting {
     /// Windows come back as they were, documents included. The app keeps no state that is not
     /// its own, so the secure form is right.
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
-}
-
-private extension URL {
-    /// By its name, as the file may be anything.
-    var isPicture: Bool { isFileURL && UTType(filenameExtension: pathExtension)?.conforms(to: .image) == true }
 }
 
 /// The document commands at the top of the File and Edit menus. They are the system's own: the

@@ -56,15 +56,22 @@ import Testing
         #expect(text.rangeForUserCompletion.location != 2)
     }
 
-    @Test func aDesignStartedWithPicturesHasThemAttachedAndThePromptReady() async throws {
+    @Test func aNewDesignTakesPicturesWithThePromptReady() async throws {
         let window = await TestWindow(DesignFixtures.empty(), layout: WindowLayout(inspectorShown: false))
         let pictures = [URL(filePath: "/tmp/logo.png"), URL(filePath: "/tmp/sketch.jpg")]
-        window.controller.startPrompt(attaching: pictures)
+        window.controller.take(pictures)
         await window.settle()
         #expect(window.model.attachments == pictures)
         #expect(window.model.layout.inspectorShown && window.model.layout.segment == .conversation)
         #expect(window.window.firstResponder is PromptNSTextView)
         #expect(window.actions.calls.isEmpty)
+    }
+
+    @Test func everyModelStartsItsOwnDesignAndPicturesShareTheLast() {
+        let files = ["logo.png", "Knob.STL", "notes.txt", "sketch.jpg", "clip.3mf"].map { URL(filePath: "/tmp/\($0)") }
+        #expect(DesignWindowController.newDesigns(from: files).map { $0.map(\.lastPathComponent) }
+            == [["Knob.STL"], ["clip.3mf"], ["logo.png", "sketch.jpg"]])
+        #expect(DesignWindowController.newDesigns(from: [files[2]]).isEmpty)
     }
 
     @Test func filesPutIntoTheTextAreAttached() async throws {
