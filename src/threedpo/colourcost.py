@@ -19,7 +19,7 @@ from .checks import Check
 MINUTES, GRAMS = 1.5, 0.43  # for each change
 TOWER_MINUTES, TOWER_GRAMS = 1.7, 1  # for the tower's first layers
 TOWER_MINUTES_PER_MM, TOWER_GRAMS_PER_MM = 1 / 6, 0.1  # and for its height
-MANY = 40  # changes: an hour and 20 g, where a flat inlay or two takes fewer than ten
+MANY = 20  # changes: half an hour and 10 g, where a flat inlay or two takes fewer than ten
 
 
 @dataclass

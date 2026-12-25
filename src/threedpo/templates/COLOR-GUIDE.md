@@ -15,7 +15,7 @@ flushed, and the tower the nozzle is wiped on, which has to reach the last chang
 - Layers are 0.2 mm. Colour through 10 mm of height is 50 changes: over an hour, and 25 g purged.
 - Two pieces of one colour at the same height cost no more than one.
 
-Up to a dozen changes is cheap. Above 40, an hour or so, the check `colour changes` warns.
+Up to a dozen changes is cheap. Above 20, half an hour or more, the check `colour changes` warns.
 
 ## Choose what is cheap by nature
 

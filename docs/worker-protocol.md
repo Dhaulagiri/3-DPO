@@ -150,7 +150,7 @@ A build says what the colours of a design in bodies will cost, without slicing i
 
 The entries of `bodies` do not add up to `changes`. Two pieces of one colour in the same layers each account for none, because the other would still need them.
 
-It is `null` for a design in one filament. If it has bodies, a full build also has the check `colour changes`, which is a warning above 40 of them.
+It is `null` for a design in one filament. If it has bodies, a full build also has the check `colour changes`, which is a warning above 20 of them.
 
 ## Building
 
