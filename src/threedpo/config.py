@@ -103,7 +103,7 @@ def _bodies(table) -> dict[str, BodyChoice]:
             raise ConfigError(f'{CONFIG_NAME} has {choice!r} under [bodies]. A body is written as eyes = {{ colour = "#1A1A1A", filament = "Bambu PLA Basic" }}.')
         colour = choice.get("colour")
         if colour is not None and not re.fullmatch(r"#[0-9A-Fa-f]{6}", colour):
-            raise ConfigError(f"{CONFIG_NAME} has the colour {colour!r} for {label!r}. A colour is written as #RRGGBB.")
+            raise ConfigError(f"{CONFIG_NAME} has the color {colour!r} for {label!r}. A color is written as #RRGGBB.")
         choices[label] = BodyChoice(colour.upper() if colour else None, choice.get("filament"))
     return choices
 
@@ -128,7 +128,7 @@ def too_many_filaments(count: int, ams_slots: int) -> str:
     """What is wrong if a printer with `ams_slots` AMS slots (0 for none) cannot change between
     `count` filaments, or "". Every slice is checked with this, whatever it slices."""
     if count > 1 >= ams_slots:
-        return f"{count} filaments, and the printer has no AMS to change between them; use one colour"
+        return f"{count} filaments, and the printer has no AMS to change between them; use one color"
     if count > ams_slots > 0:
-        return f"{count} filaments, and the printer can change between {ams_slots}; use fewer colours"
+        return f"{count} filaments, and the printer can change between {ams_slots}; use fewer colors"
     return ""

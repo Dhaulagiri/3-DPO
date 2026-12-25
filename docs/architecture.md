@@ -20,7 +20,7 @@ app/
     Sources/ToolRelay/       what the helper does, as a library
     Sources/ToolRelayCLI/    the helper's command line
     Sources/Viewport/        Metal view, camera, picking
-    Sources/MeshImport/      reading model files: metadata and licences
+    Sources/MeshImport/      reading model files: metadata and licenses
     Sources/Session/         one design's life: turns, builds, iterations
     Sources/AppUI/           SwiftUI views and menu commands
     Sources/TestSupport/     scripted agent, fake engine, fake link opener, recorded sessions
@@ -77,7 +77,7 @@ macOS asks for your password or Touch ID, perhaps twice. 3-DPO then opens and cl
 
 `scripts/acceptance.sh claude|codex <report-folder>` runs these steps inside the app with a live agent; `--rehearse` plays the agent's part with a stand-in. A live run uses your own Claude or Codex plan.
 
-1. New design from the prompt "A small-parts tray, 100 x 60 x 25 mm, with three compartments." The part appears, every check passes, and time, grams and metres show.
+1. New design from the prompt "A small-parts tray, 100 x 60 x 25 mm, with three compartments." The part appears, every check passes, and time, grams and meters show.
 2. Raise one parameter with its stepper. A new iteration appears and the figures update within 3 seconds.
 3. Click a face, choose Ask About This, and ask for a change to that feature. `scripts/acceptance/features.py` checks that the feature changed as asked and that the part's outer size did only what was expected.
 4. Go back two iterations. A new iteration appears on top; none is removed.

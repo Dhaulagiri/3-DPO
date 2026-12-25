@@ -62,7 +62,7 @@ final class WindowModel {
     private func plain(_ toolkitText: String) -> String {
         let sides = ["-Y": "the front", "+Y": "the back", "-X": "the left", "+X": "the right", "+Z": "up", "-Z": "down"]
         return toolkitText.replacing(/facing ([+-][XYZ])\b/) { "facing \(sides[String($0.output.1)]!)" }
-            // The toolkit writes British English, and the app American.
+            // Its checks have names in British spelling, and designs saved earlier have such sentences.
             .replacing("colour", with: "color").replacing("Colour", with: "Color")
     }
 

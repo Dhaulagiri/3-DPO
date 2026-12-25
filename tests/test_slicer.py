@@ -13,6 +13,7 @@ from conftest import REAL_STUDIO, set_mode
 from dock import DockWatch
 
 from threedpo.bodies import saved
+from threedpo.cli import run_build
 from threedpo.config import BodyChoice, load_config
 from threedpo.design import build
 from threedpo.slicer import SliceError, _header, _header_number, slice_model
@@ -163,6 +164,13 @@ def write_coloured(project, name, source=coloured_designs.DOT):
     return script
 
 
+def test_the_command_line_writes_color(project, capsys):
+    run_build(load_config(project), write_coloured(project, "widget").parent)
+
+    said = capsys.readouterr().out
+    assert "  colors: " in said and "  color changes: " in said and "print in its color" in said and "colour" not in said
+
+
 def test_each_body_is_a_part_of_one_object_in_its_own_filament(project, coloured):
     model, bodies = coloured
 
@@ -231,8 +239,8 @@ def test_more_filaments_than_the_printer_has_now_are_not_sliced(project, coloure
     five = [replace(dot, label=f"dot {number}", colour=f"#00000{number}") for number in range(5)]
 
     for slots, bodies, problem in (
-        (0, [block, dot], "needs 2 filaments, and the printer has no AMS to change between them; use one colour"),
-        (4, five, "needs 5 filaments, and the printer can change between 4; use fewer colours"),
+        (0, [block, dot], "needs 2 filaments, and the printer has no AMS to change between them; use one color"),
+        (4, five, "needs 5 filaments, and the printer can change between 4; use fewer colors"),
     ):
         with pytest.raises(SliceError, match=problem):
             slice_model(replace(config, ams_slots=slots), model, model.parent, "widget", bodies=bodies)
@@ -260,7 +268,7 @@ def test_a_slicer_that_refuses_the_bodies_does_not_get_the_part_in_one_colour(pr
 def test_a_coloured_design_is_not_turned(project, coloured):
     model, bodies = coloured
 
-    with pytest.raises(SliceError, match="the way up it was modelled"):
+    with pytest.raises(SliceError, match="the way up it was modeled"):
         slice_model(load_config(project), model, model.parent, "widget", auto_orient=True, bodies=bodies)
 
 

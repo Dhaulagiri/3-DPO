@@ -78,13 +78,13 @@ with BuildPart() as model:
 
 It traces what differs from the picture's background, or what is opaque in a picture with a clear background. `--invert`, `--threshold` and `--transparency` change that. It reads PNG, JPEG, GIF, BMP, TIFF and WebP, not SVG.
 
-## Several colours
+## Several colors
 
-A design can be several bodies, each with a name and a colour, and each is printed in its own filament from the AMS. The preview shows the colours, and `3dpo slice` says what each filament uses, how often the printer changes between them, and how much filament the changes waste. That depends on where the colours are. `designs/bumblebee` has its stripes, its collar and its wings in bands right across it, so each band costs one change, and only its face shares layers with another colour. It takes 1 hour 29 minutes and 37.3 g, with 23 changes that waste 18.8 g. With wings that reach 8 mm further up, beside the head, it took 2 hours 40 minutes and 59.4 g, with 63 changes that wasted 40.2 g; that was sliced before purging into the infill, described next, was turned on.
+A design can be several bodies, each with a name and a color, and each is printed in its own filament from the AMS. The preview shows the colors, and `3dpo slice` says what each filament uses, how often the printer changes between them, and how much filament the changes waste. That depends on where the colors are. `designs/bumblebee` has its stripes, its collar and its wings in bands right across it, so each band costs one change, and only its face shares layers with another color. It takes 1 hour 29 minutes and 37.3 g, with 23 changes that waste 18.8 g. With wings that reach 8 mm further up, beside the head, it took 2 hours 40 minutes and 59.4 g, with 63 changes that wasted 40.2 g; that was sliced before purging into the infill, described next, was turned on.
 
-A print in several filaments is sliced with Bambu Studio's setting "Flush into objects' infill" (`flush_into_infill`) on, so part of what is purged at a change goes into the part's infill, where it cannot be seen. How much is purged at each change stays Bambu Studio's own value. The saving is small, 0.3 g for the bumblebee, because a layer has little infill beside what one change purges. With transparent or very light walls the mixed colours inside may show through; `--set flush_into_infill=0` turns it off. A print in one filament is sliced as before, and an imported project keeps its designer's choice.
+A print in several filaments is sliced with Bambu Studio's setting "Flush into objects' infill" (`flush_into_infill`) on, so part of what is purged at a change goes into the part's infill, where it cannot be seen. How much is purged at each change stays Bambu Studio's own value. The saving is small, 0.3 g for the bumblebee, because a layer has little infill beside what one change purges. With transparent or very light walls the mixed colors inside may show through; `--set flush_into_infill=0` turns it off. A print in one filament is sliced as before, and an imported project keeps its designer's choice.
 
-A body is printed in the default filament and in the colour the design gives it. To print it in another without changing the design, name the body in `printer.toml`. In a document of the app that is the design's own file; in this folder it goes for every design with a body of that name.
+A body is printed in the default filament and in the color the design gives it. To print it in another without changing the design, name the body in `printer.toml`. In a document of the app that is the design's own file; in this folder it goes for every design with a body of that name.
 
 ```toml
 [bodies]
@@ -92,7 +92,7 @@ horns = { colour = "#FFFFFF" }
 pupils = { colour = "#1A1A1A", filament = "Bambu PLA Matte" }
 ```
 
-The colours only say which filament is which. You match them to what is loaded in the AMS when you send, in Bambu Connect.
+The colors only say which filament is which. You match them to what is loaded in the AMS when you send, in Bambu Connect.
 
 ## How sending works
 
@@ -100,4 +100,4 @@ The printer stays in normal cloud mode, so Bambu Handy keeps working. Bambu Conn
 
 ## Limits
 
-One part per print, in one filament or in up to as many as the AMS has slots. An imported mesh is in one. The slicer runs with its own settings folder under `.3dpo/`, so presets you customised inside Bambu Studio are not picked up; use `--set` or `printer.toml` instead.
+One part per print, in one filament or in up to as many as the AMS has slots. An imported mesh is in one. The slicer runs with its own settings folder under `.3dpo/`, so presets you customized inside Bambu Studio are not picked up; use `--set` or `printer.toml` instead.

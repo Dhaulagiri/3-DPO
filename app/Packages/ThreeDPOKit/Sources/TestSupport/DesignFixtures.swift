@@ -81,7 +81,7 @@ public enum DesignFixtures {
         let state = trayWithSelection()
         let words = [("-X", "(-50.0, 0.0, 12.5)", 1500), ("+X", "(50.0, 0.0, 12.5)", 1500), ("-Y", "(0.0, -30.0, 12.5)", 2500),
                      ("+Y", "(0.0, 30.0, 12.5)", 2500), ("-Z", "(0.0, 0.0, 0.0)", 6000), ("+Z", "(0.0, 0.0, 25.0)", 6000)]
-        state.faces = words.map { NamedFace(label: "Flat face facing \($0)", place: "centre of area \($1) mm; area \($2).0 mm2") }
+        state.faces = words.map { NamedFace(label: "Flat face facing \($0)", place: "center of area \($1) mm; area \($2).0 mm2") }
         return state
     }
 
@@ -149,7 +149,7 @@ public enum DesignFixtures {
         Check(name: "valid solid", status: .ok, detail: "geometry kernel reports a valid shape for every body"),
         Check(name: "bodies apart", status: .ok, detail: "no two bodies overlap"),
         Check(name: "colours", status: .ok, detail: "3 bodies in 3 filament(s), and the printer can change between 4"),
-        Check(name: "colour detail", status: .ok, detail: "every body is deep and wide enough to print in its colour"),
+        Check(name: "colour detail", status: .ok, detail: "every body is deep and wide enough to print in its color"),
         Check(name: "colour changes", status: .ok, detail: "about 6 changes of filament, 11 min and 3.9 g of purged filament (an estimate until it is sliced)"),
         Check(name: "size", status: .ok, detail: "60.00 x 24.00 x 3.00 mm, as the design expects"),
         Check(name: "bed contact", status: .ok, detail: "1440 mm2 rests on the bed"),
@@ -225,9 +225,9 @@ public enum DesignFixtures {
         Check(name: "colours", status: .ok, detail: "3 bodies in 3 filament(s), and the printer can change between 4"),
         Check(name: "colour changes", status: .warn, detail: """
             about 175 changes of filament, 4 h 29 min and 79 g of purged filament (an estimate until it is sliced); “stripe” accounts for \
-            about 149 of them, because it is in 150 layers, at 0..30 mm above the bed. Every layer in two colours takes a change, however \
-            small the spot of colour. Put the colour in fewer layers: let it into a flat top, make it a band right across the part, move it \
-            to layers that have that colour already, or print the piece in the main colour
+            about 149 of them, because it is in 150 layers, at 0..30 mm above the bed. Every layer in two colors takes a change, however \
+            small the spot of color. Put the color in fewer layers: let it into a flat top, make it a band right across the part, move it \
+            to layers that have that color already, or print the piece in the main color
             """),
         Check(name: "size", status: .ok, detail: "24.00 x 24.00 x 30.00 mm, as the design expects"),
         Check(name: "bed contact", status: .ok, detail: "576 mm2 rests on the bed"),

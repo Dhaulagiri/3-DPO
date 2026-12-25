@@ -186,7 +186,7 @@ import Testing
         let again = try await opened(desk.file, in: desk.folder)
         #expect(again.package.history == desk.package.history, "the design itself is not damaged")
         #expect(again.session.record.agentSessions.isEmpty)
-        again.session.setPinned(true, for: again.package.history[0].id)
+        again.session.setKept(true, for: again.package.history[0].id)
         try await again.document.autosaveNow()
         #expect(try JSONDecoder().decode(SessionRecord.self, from: Data(contentsOf: record)) == again.session.record)
     }

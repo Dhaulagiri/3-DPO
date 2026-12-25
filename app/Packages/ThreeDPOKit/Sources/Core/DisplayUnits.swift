@@ -101,7 +101,7 @@ public enum DisplayUnits: String, Codable, Sendable, CaseIterable {
 
     /// The same for VoiceOver: "3.94 by 2.36 by 0.98 inches".
     public func spokenSizeText(millimetres: [Double], locale: Locale = .current) -> String {
-        sides(millimetres, locale).joined(separator: " by ") + (self == .imperial ? " inches" : " millimetres")
+        sides(millimetres, locale).joined(separator: " by ") + (self == .imperial ? " inches" : " millimeters")
     }
 
     private func sides(_ millimetres: [Double], _ locale: Locale, extraDecimals: Int = 0) -> [String] {
@@ -130,7 +130,7 @@ public enum DisplayUnits: String, Codable, Sendable, CaseIterable {
 
     /// The same for VoiceOver: "0.39 square inches".
     public func spokenAreaText(squareMillimetres: Double, locale: Locale = .current) -> String {
-        "\(areaNumber(squareMillimetres, locale)) square \(self == .imperial ? "inches" : "millimetres")"
+        "\(areaNumber(squareMillimetres, locale)) square \(self == .imperial ? "inches" : "millimeters")"
     }
 
     private func areaNumber(_ squareMillimetres: Double, _ locale: Locale) -> String {
@@ -193,7 +193,7 @@ public enum DisplayUnits: String, Codable, Sendable, CaseIterable {
 
     /// Each symbol, after whatever comes before it, and what is said instead.
     private static var spoken: [(symbol: Regex<(Substring, Substring)>, words: String)] {
-        [(/()⌀/, "diameter "), (/()mm[2²]\b/, "square millimetres"), (/()mm[3³]\b/, "cubic millimetres"), (/(\d\)? )mm\b/, "millimetres"),
+        [(/()⌀/, "diameter "), (/()mm[2²]\b/, "square millimeters"), (/()mm[3³]\b/, "cubic millimeters"), (/(\d\)? )mm\b/, "millimeters"),
          (/()\bsq in\b/, "square inches"), (/()\bcu in\b/, "cubic inches"), (/(\d\)? )in\b/, "inches"),
          (/(\d)(?: [x×] )(?=\d)/, " by "),
          (/(^|[\s(])\+(?=[XYZ\d])/, "plus "), (/(^|[\s(])-(?=[XYZ\d])/, "minus ")]
@@ -288,7 +288,7 @@ public enum DisplayUnits: String, Codable, Sendable, CaseIterable {
     public var gridCaption: String { self == .imperial ? "1 in squares" : "10 mm squares" }
 
     /// The same to be read aloud: "1 inch squares".
-    public var spokenGridCaption: String { self == .imperial ? "1 inch squares" : "10 millimetre squares" }
+    public var spokenGridCaption: String { self == .imperial ? "1 inch squares" : "10 millimeter squares" }
 }
 
 extension SliceSummary {

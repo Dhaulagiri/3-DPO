@@ -14,7 +14,7 @@ struct AppChannel: Sendable {
               let connection = connect() else {
             return ToolResult(isError: true, text: "3-DPO is not there to answer: the app has quit or the design was closed.")
         }
-        guard call.begin(connection) else { return ToolResult(isError: true, text: "The call was cancelled.") }
+        guard call.begin(connection) else { return ToolResult(isError: true, text: "The call was canceled.") }
         defer { call.end() }
         let request = JSONValue.object(["token": .string(token), "tool": .string(tool), "arguments": arguments])
         guard let line = try? request.data() + Data("\n".utf8) else {

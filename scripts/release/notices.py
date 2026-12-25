@@ -48,7 +48,7 @@ reserved. This software is based in part on the work of the Independent JPEG Gro
     "scipy": (
         "SciPy, with the run-time libraries of the GNU Fortran compiler",
         """scipy/.dylibs has libgfortran and libgcc_s, under the GNU General Public License 3 with the GCC Runtime
-Library Exception, which lets programs of any licence use and carry them, and libquadmath, under the GNU Lesser
+Library Exception, which lets programs of any license use and carry them, and libquadmath, under the GNU Lesser
 General Public License 2.1 or later. They are unchanged and are separate dynamic libraries, which you may replace
 as described for Open CASCADE above. Their source is at https://gcc.gnu.org/git/gcc.git (GCC 13.4.0). The text of
 the Lesser General Public License 2.1 is printed below under nanocct.""",
@@ -62,7 +62,7 @@ certifi/cacert.pem, and https://github.com/certifi/python-certifi.""",
         "Pillow, with the picture libraries it uses",
         """Portions of this software are copyright (C) The FreeType Project (https://freetype.org), used under the
 FreeType License. This software is based in part on the work of the Independent JPEG Group. The other libraries
-in PIL/.dylibs are under licences that ask only for their notices, which are in Pillow's licence text below.""",
+in PIL/.dylibs are under licenses that ask only for their notices, which are in Pillow's license text below.""",
     ),
     "lib3mf": (
         "lib3mf, which reads and writes 3MF files",
@@ -70,8 +70,8 @@ in PIL/.dylibs are under licences that ask only for their notices, which are in 
     ),
     "matplotlib": (
         "Matplotlib, with its fonts",
-        """Matplotlib is under a licence of its own like Python's. It is unchanged. The DejaVu and STIX fonts in it are
-under licences that let them be passed on with a program, but not sold on their own.""",
+        """Matplotlib is under a license of its own like Python's. It is unchanged. The DejaVu and STIX fonts in it are
+under licenses that let them be passed on with a program, but not sold on their own.""",
     ),
     "build123d": (
         "build123d, with a font",
@@ -144,10 +144,10 @@ def main(build: Path, own_licence: Path, out: Path) -> None:
         key, licence = package.name.lower(), licence_of(package)
         files = licence_files(package)
         if not files:
-            problems.append(f"{package.name} has no licence text")
+            problems.append(f"{package.name} has no license text")
         if key not in CONDITIONS:
             if not licence or set(re.split(r" AND | OR ", licence)) - PLAIN:
-                problems.append(f"{package.name} is under {licence or 'a licence it does not name'!r}")
+                problems.append(f"{package.name} is under {licence or 'a license it does not name'!r}")
             if [f for f in package.files or [] if f.suffix == ".dylib"]:
                 problems.append(f"{package.name} has others' libraries in it")
         listed.append(f"{package.name} {package.version}: {licence}. {home_page(package)}")
@@ -161,12 +161,12 @@ def main(build: Path, own_licence: Path, out: Path) -> None:
         "3-DPO AND THE SOFTWARE IN IT",
         "3-DPO itself is under the MIT License:",
         own_licence.read_text().strip(),
-        "It contains the software below, made by others. Each part stays under its own licence. 3-DPO also works with "
+        "It contains the software below, made by others. Each part stays under its own license. 3-DPO also works with "
         "programs that are not part of it and that you install yourself, such as Bambu Studio.",
         RULE + "\nPARTS WITH CONDITIONS OF THEIR OWN\n" + RULE,
     ]
     parts += [f"{title}\n\n{text}" for title, text in CONDITIONS.values()]
-    parts += [RULE + "\nEVERYTHING IN THE APP\n" + RULE, "\n".join(listed), RULE + "\nLICENCE TEXTS\n" + RULE]
+    parts += [RULE + "\nEVERYTHING IN THE APP\n" + RULE, "\n".join(listed), RULE + "\nLICENSE TEXTS\n" + RULE]
     printed: dict[str, str] = {}
     for name, files in texts:
         for file in files:

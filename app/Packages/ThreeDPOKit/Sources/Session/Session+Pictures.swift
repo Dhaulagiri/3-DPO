@@ -9,7 +9,7 @@ extension Session {
     /// The agent's trace tool. The reply is the agent's to read, so it is in millimetres.
     func traceForAgent(_ arguments: JSONValue) async -> ToolResult {
         guard let request = Self.traceRequest(arguments) else {
-            return ToolResult(isError: true, text: "3dpo_trace takes a picture, its path in the working folder, and either width_mm or height_mm as a plain number of millimetres.")
+            return ToolResult(isError: true, text: "3dpo_trace takes a picture, its path in the working folder, and either width_mm or height_mm as a plain number of millimeters.")
         }
         await prepare()
         guard let engine else { return ToolResult(isError: true, text: "The design is not ready yet.") }

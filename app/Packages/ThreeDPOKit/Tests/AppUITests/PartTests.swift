@@ -160,6 +160,6 @@ import Testing
         #expect(try names()[5] == "Flat face facing up")
         window.state.units = .metric
         await window.settle()
-        #expect(try names()[0] == "Flat face 1, 1,500 square millimetres")
+        #expect(try names()[0] == "Flat face 1, 1,500 square millimeters")
     }
 }

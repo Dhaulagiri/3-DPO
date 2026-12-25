@@ -45,7 +45,7 @@ def main() -> None:
     size.add_argument("--width", type=float, help="the outline's width in mm")
     size.add_argument("--height", type=float, help="the outline's height in mm")
     tracing.add_argument("--threshold", type=float, help="the level between dark and light, 0 black to 1 white; found from the picture if left out")
-    tracing.add_argument("--invert", action="store_true", help="trace the background's colour instead of the shape's")
+    tracing.add_argument("--invert", action="store_true", help="trace the background's color instead of the shape's")
     tracing.add_argument("--transparency", choices=("auto", "shape", "ignore"), default="auto", help="whether what is opaque is the shape")
     tracing.add_argument("--min-area", type=float, default=0.3, help="drop pieces and holes smaller than this, in mm2")
     tracing.add_argument("--smooth", type=float, default=0.15, help="how much to even out the edge, in mm")
@@ -92,10 +92,10 @@ def run_build(config: Config, folder: Path) -> BuildResult:
 
     print(f"{result.name}: {size} mm, {result.volume_mm3:g} mm3, {result.triangles} triangles")
     for check in result.checks:
-        print(f"  {MARKS[check.status]}  {check.name}: {check.detail}")
+        print(f"  {MARKS[check.status]}  {check.name.replace('colour', 'color')}: {check.detail}")
     for body in result.bodies:
         filament = result.filaments[body["slot"] - 1]
-        print(f"  body:    {body['label']}, {body['colour'] or 'no colour'}, {filament['name']} (slot {body['slot']})")
+        print(f"  body:    {body['label']}, {body['colour'] or 'no color'}, {filament['name']} (slot {body['slot']})")
     print(f"  preview: {preview}")
     print(f"  model:   {result.step or result.stl}")
     return result

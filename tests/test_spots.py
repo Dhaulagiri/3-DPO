@@ -46,7 +46,7 @@ def test_a_spot_on_a_box_by_its_distance_from_two_edges():
     assert spot["text"].split("\n")[:3] == [
         f"- face #{top} of 6 (index in part.faces())",
         "- type: flat face, outward normal +Z",
-        "- centre of area (0.0, 0.0, 10.0) mm; area 800.0 mm2",
+        "- center of area (0.0, 0.0, 10.0) mm; area 800.0 mm2",
     ]
     assert said(BLOCK, top, (-8, -1.5, 10)) == [
         "- position (-8.00, -1.50, 10.00) mm, where the surface is facing +Z",

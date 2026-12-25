@@ -32,7 +32,7 @@ public final class RecordingDesignActions: DesignActions {
         case goBack
         case restore(Iteration.ID)
         case preview(Iteration.ID?)
-        case setPinned(Bool, Iteration.ID)
+        case setKept(Bool, Iteration.ID)
         case importModel(URL)
         case setSourcePageLink(String?)
         case changeModel(MeshOperation)
@@ -56,7 +56,7 @@ public final class RecordingDesignActions: DesignActions {
     public func goBack() { calls.append(.goBack) }
     public func restore(_ iteration: Iteration.ID) { calls.append(.restore(iteration)) }
     public func preview(_ iteration: Iteration.ID?) { calls.append(.preview(iteration)) }
-    public func setPinned(_ pinned: Bool, for iteration: Iteration.ID) { calls.append(.setPinned(pinned, iteration)) }
+    public func setKept(_ kept: Bool, for iteration: Iteration.ID) { calls.append(.setKept(kept, iteration)) }
     public func importModel(from file: URL) { calls.append(.importModel(file)) }
     public func setSourcePageLink(_ link: String?) { calls.append(.setSourcePageLink(link)) }
     public func changeModel(_ operation: MeshOperation) { calls.append(.changeModel(operation)) }

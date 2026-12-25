@@ -196,7 +196,7 @@ public struct NamedFace: Codable, Hashable, Sendable {
     /// What a click on the face is answered with: "Cylindrical face, ⌀4.20 mm hole". Many faces
     /// of a part can have the same one.
     public var label: String
-    /// Where it is and how big: "centre of area (-6.9, 0.0, 0.29) mm; area 7.7 mm2".
+    /// Where it is and how big: "center of area (-6.9, 0.0, 0.29) mm; area 7.7 mm2".
     public var place: String
 
     public init(label: String, place: String) {

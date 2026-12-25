@@ -116,7 +116,7 @@ def test_the_checks_words():
         "about 80 changes of filament, 2 h 5 min and 37 g of purged filament (an estimate until it is sliced);"
         " “stripe” accounts for about 80 of them, because it is in 80 layers, at 2..18 mm above the bed."
     )
-    assert "let it into a flat top" in many.detail and "main colour" in many.detail
+    assert "let it into a flat top" in many.detail and "main color" in many.detail
 
 
 @pytest.mark.parametrize(("height", "status"), [(4, "ok"), (4.2, "warn")])

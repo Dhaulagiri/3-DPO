@@ -12,7 +12,7 @@ enum Command: String, CaseIterable {
     // Part
     case nextFace, previousFace, askAboutThis, clearSelection
     case placePins, pinSelection, nextPin, previousPin, movePin, removePin
-    case goBack, restoreShown, returnToCurrent, pinShown
+    case goBack, restoreShown, returnToCurrent, keepShown
     case importModel, preparePrintFile
     // Share, in the File menu
     case shareDesign, shareWithoutHistory, shareModel, shareCADModel, sharePrintFile
@@ -45,7 +45,7 @@ enum Command: String, CaseIterable {
         case .goBack: "Go Back One Iteration"
         case .restoreShown: "Restore Shown Iteration"
         case .returnToCurrent: "Return to Current Iteration"
-        case .pinShown: "Pin Iteration"
+        case .keepShown: "Keep Iteration"
         case .importModel: "Import Model…"
         case .preparePrintFile: "Prepare Print File"
         case .shareDesign, .shareWithoutHistory, .shareModel, .shareCADModel, .sharePrintFile: "\(sharedFile?.title ?? "")…"
@@ -145,7 +145,7 @@ extension WindowModel {
         case .goBack: !state.isTurnRunning && state.previewing == nil && hasEarlierIteration
         case .restoreShown: state.previewing.map(canRestore) ?? false
         case .returnToCurrent: state.previewing != nil
-        case .pinShown: shownIteration != nil
+        case .keepShown: shownIteration != nil
         case .importModel, .useClaude, .useCodex: !state.isTurnRunning
         case .preparePrintFile: canPreparePrintFile
         case .shareDesign, .shareWithoutHistory, .shareModel, .shareCADModel, .sharePrintFile: command.sharedFile.map(sharing.offers) ?? false
@@ -185,7 +185,7 @@ extension WindowModel {
         case .toggleInspector where layout.inspectorShown: "Hide Inspector"
         case .movePin: pins.selected.map { "Move Pin \($0)" } ?? command.title
         case .removePin: pins.selected.map { "Remove Pin \($0)" } ?? command.title
-        case .pinShown where shownIteration?.pinned == true: "Unpin Iteration"
+        case .keepShown where shownIteration?.kept == true: "Stop Keeping Iteration"
         default: command.title
         }
     }
@@ -216,7 +216,7 @@ extension WindowModel {
         case .goBack: changePart { [actions] in actions.goBack() }
         case .restoreShown: if let id = state.previewing { restore(id) }
         case .returnToCurrent: if let head = state.head { show(head) }
-        case .pinShown: if let shown = shownIteration { actions.setPinned(!shown.pinned, for: shown.id) }
+        case .keepShown: if let shown = shownIteration { actions.setKept(!shown.kept, for: shown.id) }
         case .importModel: chooseModel()
         case .preparePrintFile:
             // Where the print's figures are, and the file once there is one.

@@ -313,7 +313,7 @@ extension AcceptanceRun {
             "wasNamed": instructions.contains(Self.guide),
         ]
         let colours = Set(state.bodies.compactMap(\.colour)).count
-        if example.isColoured, state.hasPart, colours < 2 { problems.append("The example asks for more than one colour, and the part has one.") }
+        if example.isColoured, state.hasPart, colours < 2 { problems.append("The example asks for more than one color, and the part has one.") }
         keepPart(document, as: "example")
         await picture("1-conversation")
         driver.choose("Design")

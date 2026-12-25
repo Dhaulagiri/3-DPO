@@ -43,8 +43,8 @@ public struct Iteration: Codable, Equatable, Sendable, Identifiable {
     public var restoredFrom: UUID?
     /// Index into the conversation log of the turn that produced it, for agent turns.
     public var turn: Int?
-    /// Pinned iterations keep their full 3D data whatever their age.
-    public var pinned: Bool
+    /// Kept iterations hold their full 3D data whatever their age.
+    public var kept: Bool
     /// Set when the user undid this iteration and then made a different change. It stays in the
     /// history, marked.
     public var undone: Bool
@@ -53,7 +53,7 @@ public struct Iteration: Codable, Equatable, Sendable, Identifiable {
         id: UUID = UUID(), parent: UUID? = nil, kind: IterationKind, agent: AgentKind? = nil,
         date: Date = .now, summary: String, codeHash: String, parameters: [String: ParameterValue] = [:],
         metrics: IterationMetrics? = nil, restoredFrom: UUID? = nil, turn: Int? = nil,
-        pinned: Bool = false, undone: Bool = false
+        kept: Bool = false, undone: Bool = false
     ) {
         self.id = id
         self.parent = parent
@@ -66,8 +66,13 @@ public struct Iteration: Codable, Equatable, Sendable, Identifiable {
         self.metrics = metrics
         self.restoredFrom = restoredFrom
         self.turn = turn
-        self.pinned = pinned
+        self.kept = kept
         self.undone = undone
+    }
+
+    /// `kept` is written as `pinned`, its name before pins were notes on the part.
+    private enum CodingKeys: String, CodingKey {
+        case id, parent, kind, agent, date, summary, codeHash, parameters, metrics, restoredFrom, turn, kept = "pinned", undone
     }
 
     public var checksFailed: Bool { metrics?.checks.contains { $0.status == .fail } ?? false }

@@ -23,15 +23,15 @@ import Testing
     @Test func everyFaceIsReadInWordsAndInTheUsersUnits() async {
         let window = await window(DesignFixtures.trayWithFaces())
         #expect(rows(window).count == 6)
-        #expect(rows(window).last == "Flat face facing up; centre of area (0, 0, 0.984) inches; area 9.3 square inches")
+        #expect(rows(window).last == "Flat face facing up; center of area (0, 0, 0.984) inches; area 9.3 square inches")
         window.state.units = .metric
         await window.settle()
-        #expect(rows(window).last == "Flat face facing up; centre of area (0.0, 0.0, 25.0) millimetres; area 6000.0 square millimetres")
+        #expect(rows(window).last == "Flat face facing up; center of area (0.0, 0.0, 25.0) millimeters; area 6000.0 square millimeters")
     }
 
     @Test func choosingARowIsAClickOnTheFace() async throws {
         let window = await window(DesignFixtures.trayWithFaces())
-        #expect(Controls.press("Flat face facing the left; centre of area (minus 1.97, 0, 0.492) inches; area 2.33 square inches", in: window.window))
+        #expect(Controls.press("Flat face facing the left; center of area (minus 1.97, 0, 0.492) inches; area 2.33 square inches", in: window.window))
         guard case .selectFace(let pick?) = window.actions.calls.last else { Issue.record("no face was picked"); return }
         #expect(pick.face == 0)
         #expect(pick.point != nil, "a point of the face goes with it, as with a click")

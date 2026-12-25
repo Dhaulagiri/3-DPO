@@ -187,7 +187,7 @@ import Testing
 
         state.units = .metric
         await window.settle()
-        #expect(said().contains { $0.contains("Cylindrical face, diameter 4.20 millimetres hole") })
+        #expect(said().contains { $0.contains("Cylindrical face, diameter 4.20 millimeters hole") })
 
         // What is sent is the user's words, and the state still has the toolkit's.
         state.units = .imperial

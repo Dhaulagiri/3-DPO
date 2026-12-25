@@ -29,7 +29,7 @@ import Testing
         #expect(said(window).filter { $0 == Self.turnOn }.count == 2, "here, and beside the check")
         state.units = .metric
         await window.settle()
-        #expect(notice()?.contains("1575 square millimetres overhangs") == true)
+        #expect(notice()?.contains("1575 square millimeters overhangs") == true)
 
         state.printer?.supports = .normal
         await window.settle()

@@ -93,7 +93,7 @@ final class AcceptanceRun {
     static func startIfAsked() -> Bool {
         guard Request.isAsked else { return false }
         guard let request = Request.read() else {
-            FileHandle.standardError.write(Data("The acceptance run was asked for with a variable missing or misspelt. Nothing was started.\n".utf8))
+            FileHandle.standardError.write(Data("The acceptance run was asked for with a variable missing or misspelled. Nothing was started.\n".utf8))
             NSApp.terminate(nil)
             return true
         }

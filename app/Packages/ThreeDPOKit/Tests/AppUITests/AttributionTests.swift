@@ -18,7 +18,7 @@ extension UnitsTests {
 
         @Test(arguments: [
             (LicenceTerms(sharing: .allowed, requiresCredit: true, allowsCommercialUse: nil), "You may share a changed version of this model.", false),
-            (LicenceTerms(sharing: .underTheSameLicence, requiresCredit: true, allowsCommercialUse: nil), "under this same licence", false),
+            (LicenceTerms(sharing: .underTheSameLicence, requiresCredit: true, allowsCommercialUse: nil), "under this same license", false),
             (LicenceTerms(sharing: .onlyOnMakerWorld, requiresCredit: false, allowsCommercialUse: nil), "on MakerWorld, and nowhere else", true),
             (LicenceTerms(sharing: .forbidden, requiresCredit: true, allowsCommercialUse: nil), "You may not share a changed version", true),
             (LicenceTerms.unknown, "take it that you may not share", true),
@@ -36,9 +36,9 @@ extension UnitsTests {
         }
 
         @Test func aLicenceNobodyWorkedOutIsUnknown() {
-            #expect(SharingWarning(for: DesignState(source: SourceAttribution()))?.message.contains("Licence: Not stated.") == true)
-            #expect(SharingWarning(for: DesignState(source: SourceAttribution()))?.message.contains("does not say what its licence is") == true)
-            #expect(LicenceWords(source: Self.credit, terms: nil).sharing.contains("does not know this licence"))
+            #expect(SharingWarning(for: DesignState(source: SourceAttribution()))?.message.contains("License: Not stated.") == true)
+            #expect(SharingWarning(for: DesignState(source: SourceAttribution()))?.message.contains("does not say what its license is") == true)
+            #expect(LicenceWords(source: Self.credit, terms: nil).sharing.contains("does not know this license"))
             #expect(SharingWarning(for: DesignFixtures.tray()) == nil, "the user's own design")
         }
 
@@ -172,7 +172,7 @@ extension UnitsTests {
             let said = window.accessibleElements().map(\.name)
             #expect(said.contains { $0.contains("1 cu in") } && said.contains { $0.contains("1 sq in") })
             #expect(ChangeModelSection.name(of: Self.measurement.openings[1], at: 1, in: .imperial) == "B: 0.25 in across, along X")
-            #expect(ChangeModelSection.place(of: Self.measurement.openings[1], in: .imperial) == "Its centre is at X 1 in, Y 0 in, Z 0.5 in")
+            #expect(ChangeModelSection.place(of: Self.measurement.openings[1], in: .imperial) == "Its center is at X 1 in, Y 0 in, Z 0.5 in")
             try await window.type("0.01", into: "Clearance")
             try await window.press("Make a Peg for This Opening")
             #expect(window.actions.calls == [.changeModel(.fitTo(opening: 0, clearance: 0.254))])

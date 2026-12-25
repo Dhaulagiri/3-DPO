@@ -62,6 +62,28 @@ import TestSupport
         #expect(!DesignEditor(package: reopened, undoManager: UndoManager()).undoManager.canUndo)
     }
 
+    /// Keeping an iteration used to be called pinning it, and a document still says so.
+    @Test func aDocumentWithAPinnedIterationOpensWithItKeptAndIsWrittenAsItWas() throws {
+        let first = editor.agentTurn("clip", code: clip)
+        let second = editor.tweak("WIDTH", to: 20)
+        let url = try save()
+        let before = """
+            [{"codeHash":"\(first.codeHash)","date":"2026-12-20T10:15:00Z","id":"\(first.id)","kind":"agent","parameters":{},"pinned":true,"summary":"clip","undone":false},
+             {"codeHash":"\(second.codeHash)","date":"2026-12-20T10:16:00Z","id":"\(second.id)","kind":"tweak","parameters":{},"parent":"\(first.id)","pinned":false,"summary":"WIDTH 30 → 20","undone":false}]
+            """
+        let index = url.appending(path: PackageLayout.historyIndex)
+        try Data(before.utf8).write(to: index)
+
+        let old = try open(url)
+        #expect(old.history.map(\.kept) == [true, false])
+        try save(old, to: url)
+        #expect(try JSONValue(data: Data(contentsOf: index)) == JSONValue(data: Data(before.utf8)))
+        old.setKept(true, for: second.id)
+        try save(old, to: url)
+        #expect(try JSONValue(data: Data(contentsOf: index)) == JSONValue(data: Data(before.replacing("\"pinned\":false", with: "\"pinned\":true").utf8)))
+        #expect(try open(url).history.map(\.kept) == [true, true])
+    }
+
     @Test func aDocumentFromBeforePinsOpensAndIsWrittenAsItWas() throws {
         editor.agentTurn("clip", code: clip)
         let url = try save()
@@ -141,11 +163,11 @@ import TestSupport
 
     // MARK: the cache
 
-    @Test func onlyTheNewestTenThePinnedAndTheHeadKeepTheirFiles() throws {
+    @Test func onlyTheNewestTenTheKeptAndTheHeadHaveTheirFiles() throws {
         editor.agentTurn("clip", code: clip, preview: picture(), files: mesh)
         editor.tweak("WIDTH", to: 1, preview: picture(), files: mesh)
         let ids = package.history.map(\.id)
-        package.setPinned(true, for: ids[1])
+        package.setKept(true, for: ids[1])
         for width in 2...13 { editor.tweak("WIDTH", to: width, preview: picture(shade: Double(width) / 20), files: mesh) }
 
         let url = try save()
@@ -156,8 +178,8 @@ import TestSupport
 
         // The same from a document that was read, where the files to drop are on disk.
         let reopened = try open(url)
-        #expect(reopened.iteration(ids[1])?.pinned == true)
-        reopened.setPinned(false, for: ids[1])
+        #expect(reopened.iteration(ids[1])?.kept == true)
+        reopened.setKept(false, for: ids[1])
         try save(reopened, to: url)
         #expect(try names(in: PackageLayout.cache, of: url) == Set(newest.map(\.uuidString)))
         #expect(try open(url).history.count == 14)
