@@ -141,7 +141,7 @@ def op_full(request: dict) -> dict:
     if request.get("render"):
         at = time.perf_counter()
         size_text = " x ".join(f"{v:g}" for v in result.size)
-        preview = render(part, f"{result.name}: {size_text} mm", folder / "out" / "preview.png", result.bodies)
+        preview = render(part, f"{result.name}: {size_text} mm", folder / "out" / "preview.png", result.bodies, result.front)
         seconds["preview"] = time.perf_counter() - at
 
     at = time.perf_counter()

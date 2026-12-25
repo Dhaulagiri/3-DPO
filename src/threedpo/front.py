@@ -4,6 +4,7 @@ docs/worker-protocol.md, "The front", says what follows from it.
 """
 
 import math
+from dataclasses import dataclass
 
 from .checks import DesignError
 
@@ -38,6 +39,33 @@ def side_named(name: str, front: str | None) -> str:
 def along(side: str) -> tuple[int, int, int]:
     """The way a side faces, as a direction."""
     return tuple((1 if side[0] == "+" else -1) * (axis == side[1]) for axis in "XYZ")
+
+
+@dataclass
+class SheetView:
+    """One of the views of a part with millimetre axes in its picture."""
+
+    name: str
+    toward: tuple[int, int, int]  # from the part to the viewer
+    right: tuple[int, int, int]
+    up: tuple[int, int, int]
+    across: str  # the axis along the bottom,
+    upward: str  # and the one up the side
+    is_mirrored: bool = False  # the axis along the bottom counts down
+
+    @property
+    def title(self) -> str:
+        return f"{self.name} ({'-' if self.is_mirrored else ''}{self.across} right, {self.upward} up)"
+
+
+def sheet_views(front: str | None) -> list[SheetView]:
+    """From the top, which goes by the axes alone, and from the front and the right."""
+    views = [SheetView("Top", (0, 0, 1), (1, 0, 0), (0, 1, 0), "X", "Y")]
+    for name in ("front", "right"):
+        toward = side_named(name, front)
+        right = side_named("right", toward)
+        views.append(SheetView(name.capitalize(), along(toward), along(right), (0, 0, 1), right[1], "Z", right[0] == "-"))
+    return views
 
 
 def first_seen_from(front: str) -> tuple[float, float, float]:

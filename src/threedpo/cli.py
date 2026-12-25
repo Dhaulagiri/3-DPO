@@ -73,7 +73,7 @@ def run_build(config: Config, folder: Path) -> BuildResult:
     out_dir = folder / "out"
     result, part = build(folder / "part.py", out_dir, bed_size(machine), supports=config.supports, printing=printing)
     size = " x ".join(f"{v:g}" for v in result.size)
-    preview = render(part, f"{result.name}: {size} mm", out_dir / "preview.png", result.bodies)
+    preview = render(part, f"{result.name}: {size} mm", out_dir / "preview.png", result.bodies, result.front)
 
     print(f"{result.name}: {size} mm, {result.volume_mm3:g} mm3, {result.triangles} triangles")
     for check in result.checks:

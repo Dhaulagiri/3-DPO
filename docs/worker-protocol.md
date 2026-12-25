@@ -189,7 +189,7 @@ The slider path. Rebuild with some parameter values replaced, and write the view
 
 ### `full`
 
-The toolkit's own build: STEP, STL, every check, the viewport mesh, and on request the four-view `out/preview.png` that the agent looks at. The checks are exactly the command line's.
+The toolkit's own build: STEP, STL, every check, the viewport mesh, and on request the four-view `out/preview.png` that the agent looks at, whose front is the design's. The checks are exactly the command line's.
 
 ```json
 {"id": 2, "op": "full", "workdir": "/work", "name": "tray", "mesh_out": "/work/.app/view-4.pkvm", "render": true, "tweaked": false}
