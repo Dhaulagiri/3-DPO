@@ -13,6 +13,8 @@ A CAD kernel will happily report a wrong part as valid. The checks in this workf
 
 Work out the purpose, the dimensions that matter, and how the part is loaded or attached. If the part must fit an existing object (a cable, a screw, a shelf edge), you need measured numbers: ask for them instead of guessing. Infer everything that does not affect fit, and say what you assumed.
 
+If the user gave a picture, read "Pictures" below first.
+
 ## 2. Start the design, name its parameters and write the expectations first
 
 ```
@@ -99,6 +101,48 @@ uv run 3dpo send <name>
 This opens the sliced file in Bambu Connect. The user confirms the import there, picks the filament slot, or matches each colour to the slot it is loaded in, and clicks Send. Nothing prints until they do, and this project cannot see the printer, so never say the print has started. Remind them to check that the plate is clear and the right filament is loaded.
 
 If the user only asked for a design, stop after showing it and offer the hand-off.
+
+## Pictures
+
+Look at each picture the user gives you before anything else: open it with the Read tool, or view_image in Codex. It is usually one of three kinds.
+
+**A logo, an icon or a drawing to make into a shape**, such as a keychain, a sign, a raised badge, a stamp, a stencil or a cookie cutter. Never redraw it by eye or rebuild it from circles and boxes: trace it. If the user gave no size, ask for one and stop there. Then:
+
+```
+uv run 3dpo trace <name> <picture> --width 50      # or --height
+```
+
+This writes `designs/<name>/<picture>.outline.json` beside `part.py` and says how many pieces and holes it found. After that the design no longer needs the picture. If the count is not what the picture shows, because it took the background, lost a thin line or kept specks, run it again with `--invert` or another `--threshold` (0 black to 1 white). Read the outline in `part.py`:
+
+```python
+from build123d import *
+from threedpo import outlines
+
+WIDTH = 50  # 10..150
+THICKNESS = 3  # 1.2..8
+
+logo = outlines.load("logo.outline.json").scaled(width=WIDTH)
+volume = logo.area * THICKNESS
+with BuildPart() as model:
+    with BuildSketch():
+        insert(logo.faces())
+    extrude(amount=THICKNESS)
+part = model.part
+```
+
+`logo.faces()` are build123d faces on the XY plane, centred on the origin, with their holes. `logo.width`, `logo.height` and `logo.area` (mm2) are for `EXPECT`, and `logo.mirrored()` is the outline turned over. Import `outlines` after build123d, which has a `trace` of its own. Choose what to build from the request, and say what you chose:
+
+- Keychain: the shape raised 1 to 1.5 mm on a base plate 3 mm thick that follows the outline 2 to 3 mm out (`offset` in the sketch), with a tab and a ring hole about 5 mm across at the top, and 2.5 mm of plate round the hole. If the pieces stay apart, join them with the plate.
+- Sign or badge: a plate, the shape raised 1 to 2 mm on it, or in a second colour.
+- Stamp: the outline mirrored, raised 2 to 3 mm on a block, with a handle or a knob on the back.
+- Stencil: the shape cut through a sheet 1.2 to 2 mm thick with a margin round it. Say which islands, such as the middle of an O, would fall out, and leave bridges if the user wants them.
+- Cookie cutter: a wall 0.8 to 1.2 mm thick and 12 to 15 mm tall along the outer edge, with a flange at the top for the hand. Small holes and details of the picture do not cut.
+
+**A photo of an object** to copy or replace, such as a broken clip or a bracket. Do not trace a photo. Look for something of known size in it: a ruler, a coin (a US quarter is 24.26 mm across, a 1 euro coin 23.25 mm) or a card (85.60 x 53.98 mm). A photo is foreshortened, so sizes taken from it are rough. Ask the user for the one or two measurements that decide whether the part fits, such as a hole's diameter or the gap a clip grips, rather than guessing them. Take the rest from the photo, and say which sizes you measured from it and which you assumed.
+
+**A sketch with sizes written on it.** Use the written sizes, not the proportions of the drawing where the two disagree. Ask about any size the part needs that is missing or that you cannot read, and do not guess those.
+
+Give sizes to the user in the units they use.
 
 ## If your shell is sandboxed
 

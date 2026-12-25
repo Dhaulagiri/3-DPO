@@ -280,7 +280,7 @@ enum Templates {
     private struct Printed: Decodable {
         var part: String
         var instructions: [String: String]
-        var color_guide: String
+        var guides: [String: String]
         var printer: String?
     }
 
@@ -301,6 +301,6 @@ enum Templates {
         }
         var instructions: [DisplayUnits: String] = [:]
         for units in DisplayUnits.allCases { instructions[units] = printed.instructions[units.rawValue] }
-        return DesignTemplate(code: printed.part, printerSettings: printed.printer ?? AppEnvironment.usualPrinter, instructions: instructions, colorGuide: printed.color_guide)
+        return DesignTemplate(code: printed.part, printerSettings: printed.printer ?? AppEnvironment.usualPrinter, instructions: instructions, guides: printed.guides)
     }
 }

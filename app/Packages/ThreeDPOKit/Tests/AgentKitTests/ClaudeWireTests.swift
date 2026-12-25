@@ -226,6 +226,8 @@ import Testing
             "mcp__3dpo__3dpo_build", "mcp__3dpo__3dpo_slice", "mcp__3dpo__build123d_help",
             // the app's own tools for imported models, offered since
             "mcp__3dpo__3dpo_measure", "mcp__3dpo__3dpo_scale", "mcp__3dpo__3dpo_add_base", "mcp__3dpo__3dpo_fit_to",
+            // and tracing a picture
+            "mcp__3dpo__3dpo_trace",
             "--disallowedTools", "Bash(git *)", "Bash(*3dpo send*)", "Bash(open *)", "Bash(*bambu-connect*)", "WebFetch", "WebSearch",
             // not in the recording: refused more since
             "Bash(/usr/bin/open *)", "Bash(osascript *)", "Bash(/usr/bin/osascript *)", "Bash(xdg-open *)", "Bash(*-m webbrowser*)",

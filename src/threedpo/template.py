@@ -50,6 +50,16 @@ def color_guide() -> str:
     return (Path(__file__).parent / "templates" / "COLOR-GUIDE.md").read_text()
 
 
+def picture_guide() -> str:
+    """The PICTURE-GUIDE.md the app puts beside it, for a message that attaches a picture."""
+    return (Path(__file__).parent / "templates" / "PICTURE-GUIDE.md").read_text()
+
+
+def guides() -> dict[str, str]:
+    """Each guide the app puts in the working folder, by its file name."""
+    return {"COLOR-GUIDE.md": color_guide(), "PICTURE-GUIDE.md": picture_guide()}
+
+
 def app_templates(name: str) -> dict:
     """What the app needs to set up a design's working folder.
 
@@ -60,7 +70,7 @@ def app_templates(name: str) -> dict:
     return {
         "part": PART_TEMPLATE.format(name=name),
         "instructions": {units: app_instructions(name, units) for units in UNITS},
-        "color_guide": color_guide(),
+        "guides": guides(),
         "printer": printer.read_text() if printer.is_file() else None,
     }
 

@@ -185,9 +185,7 @@ extension Session {
             parts.append("Selected face (the user clicked it in the 3D view; “this” refers to it):\n\(selection.description)")
         }
         if let pins { parts.append(pins) }
-        if !attachments.isEmpty {
-            parts.append("Attached files, which you can open with Read: " + attachments.joined(separator: ", "))
-        }
+        if let attached = Attachments.text(attachments, for: agent.kind) { parts.append(attached) }
         var notes = notes
         if agent.isNew, package.head != nil {
             notes.insert("This design already has a part. Read \(folder.design.script.path.replacing(folder.url.path + "/", with: "")) as it is now before you change anything.", at: 0)
@@ -314,6 +312,7 @@ extension Session {
     /// Brings what the agent left in the working folder into the document. A turn that changed
     /// the code becomes one iteration; one that only asked or answered a question becomes none.
     private func finishTurn(_ turn: Turn, _ status: TurnStatus) async {
+        keepOutlines(ticket: turn.ticket)
         let code = folder.code() ?? package.code
         var changed = code != package.code
         if changed, turn.ticket.isCurrent {
