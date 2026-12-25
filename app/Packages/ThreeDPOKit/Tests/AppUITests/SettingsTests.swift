@@ -32,6 +32,23 @@ import Testing
         #expect(controller.window?.title == "Tools")
     }
 
+    /// A window that is still being laid out may keep a height it needed for only a moment.
+    @Test func askingForTheModelsDoesNotMoveAnything() async throws {
+        let (answers, answer) = AsyncStream.makeStream(of: Void.self)
+        let setup = SetupFixtures.setup(models: { _ in
+            for await _ in answers { break }
+            return SetupFixtures.standInModels
+        })
+        let panel = await panel(model(setup).0, .agents)
+        #expect(Controls.words(in: panel.window).contains("Asking Claude Code which models there are…"))
+        let whileAsking = panel.window.frame
+        answer.finish()
+        await panel.settle()
+        #expect(!Controls.words(in: panel.window).contains("Asking"))
+        #expect(Controls.words(in: panel.window).contains("A larger model may use more of your own plan."))
+        #expect(panel.window.frame == whileAsking)
+    }
+
     // MARK: General
 
     @Test func theUnitsAreImperialUntilChosenAndAreSavedAtOnce() {
@@ -112,18 +129,23 @@ import Testing
     /// message names it, and both say what it is for and how to get it.
     @Test(arguments: ExternalTool.allCases)
     func aMissingProgramIsExplained(tool: ExternalTool) async {
-        let setup = SetupFixtures.setup(missing: [tool])
-        let tab: SettingsTab = AgentKind.allCases.map(\.tool).contains(tool) ? .agents : .tools
+        let isAgent = AgentKind.allCases.map(\.tool).contains(tool)
+        // One agent is enough, so the setup window speaks of agents only when there is none.
+        let setup = SetupFixtures.setup(missing: isAgent ? [.claude, .codex] : [tool])
+        let tab: SettingsTab = isAgent ? .agents : .tools
         let settings = Controls.words(in: await panel(model(setup).0, tab).window)
         let firstRun = Controls.words(in: await TestPanel(SetupWindowController(setup: setup)).window)
         for words in [settings, firstRun] {
             #expect(words.contains(tool.purpose) && words.contains(tool.howToGet) && words.contains(tool.pageTitle))
         }
         #expect(firstRun.contains(tool.name))
+        // What the app installs can be installed from both places, and both say where from first.
+        #expect(settings.contains("Install \(tool.name)…") == (tool.source != nil) && firstRun.contains("Install \(tool.name)…") == (tool.source != nil))
+        if let source = tool.source { #expect(settings.contains(source) && firstRun.contains(source)) }
         #expect(firstRun.contains("no part can be built") == tool.isNeededToBuild)
 
         #expect(setup.needsSaying(told: []))
-        #expect(setup.needsSaying(told: [tool]) == tool.isNeededToBuild, "only what stops building is said at every launch")
+        #expect(setup.needsSaying(told: Set(setup.report.missing)) == tool.isNeededToBuild, "only what stops building is said at every launch")
     }
 
     /// Someone with the released app has no use for the tools its Python is made with.
@@ -172,9 +194,9 @@ import Testing
 
     @Test func aSignInIsSaidAsFarAsItIsKnown() async {
         let known = Controls.words(in: await panel(model().0, .agents).window)
-        #expect(known.contains("Signed in") && known.contains("Sign-in not known"))
+        #expect(known.contains("Signed in") && known.contains("Sign-in not known") && known.contains("counts against your plan"))
         let out = Controls.words(in: await panel(model(SetupFixtures.setup(codex: .notSignedIn)).0, .agents).window)
-        #expect(out.contains("Not signed in") && out.contains("codex login"))
+        #expect(out.contains("Not signed in") && out.contains(AgentKind.codex.signInCommand))
     }
 
     @Test func aProgramsPageIsOpenedByItsButton() async {
@@ -185,9 +207,183 @@ import Testing
         #expect(links.opened == [ExternalTool.bambuStudio.page])
     }
 
+    /// Through the opener every page goes through, and never with a link for Bambu Connect itself.
+    @Test func bambuConnectIsGotFromItsMakersPage() async {
+        let links = FakeLinkOpener()
+        let setup = SetupFixtures.setup(missing: [.bambuConnect], links: links)
+        let windows = [await panel(model(setup).0, .tools), await TestPanel(SetupWindowController(setup: setup))]
+        for panel in windows {
+            #expect(!Controls.words(in: panel.window).contains("Install Bambu Connect"))
+            #expect(Controls.press("Open Bambu Lab’s Page", in: panel.window))
+        }
+        #expect(links.opened.map(\.absoluteString) == Array(repeating: "https://wiki.bambulab.com/en/software/bambu-connect", count: 2))
+    }
+
+    /// When the person comes back to the app, and without a button to press.
+    @Test func aProgramInstalledElsewhereIsNoticed() async {
+        let setup = SetupFixtures.setup(missing: [.bambuConnect, .codex], installer: PretendInstaller(waits: true))
+        var there: Set<ExternalTool> = [], looks = 0
+        func report() -> EnvironmentReport { SetupFixtures.report(missing: Set([.bambuConnect, .codex]).subtracting(there)) }
+        setup.glance = { report() }
+        setup.lookAgain = { [unowned setup] in (looks, setup.report) = (looks + 1, report()) }
+        let panel = await panel(model(setup).0, .tools)
+        setup.noticeWhatAppeared()
+        #expect(looks == 0, "nothing has appeared")
+
+        there = [.bambuConnect]
+        setup.noticeWhatAppeared()
+        await panel.settle()
+        #expect(looks == 1 && !Controls.words(in: panel.window).contains("Bambu Connect was not found"))
+
+        // One the app is installing is not taken for ready before its check.
+        setup.installs.ask(for: .codex)
+        await setup.installs.settle(.codex)
+        setup.installs.agree(to: SetupFixtures.offer(.codex))
+        there.insert(.codex)
+        setup.noticeWhatAppeared()
+        #expect(looks == 1 && setup.isMissing(.codex))
+        setup.installs.cancel(.codex)
+        await setup.installs.settle(.codex)
+    }
+
+    // MARK: installing
+
+    @Test func theOtherAgentIsNotSomethingToSetUp() async {
+        for (missing, there) in [(ExternalTool.claude, "Claude Code"), (.codex, "Codex")] {
+            let setup = SetupFixtures.setup(missing: [missing])
+            #expect(!setup.needsSaying(told: []) && setup.toSetUp == [])
+            #expect(Controls.words(in: await panel(model(setup).0, .agents).window).contains("Install \(there)…"), "it is still offered in Settings")
+        }
+    }
+
+    /// Through the window's own buttons: the question comes first, and then the row says it is there.
+    @Test(arguments: [ExternalTool.bambuStudio, .claude, .codex])
+    func aProgramIsInstalledOnceThePersonAgrees(tool: ExternalTool) async throws {
+        final class Mac { var missing: Set<ExternalTool>; init(_ missing: Set<ExternalTool>) { self.missing = missing } }
+        let mac = Mac([.bambuStudio, .bambuConnect, .claude, .codex])
+        let setup = SetupFixtures.setup(missing: mac.missing, installer: PretendInstaller(finish: { mac.missing.remove(tool) }))
+        setup.lookAgain = { [unowned setup] in setup.report = SetupFixtures.report(missing: mac.missing) }
+        let panel = await TestPanel(SetupWindowController(setup: setup))
+        #expect(Controls.press("Install \(tool.name)…", in: panel.window))
+        await setup.installs.settle(tool)
+        await panel.settle()
+        let offer = SetupFixtures.offer(tool), question = Controls.words(in: panel.window)
+        #expect(question.contains("\(tool.maker!), at \(offer.address.absoluteString)"))
+        if offer.command != nil { #expect(question.contains("/bin/bash install.sh")) } else { #expect(question.contains("255 MB")) }
+        #expect(setup.isMissing(tool), "nothing is installed before the person agrees")
+
+        #expect(Controls.press("Download and Install \(tool.name)", in: panel.window))
+        await setup.installs.settle(tool)
+        await panel.settle()
+        let words = Controls.words(in: panel.window)
+        #expect(!setup.isMissing(tool) && words.contains("\(tool.name) is installed"))
+        if let other = [ExternalTool.claude: ExternalTool.codex, .codex: .claude][tool] {
+            #expect(setup.installs.state(other) == .idle && !words.contains("Install \(other.name)…"), "the one that was not picked is left out")
+        }
+    }
+
+    @Test func anInstallThatFailsSaysSoAndLeavesTheOtherWay() async {
+        let links = FakeLinkOpener()
+        let setup = SetupFixtures.setup(missing: [.bambuStudio], links: links, installer: PretendInstaller(problem: .init("What was downloaded is not signed by Bambu Lab.")))
+        setup.installs.ask(for: .bambuStudio)
+        await setup.installs.settle(.bambuStudio)
+        setup.installs.agree(to: SetupFixtures.offer(.bambuStudio))
+        await setup.installs.settle(.bambuStudio)
+        let panel = await TestPanel(SetupWindowController(setup: setup))
+        let words = Controls.words(in: panel.window)
+        #expect(words.contains("Bambu Studio was not installed") && words.contains("not signed by Bambu Lab") && words.contains(ExternalTool.bambuStudio.howToGet))
+        #expect(Controls.press("Get Bambu Studio", in: panel.window) && links.opened == [ExternalTool.bambuStudio.page])
+        #expect(Controls.press("Try Again to Install Bambu Studio", in: panel.window))
+    }
+
+    @Test func sayingNoOrStoppingLeavesThingsAsTheyWere() async {
+        let setup = SetupFixtures.setup(missing: [.bambuStudio], installer: PretendInstaller(waits: true))
+        let installs = setup.installs, offer = SetupFixtures.offer(.bambuStudio)
+        installs.agree(to: offer)
+        #expect(installs.state(.bambuStudio) == .idle, "nothing was offered yet")
+        installs.ask(for: .bambuStudio)
+        await installs.settle(.bambuStudio)
+        installs.cancel(.bambuStudio)
+        #expect(installs.state(.bambuStudio) == .idle)
+        installs.ask(for: .bambuStudio)
+        await installs.settle(.bambuStudio)
+        installs.agree(to: offer)
+        installs.cancel(.bambuStudio)
+        await installs.settle(.bambuStudio)
+        #expect(installs.state(.bambuStudio) == .idle && setup.isMissing(.bambuStudio))
+    }
+
+    @Test func withoutAnInstallerOnlyTheMakersPageIsOffered() async {
+        let words = Controls.words(in: await TestPanel(SetupWindowController(setup: SetupFixtures.setup(missing: [.bambuStudio], installer: nil))).window)
+        #expect(!words.contains("Install Bambu Studio…") && words.contains("Get Bambu Studio"))
+    }
+
+    // MARK: API keys
+
+    @Test func aSavedKeyIsNeverShownAgain() async throws {
+        let text = "sk-test-0123456789abcdefghijklmnop", store = MemoryKeyStore()
+        let setup = SetupFixtures.setup(keys: store), access = try #require(setup.access)
+        #expect(AgentKind.allCases.allSatisfy { access.access[$0] == .signIn }, "the person's own sign-in unless they choose otherwise")
+        access.choose(.apiKey, for: .claude)
+        #expect(!access.save("not a key", for: .claude) && access.problems[.claude] != nil)
+        #expect(access.save(" \(text)\n", for: .claude))
+        #expect(try store.key(for: .claude) == APIKey(text))
+        #expect(try store.key(for: .codex) == nil)
+        let panel = await panel(model(setup).0, .agents)
+        let words = Controls.words(in: panel.window)
+        #expect(words.contains("An API key is saved") && !words.contains("sk-") && !words.contains("mnop"))
+        #expect(Controls.press("Remove the API Key for Claude Code", in: panel.window))
+        #expect(try store.key(for: .claude) == nil && access.isSaved[.claude] == false)
+    }
+
+    @Test func aKeychainThatRefusesIsReported() async {
+        let setup = SetupFixtures.setup(keys: MemoryKeyStore(refusal: .init("The user name or passphrase is not correct.")))
+        setup.access?.choose(.apiKey, for: .codex)
+        #expect(Controls.words(in: await panel(model(setup).0, .agents).window).contains("The Keychain did not allow it"))
+    }
+
     // MARK: pictures
 
-    enum Scene: String, CaseIterable { case settingsGeneral, settingsPrinter, settingsAgents, settingsTools, toolsMissing, setupNeeded, setupOptional }
+    enum Scene: String, CaseIterable {
+        case settingsGeneral, settingsPrinter, settingsAgents, settingsSignIn, settingsTools, toolsMissing, setupNeeded, setupOptional
+        case setupAsking, setupInstalling, setupInstalled, setupFailed, settingsKeys, settingsModels
+    }
+
+    /// Claude Code with a model chosen, and Codex, whose list could not be loaded.
+    private func withModels() async -> AppSetup {
+        let setup = SetupFixtures.setup(models: {
+            if $0 == .codex { throw AgentFailure(message: "Codex did not start within 90 seconds.") }
+            return SetupFixtures.standInModels
+        })
+        setup.models!.chooseForNewDesigns("large", for: .claude)
+        for agent in AgentKind.allCases { await setup.models!.load(agent) }
+        return setup
+    }
+
+    /// The moments of installing Bambu Studio and Claude Code.
+    private func installing(_ scene: Scene) -> AppSetup {
+        let studio = ExternalTool.bambuStudio
+        let missing: Set<ExternalTool> = scene == .setupInstalled ? [.bambuConnect, .codex] : [studio, .bambuConnect, .claude, .codex]
+        let setup = SetupFixtures.setup(missing: missing)
+        switch scene {
+        case .setupAsking:
+            setup.installs.show(.asking(SetupFixtures.offer(studio)), for: studio)
+            setup.installs.show(.asking(SetupFixtures.offer(.claude)), for: .claude)
+        case .setupInstalling:
+            setup.installs.show(.working(.downloading(received: 120_000_000, total: 255_390_572)), for: studio)
+        case .setupInstalled:
+            for tool in [studio, .claude] { setup.installs.show(.installed, for: tool) }
+        default: setup.installs.show(.failed("What was downloaded is not signed by Bambu Lab. It has been deleted."), for: studio)
+        }
+        return setup
+    }
+
+    private func withKeys() throws -> AppSetup {
+        let setup = SetupFixtures.setup(codex: .notSignedIn, keys: MemoryKeyStore([.claude: APIKey("sk-test-0123456789abcdefghijklmnop")!]))
+        setup.access?.choose(.apiKey, for: .claude)
+        setup.access?.choose(.apiKey, for: .codex)
+        return setup
+    }
 
     @Test(arguments: Scene.allCases, [false, true])
     func matchesItsReference(scene: Scene, dark: Bool) async throws {
@@ -195,10 +391,15 @@ import Testing
         case .settingsGeneral: await panel(model().0, .general, dark: dark)
         case .settingsPrinter: await panel(model().0, .printer, dark: dark)
         case .settingsAgents: await panel(model().0, .agents, dark: dark)
+        case .settingsSignIn: await panel(model(SetupFixtures.setup(codex: .notSignedIn)).0, .agents, dark: dark)
         case .settingsTools: await panel(model().0, .tools, dark: dark)
         case .toolsMissing: await panel(model(SetupFixtures.setup(missing: [.bambuStudio, .bambuConnect])).0, .tools, dark: dark)
-        case .setupNeeded: await TestPanel(SetupWindowController(setup: SetupFixtures.setup(missing: Set(ExternalTool.allCases))), dark: dark)
-        case .setupOptional: await TestPanel(SetupWindowController(setup: SetupFixtures.setup(missing: [.codex])), dark: dark)
+        case .setupNeeded: await TestPanel(SetupWindowController(setup: SetupFixtures.setup(missing: Set(ExternalTool.allCases)), tallest: 2000), dark: dark)
+        case .setupOptional: await TestPanel(SetupWindowController(setup: SetupFixtures.setup(missing: [.bambuConnect])), dark: dark)
+        case .setupAsking, .setupInstalling, .setupInstalled, .setupFailed:
+            await TestPanel(SetupWindowController(setup: installing(scene), tallest: 2000), dark: dark)
+        case .settingsModels: await panel(model(await withModels()).0, .agents, dark: dark)
+        case .settingsKeys: await panel(model(try withKeys()).0, .agents, dark: dark)
         }
         try await expectReference("\(scene.rawValue)-\(dark ? "dark" : "light")", settle: panel.settle, picture: panel.picture)
     }

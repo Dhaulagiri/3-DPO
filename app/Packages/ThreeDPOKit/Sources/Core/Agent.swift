@@ -32,6 +32,8 @@ public enum AgentEvent: Sendable, Equatable {
     /// The agent stopped waiting for an answer, for instance because the turn was cancelled.
     case permissionWithdrawn(id: String)
     case turnFinished(TurnResult)
+    /// The agent's maker had another model than the one asked for answer the request.
+    case modelSwitched(from: String, to: String)
     case error(AgentFailure)
 }
 
@@ -79,10 +81,13 @@ public struct AgentFailure: Codable, Equatable, Sendable, Error {
     public var message: String
     /// True when the agent's process is gone and a new session is needed.
     public var sessionEnded: Bool
+    /// The model that was asked for, when that is what the agent did not take.
+    public var rejectedModel: String?
 
-    public init(message: String, sessionEnded: Bool = false) {
+    public init(message: String, sessionEnded: Bool = false, rejectedModel: String? = nil) {
         self.message = message
         self.sessionEnded = sessionEnded
+        self.rejectedModel = rejectedModel
     }
 }
 
@@ -98,6 +103,9 @@ public struct AgentLaunch: Sendable {
     public var resumeSessionID: String?
     /// A model name to ask for, or `nil` for the agent's default.
     public var model: String?
+    /// The conversation being picked up was on a chosen model and is to go on with the default.
+    /// An agent keeps a conversation's own model unless it is told otherwise.
+    public var returnsToDefaultModel: Bool
     /// How a live agent reaches the app's tools: the helper it launches as its tool server.
     public var toolRelay: ToolRelayCommand?
     /// Told the process id of a live agent the moment it has started, before it can call a tool.
@@ -108,12 +116,14 @@ public struct AgentLaunch: Sendable {
 
     public init(
         kind: AgentKind, workingFolder: URL, resumeSessionID: String? = nil, model: String? = nil,
-        toolRelay: ToolRelayCommand? = nil, agentStarted: (@Sendable (Int32) -> Void)? = nil, tools: (any AgentToolHandler)? = nil
+        returnsToDefaultModel: Bool = false, toolRelay: ToolRelayCommand? = nil,
+        agentStarted: (@Sendable (Int32) -> Void)? = nil, tools: (any AgentToolHandler)? = nil
     ) {
         self.kind = kind
         self.workingFolder = workingFolder
         self.resumeSessionID = resumeSessionID
         self.model = model
+        self.returnsToDefaultModel = returnsToDefaultModel
         self.toolRelay = toolRelay
         self.agentStarted = agentStarted
         self.tools = tools
@@ -123,6 +133,13 @@ public struct AgentLaunch: Sendable {
 /// Makes agent sessions. The app passes the real one; tests pass one that plays a script.
 public protocol AgentLauncher: Sendable {
     func makeSession(_ launch: AgentLaunch) throws -> any AgentSession
+    /// The models the agent offers, asked of its program. No request is sent to a model.
+    func models(of agent: AgentKind) async throws -> [AgentModel]
+}
+
+extension AgentLauncher {
+    /// For stand-ins that have none to offer.
+    public func models(of agent: AgentKind) async throws -> [AgentModel] { [] }
 }
 
 // MARK: events as JSON
@@ -136,12 +153,12 @@ public protocol AgentLauncher: Sendable {
 ///     {"type":"turnFinished","status":"completed"}
 extension AgentEvent: Codable {
     private enum Key: String, CodingKey {
-        case type, id, model, text, name, input, ok, detail
+        case type, id, model, text, name, input, ok, detail, from, to
     }
 
     private enum Name: String, Codable {
         case sessionStarted, textDelta, message, thinking, toolStarted, toolFinished
-        case permission, permissionWithdrawn, turnFinished, error
+        case permission, permissionWithdrawn, turnFinished, modelSwitched, error
     }
 
     public init(from decoder: Decoder) throws {
@@ -164,6 +181,8 @@ extension AgentEvent: Codable {
         case .permission: self = .permission(try PermissionRequest(from: decoder))
         case .permissionWithdrawn: self = .permissionWithdrawn(id: try container.decode(String.self, forKey: .id))
         case .turnFinished: self = .turnFinished(try TurnResult(from: decoder))
+        case .modelSwitched:
+            self = .modelSwitched(from: try container.decode(String.self, forKey: .from), to: try container.decode(String.self, forKey: .to))
         case .error: self = .error(try AgentFailure(from: decoder))
         }
     }
@@ -203,6 +222,10 @@ extension AgentEvent: Codable {
         case .turnFinished(let result):
             try container.encode(Name.turnFinished, forKey: .type)
             try result.encode(to: encoder)
+        case .modelSwitched(let from, let to):
+            try container.encode(Name.modelSwitched, forKey: .type)
+            try container.encode(from, forKey: .from)
+            try container.encode(to, forKey: .to)
         case .error(let failure):
             try container.encode(Name.error, forKey: .type)
             try failure.encode(to: encoder)

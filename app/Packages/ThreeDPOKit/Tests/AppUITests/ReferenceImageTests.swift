@@ -29,6 +29,7 @@ import Testing
         case modelSource, modelChanges, printerCommands
         case supports, supportsMetric, supportsCheck, supportsConversation
         case facesListed
+        case modelChosen, modelRejected
         case colors, colorsEstimate, colorsCostly, colorsFace
 
         /// A model with everything a file can say about itself, and a page the user has pasted.
@@ -189,6 +190,17 @@ import Testing
                 window.model.planFirst = true
                 await window.settle()
                 return window
+            case .modelChosen, .modelRejected:
+                let state = DesignFixtures.tray()
+                // As long a name as there is likely to be.
+                if self == .modelChosen { (state.agent, state.agentModel) = (.codex, nil) }
+                state.chosenModel = self == .modelChosen ? "gpt-9.1-stand-in-large" : "large"
+                if self == .modelRejected {
+                    state.rejectedModel = "large"
+                    state.transcript.append(TranscriptItem(.user(text: "Make it taller", selection: nil, attachments: [])))
+                    state.transcript.append(TranscriptItem(.error(AgentFailure.rejected(model: "large", by: .claude).message)))
+                }
+                return await window(state)
             case .turnRunning: return await window(DesignFixtures.trayTurnRunning())
             case .planWaiting:
                 let state = DesignFixtures.tray()

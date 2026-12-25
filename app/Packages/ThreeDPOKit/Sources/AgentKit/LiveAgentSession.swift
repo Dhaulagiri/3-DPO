@@ -14,6 +14,8 @@ final class LiveAgentSession: AgentSession {
         /// The whole environment the agent gets.
         var environment: [String: String]
         var workingFolder: URL
+        /// The API key it was given, if any, to be taken out of whatever it says.
+        var key: APIKey?
         /// Makes whatever the process must find when it starts.
         var prepare: @Sendable () throws -> Void = {}
         /// Told the process id as soon as there is one, before anything is written to it.
@@ -101,6 +103,8 @@ final class LiveAgentSession: AgentSession {
         Task.detached { [weak self] in
             while let line = await process.nextLine() {
                 guard let self else { return }
+                // Before anything else sees it: what the agent says is shown, saved and recorded.
+                let line = self.command.key?.removed(from: line) ?? line
                 self.traffic?.note(.agent, line)
                 self.tell { $0.receive(line) }
             }
@@ -192,7 +196,7 @@ final class LiveAgentSession: AgentSession {
             for message in step.messages {
                 guard let message = try? message.data() else { continue }
                 let line = message + [0x0A]
-                traffic?.note(.app, message)
+                traffic?.note(.app, command.key?.removed(from: message) ?? message)
                 writer.async { process.write(line) }
             }
         }
@@ -216,7 +220,7 @@ final class LiveAgentSession: AgentSession {
     /// The process is gone and everything it wrote has been read.
     private func processEnded(_ process: AgentProcess) {
         let message = stoppedMessage(process)
-        traffic?.end(status: process.exit?.status, signal: process.exit?.signal, errorTail: process.errorTail)
+        traffic?.end(status: process.exit?.status, signal: process.exit?.signal, errorTail: lastWords(of: process))
         let waiter = state.withLock { state -> CheckedContinuation<WireStep.Start, Never>? in
             // Closed by the app: however it left, it is not a failure. Claude leaves with status 1
             // when its last turn was cancelled.
@@ -243,9 +247,13 @@ final class LiveAgentSession: AgentSession {
         command.cleanUp()
     }
 
+    private func lastWords(of process: AgentProcess) -> String {
+        command.key?.removed(from: process.errorTail) ?? process.errorTail
+    }
+
     /// Why the agent stopped, in its own last words where it left any.
     private func stoppedMessage(_ process: AgentProcess) -> String {
-        let said = process.errorTail.split(separator: "\n").last.map(String.init) ?? ""
+        let said = lastWords(of: process).split(separator: "\n").last.map(String.init) ?? ""
         if !said.isEmpty {
             let home = FileManager.default.homeDirectoryForCurrentUser.path
             let shown = FolderPaths(command.workingFolder).shortened(said).replacing(home, with: "~")
