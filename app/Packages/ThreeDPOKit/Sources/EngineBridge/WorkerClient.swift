@@ -102,9 +102,10 @@ actor WorkerClient {
         if busy {
             process.terminate()
         } else {
-            process.write(Data("{\"op\":\"quit\"}\n".utf8))
-            process.closeInput()
-            _ = await nextLine(of: process, limit: .seconds(2))
+            _ = await nextLine(of: process, limit: .seconds(2)) {
+                process.write(Data("{\"op\":\"quit\"}\n".utf8))
+                process.closeInput()
+            }
         }
         self.process = nil
     }
@@ -134,8 +135,7 @@ actor WorkerClient {
 
         let process = try await runningProcess()
         // A write that fails means the process has ended, which the next line reports.
-        process.write(line)
-        let (answer, timedOut) = await nextLine(of: process, limit: limit)
+        let (answer, timedOut) = await nextLine(of: process, limit: limit) { process.write(line) }
         guard let answer else {
             if timedOut { throw TimedOut(limit: limit) }
             if stopsWhenCancelled { try Task.checkCancellation() }
@@ -222,7 +222,12 @@ actor WorkerClient {
     }
 
     /// The worker's next line, or `nil` if it ended first. Stops the worker when time runs out.
-    private func nextLine(of process: ChildProcess, limit: Duration) async -> (line: Data?, timedOut: Bool) {
+    ///
+    /// `writing` is what to write to it first. That takes as long as the worker does not read, so
+    /// it is done on another thread, where it holds up neither the time limit nor `shutDown`.
+    private func nextLine(
+        of process: ChildProcess, limit: Duration, after writing: (@Sendable () -> Void)? = nil
+    ) async -> (line: Data?, timedOut: Bool) {
         let timedOut = Flag()
         let timer = Task {
             try await Task.sleep(for: limit)
@@ -230,6 +235,7 @@ actor WorkerClient {
             process.terminate()
         }
         defer { timer.cancel() }
+        if let writing { DispatchQueue.global().async(execute: writing) }
         let line = await withTaskCancellationHandler {
             let line = await process.nextLine()
             // Output that stops in the middle of a line may be an answer that only lacks its line

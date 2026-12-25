@@ -206,6 +206,23 @@ import Testing
         }
     }
 
+    /// What does not fit in the pipe waits to be written for as long as the worker does not read.
+    @Test(.timeLimit(.minutes(1))) func aWorkerThatNeverReadsItsRequestIsStopped() async throws {
+        let deaf = "import time; print('{\"ready\": true, \"protocol\": 1}', flush=True); time.sleep(20)"
+        try await withEngine(configure: {
+            $0.workerArguments = ["-c", deaf]
+            $0.timeLimits.live = .seconds(1)
+        }) { engine, _ in
+            let started = ContinuousClock.now
+            guard case .doesNotBuild(let failure) = try await engine.liveRebuild(overrides: ["LABEL": .text(String(repeating: "a", count: 1 << 20))]) else {
+                Issue.record("it built")
+                return
+            }
+            #expect(failure.message.contains("did not finish"))
+            #expect(ContinuousClock.now - started < .seconds(10))
+        }
+    }
+
     // MARK: workers that die
 
     @Test func aWorkerThatCrashesIsAnErrorAndTheNextRequestWorks() async throws {
