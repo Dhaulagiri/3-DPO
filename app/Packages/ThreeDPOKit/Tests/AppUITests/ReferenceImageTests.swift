@@ -31,6 +31,7 @@ import Testing
         case facesListed
         case modelChosen, modelRejected
         case colors, colorsEstimate, colorsCostly, colorsFace
+        case pinPlacing, pinNotes, pinsFull, pinsEarlier, pinImported
 
         /// A model with everything a file can say about itself, and a page the user has pasted.
         @MainActor static func modelWithSource() -> DesignState {
@@ -256,6 +257,36 @@ import Testing
             case .colorsEstimate: return await window(DesignFixtures.postNotSliced(), .design)
             case .colorsCostly: return await window(DesignFixtures.post(), .design)
             case .colorsFace: return await window(DesignFixtures.nameTagWithSelection(), .design)
+            case .pinPlacing:
+                let window = await window(PinScenes.block())
+                window.model.togglePlacing()
+                window.model.placePin(at: PinFixtures.picks[0])
+                window.model.setNote(PinFixtures.notes[0], of: 1)
+                await PinScenes.settle(window)
+                return window
+            case .pinNotes:
+                let window = await window(PinScenes.block())
+                PinScenes.place(PinFixtures.three, in: window.model)
+                window.model.select(pin: 2)
+                await PinScenes.settle(window)
+                return window
+            case .pinsFull:
+                let window = await window(PinScenes.block())
+                PinScenes.place(PinScenes.twelve, in: window.model)
+                window.model.draft = "Three small changes, please."
+                await PinScenes.settle(window)
+                return window
+            case .pinsEarlier:
+                let window = await window(PinScenes.blockSteppedBack())
+                window.model.select(sentPin: 1)
+                await PinScenes.settle(window)
+                return window
+            case .pinImported:
+                let window = await window(DesignFixtures.importedMesh())
+                PinScenes.place(PinScenes.onTheKnob, in: window.model)
+                window.model.select(pin: 1)
+                await PinScenes.settle(window)
+                return window
             case .failures:
                 let state = DesignFixtures.tray()
                 state.checks[1] = Check(name: "size", status: .fail, detail: "100 x 60 x 25 mm, expected 100 x 60 x 30 mm")
@@ -294,7 +325,7 @@ import Testing
     }
 
     /// The smallest a design's window can be.
-    enum SmallScene: String, CaseIterable { case smallEmpty, smallColors, smallColorsFace }
+    enum SmallScene: String, CaseIterable { case smallEmpty, smallColors, smallColorsFace, smallPins, smallPinsEarlier }
 
     @Test(arguments: SmallScene.allCases, [false, true])
     func theSmallestWindowMatchesItsReference(scene: SmallScene, dark: Bool) async throws {
@@ -302,9 +333,17 @@ import Testing
         case .smallEmpty: DesignFixtures.empty()
         case .smallColors: DesignFixtures.postNotSliced()
         case .smallColorsFace: DesignFixtures.nameTagWithSelection()
+        case .smallPins: PinScenes.block()
+        case .smallPinsEarlier: PinScenes.blockSteppedBack()
         }
-        let layout = WindowLayout(segment: scene == .smallEmpty ? .conversation : .design)
+        let layout = WindowLayout(segment: [.smallColors, .smallColorsFace].contains(scene) ? .design : .conversation)
         let window = await TestWindow(state, layout: layout, size: CGSize(width: 880, height: 560), dark: dark)
+        if scene == .smallPins {
+            PinScenes.place(PinFixtures.three, in: window.model)
+            window.model.select(pin: 2)
+            await PinScenes.settle(window)
+        }
+        if scene == .smallPinsEarlier { window.model.select(sentPin: 1) }
         try await expectReference("\(scene.rawValue)-\(dark ? "dark" : "light")", settle: window.settle, picture: window.picture)
     }
 

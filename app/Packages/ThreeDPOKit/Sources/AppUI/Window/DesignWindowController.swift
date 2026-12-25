@@ -48,6 +48,10 @@ public final class DesignWindowController: NSWindowController, NSToolbarDelegate
         window.toolbar = toolbar
         window.center()
         announce = { [weak self] in self?.post($0) }
+        model.say = { [weak self] in self?.announce(Announcer.Announcement(text: $0)) }
+        model.askAboutPins = { [weak window] alert, answer in
+            if let window { alert.beginSheetModal(for: window, completionHandler: answer) }
+        }
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(dressToolbar as () -> Void), name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         dressToolbar()
@@ -92,6 +96,7 @@ public final class DesignWindowController: NSWindowController, NSToolbarDelegate
     private func refresh() {
         guard let window else { return }
         let state = model.state
+        model.followPins()
         // A document gives its window the title itself.
         if document == nil { window.title = state.title }
         window.subtitle = model.agentLine
@@ -148,7 +153,7 @@ public final class DesignWindowController: NSWindowController, NSToolbarDelegate
     // MARK: toolbar
 
     private static let toolbarCommands: [Command] = [
-        .goBack, .zoomToFit, .zoomIn, .zoomOut, .stop, .attach, .importModel, .askAboutThis, .preparePrintFile,
+        .goBack, .zoomToFit, .zoomIn, .zoomOut, .stop, .attach, .importModel, .askAboutThis, .placePins, .preparePrintFile,
     ]
 
     public func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -208,8 +213,13 @@ public final class DesignWindowController: NSWindowController, NSToolbarDelegate
 /// has the keyboard for its undo manager, and the system's text fields bring their own.
 final class DesignWindow: NSWindow {
     // `undoManager` is the document's: the window controller's document gives it to the window.
-    @objc func undo(_ sender: Any?) { undoManager?.undo() }
-    @objc func redo(_ sender: Any?) { undoManager?.redo() }
+    @objc func undo(_ sender: Any?) { changePart { [undoManager] in undoManager?.undo() } }
+    @objc func redo(_ sender: Any?) { changePart { [undoManager] in undoManager?.redo() } }
+
+    /// The user is asked first if they have pins on the part as it is.
+    private func changePart(_ change: @escaping @MainActor () -> Void) {
+        if let model = (windowController as? DesignWindowController)?.model { model.changePart(change) } else { change() }
+    }
 
     override func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {

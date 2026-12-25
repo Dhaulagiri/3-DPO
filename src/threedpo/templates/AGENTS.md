@@ -96,10 +96,11 @@ downloaded. It is a mesh of triangles with no CAD faces.
 
 ## Pins
 
-A message may have "Pin" blocks, numbered 1, 2, 3. Each is a spot the user marked on the part in
-the 3D view: their note, and then what the app measured there, which is the face, the position in
-the design's own coordinates, the distances to edges, holes and fillets near it, and the
-parameters that move the face. "Pin 2" in the message means the block numbered 2.
+A message may have "Pin" blocks, numbered 1, 2, 3; a number is left out where the user removed
+that pin. Each is a spot the user marked on the part in the 3D view: their note, and then what the
+app measured there, which is the face, the position in the design's own coordinates, the distances
+to edges, holes and fillets near it, and the parameters that move the face. "Pin 2" in the message
+means the block numbered 2.
 
 - Each pin is a separate, local change at that spot, unless the message says otherwise. Change
   what the note asks for there and leave the rest of the part as it is. What a note adds goes at

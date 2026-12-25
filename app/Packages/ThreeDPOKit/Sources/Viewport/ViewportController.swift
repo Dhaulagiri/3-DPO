@@ -29,6 +29,19 @@ public final class ViewportController {
         surface.choose(face)
     }
 
+    /// The pick for the middle of a face, for a pin that is put on a face without a click.
+    public func middle(ofFace number: Int) -> FacePick? {
+        guard let mesh = surface?.mesh, let face = mesh.face(number), face.triCount > 0 else { return nil }
+        return mesh.middlePick(of: face)
+    }
+
+    /// Gives the 3D view the keyboard, to place a pin with. Its crosshair shows at once if this was
+    /// asked for from the keyboard or VoiceOver is on, and otherwise with the first arrow key.
+    public func focus() { surface?.focusToPlace() }
+
+    /// Turns the part until a pin can be seen, if it cannot be now.
+    public func turnToSee(_ pin: ViewportPin) { surface?.turnToSee(pin) }
+
     /// Puts a layer holding a picture of what the view is showing over the view's own, and returns
     /// it to be removed again. It is for drawing a window without the screen: what Metal has drawn
     /// into a layer is out of reach there. The picture is drawn again from the view itself, with
@@ -52,6 +65,7 @@ public final class ViewportController {
             picture.contents = try SceneRenderer.shared.get().emptyImage(surface.theme, width: Int(surface.bounds.width * scale), height: Int(surface.bounds.height * scale))
         }
         surface.placeMarks(scale: scale)
+        surface.placePins(scale: scale)
         // Under the sizes and the focus ring.
         layer.insertSublayer(picture, at: 0)
         return picture

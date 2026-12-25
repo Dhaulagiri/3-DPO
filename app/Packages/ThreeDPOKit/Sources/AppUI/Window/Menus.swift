@@ -30,6 +30,7 @@ public enum MainMenu {
         add("View", viewItems())
         add("Part", [
             item(.askAboutThis), item(.nextFace), item(.previousFace), item(.clearSelection), .separator(),
+            item(.placePins), item(.pinSelection), item(.nextPin), item(.previousPin), item(.movePin), item(.removePin), .separator(),
             item(.goBack), item(.restoreShown), item(.returnToCurrent), item(.pinShown),
         ])
         add("Agent", [

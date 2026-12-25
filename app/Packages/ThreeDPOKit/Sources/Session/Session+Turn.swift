@@ -18,6 +18,8 @@ struct Turn {
     var prompt: String
     var agent: AgentKind
     var planFirst: Bool
+    /// What was asked, if pins went with it.
+    var pinned: Prompt?
     /// Of the job that readies the design for the turn, which was added when the prompt was sent.
     var ticket: SerialWork.Ticket
     /// The assistant's message that text is being added to.
@@ -42,6 +44,7 @@ extension Session {
         let pinned = prompt.pins.isEmpty ? nil : PinnedRequest(iteration: state.previewing ?? iterationOfPart, pins: prompt.pins.map { SentPin($0) })
         let item = log(.user(text: text, selection: selection?.label, attachments: prompt.attachments.map(\.lastPathComponent)), pinned: pinned)
         if pinned != nil, state.previewing != nil {
+            state.returnedPrompt = ReturnedPrompt(prompt)
             return fail(PinProblem.onEarlierIteration.localizedDescription, status: "The request was not sent")
         }
         // Behind whatever the design was doing, a parameter change included.
@@ -53,7 +56,7 @@ extension Session {
             state.failedValue = nil
             return await describePins(of: prompt, in: item)
         }
-        turn = Turn(prompt: text, agent: state.agent, planFirst: prompt.planFirst, ticket: ready.ticket)
+        turn = Turn(prompt: text, agent: state.agent, planFirst: prompt.planFirst, pinned: prompt.pins.isEmpty ? nil : prompt, ticket: ready.ticket)
         state.isTurnRunning = true
         state.planIsWaiting = false
         record.planIsWaiting = false
@@ -111,6 +114,7 @@ extension Session {
         case .success(let text): pinText = text
         case .failure(let error):
             fail(error.localizedDescription, status: "The request was not sent")
+            state.returnedPrompt = ReturnedPrompt(prompt)
             return abandonTurn()
         }
         do {
@@ -129,6 +133,7 @@ extension Session {
             let reason = (error as? AgentFailure)?.message ?? error.localizedDescription
             state.rejectedModel = (error as? AgentFailure)?.rejectedModel
             fail(reason, status: "\(turn.agent.displayName) could not start")
+            if !prompt.pins.isEmpty { state.returnedPrompt = ReturnedPrompt(prompt) }
             abandonTurn()
         }
     }
@@ -265,7 +270,11 @@ extension Session {
             log(.note("\(name) had \(AgentKind.shownModel(answered)) answer this request in place of \(AgentKind.shownModel(asked))."))
         case .error(let failure):
             turn?.streaming = nil
-            if let model = failure.rejectedModel { state.rejectedModel = model }
+            if let model = failure.rejectedModel {
+                state.rejectedModel = model
+                // Nobody answered it, so its pins are not lost.
+                if let pinned = turn?.pinned { state.returnedPrompt = ReturnedPrompt(pinned) }
+            }
             log(.error(Words.shortened(failure.message)))
             if failure.sessionEnded { agentIsGone(session) }
         }

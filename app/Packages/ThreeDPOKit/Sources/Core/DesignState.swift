@@ -39,6 +39,8 @@ public final class DesignState {
     /// True once the agent has answered a prompt sent in plan mode and has changed nothing: the
     /// plan is waiting for the user to say go ahead. Saved with the document.
     public var planIsWaiting: Bool
+    /// The last prompt with pins that did not reach the agent. The conversation says why.
+    public var returnedPrompt: ReturnedPrompt?
 
     // MARK: the part
 

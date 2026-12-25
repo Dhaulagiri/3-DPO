@@ -56,20 +56,12 @@ struct TranscriptRow: View {
     var body: some View {
         switch item.kind {
         case .user(let text, let label, let attachments):
-            let selection = label.map(model.shown)
-            VStack(alignment: .trailing, spacing: 4) {
-                if let selection { Chip(selection, symbol: "scope", isOwn: true) }
-                ForEach(Array(attachments.enumerated()), id: \.offset) { Chip($0.element, symbol: "paperclip") }
-                Text(text).textSelection(.enabled)
-                    .padding(.horizontal, 10).padding(.vertical, 7)
-                    .foregroundStyle(look.colours.messageText)
-                    .background(look.colours.message, in: .rect(cornerRadius: look.shape.message))
+            VStack(alignment: .trailing, spacing: 6) {
+                message(text, about: label, attachments)
+                if let pinned = item.pinned { pins(pinned) }
             }
             .padding(.leading, 30)
             .frame(maxWidth: .infinity, alignment: .trailing)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(["You: \(text)", label.map { "About: \(model.spoken($0))" }, attachments.isEmpty ? nil : "Attached: \(attachments.joined(separator: ", "))"]
-                .compactMap { $0 }.joined(separator: ". "))
         case .assistant(let text):
             AgentMessage(text: text, isArriving: isArriving)
         case .activity(let activity):
@@ -87,6 +79,34 @@ struct TranscriptRow: View {
                 IterationEntry(model: model, iteration: iteration)
             }
         }
+    }
+
+    private func message(_ text: String, about label: String?, _ attachments: [String]) -> some View {
+        VStack(alignment: .trailing, spacing: 4) {
+            if let label { Chip(model.shown(label), symbol: "scope", isOwn: true) }
+            ForEach(Array(attachments.enumerated()), id: \.offset) { Chip($0.element, symbol: "paperclip") }
+            Text(text).textSelection(.enabled)
+                .padding(.horizontal, 10).padding(.vertical, 7)
+                .foregroundStyle(look.colours.messageText)
+                .background(look.colours.message, in: .rect(cornerRadius: look.shape.message))
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(["You: \(text)", label.map { "About: \(model.spoken($0))" }, attachments.isEmpty ? nil : "Attached: \(attachments.joined(separator: ", "))"]
+            .compactMap { $0 }.joined(separator: ". "))
+    }
+
+    /// The pins that went with a message. A press shows them on the part they were put on.
+    private func pins(_ pinned: PinnedRequest) -> some View {
+        let canShow = model.canShowPins(of: item), isShown = model.earlierRequest?.id == item.id
+        return VStack(alignment: .trailing, spacing: 4) {
+            ForEach(pinned.pins) { pin in
+                PinChip(number: pin.number, note: pin.note, spoken: model.spokenName(of: pin), isSent: true,
+                        isSelected: isShown && model.pins.selectedSent == pin.number,
+                        select: canShow ? { model.showPins(of: item, selecting: pin.number) } : nil)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Pins sent with this message")
     }
 }
 
@@ -224,7 +244,7 @@ struct Chip: View {
     }
 }
 
-private struct RemoveSymbol: LabelStyle {
+struct RemoveSymbol: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.icon.padding(.vertical, 5).padding(.leading, 5).padding(.trailing, 8).contentShape(.rect)
             .padding(.vertical, -5).padding(.leading, -5).padding(.trailing, -8)

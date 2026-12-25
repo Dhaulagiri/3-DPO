@@ -127,7 +127,7 @@ import Testing
         let menu = try #require(surface.contextMenu(pick))
         #expect(window.actions.calls.isEmpty)
         let titles = menu.items.map(\.title).filter { !$0.isEmpty }
-        #expect(titles == ["Ask About This", "Clear Selection", "Zoom to Fit", "Top", "Front", "Right", "Isometric", "Prepare Print File", "Share"])
+        #expect(titles == ["Ask About This", "Put Pin 1 Here", "Clear Selection", "Zoom to Fit", "Top", "Front", "Right", "Isometric", "Prepare Print File", "Share"])
         menu.performActionForItem(at: 0)
         await window.settle()
         #expect(window.actions.calls == [.selectFace(pick)])

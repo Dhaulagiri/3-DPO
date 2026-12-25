@@ -119,7 +119,7 @@ extension ViewportMesh {
     }
 }
 
-private extension FacePick {
+extension FacePick {
     init(face: Int, point: SIMD3<Float>, normal: SIMD3<Float>) {
         self.init(face: face, point: [point.x, point.y, point.z].map(Double.init),
                   normal: [normal.x, normal.y, normal.z].map(Double.init))

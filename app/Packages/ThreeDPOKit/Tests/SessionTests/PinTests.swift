@@ -51,6 +51,7 @@ import Testing
         let bench = try await bench(agent)
         try await send(PinFixtures.prompt, on: bench)
 
+        #expect(bench.state.returnedPrompt == nil)
         #expect(await bench.sent().last == "Three small changes, please.\n\n" + Self.threeBlocks)
         #expect(bench.iterations.count == 2)
         #expect(bench.texts.last?.contains("**Pin 3:** not changed.") == true)
@@ -104,7 +105,7 @@ import Testing
             - position (-8.00, -1.50, 10.00) mm, where the surface is facing +Z
             - 12.00 mm from the left edge and 8.50 mm from the front edge of this face
             """,
-            "The picture ./pins/request-1.png shows the part with the pins on it. Open it before you change anything.",
+            "The picture ./pins/request-1.png shows the part with the pins on it, from as many sides as it takes to see them all. Open it before you change anything.",
             "Attached files, which you can open with Read: ./attachments/sketch.txt",
             "Plan first: say what you would do and how, and change nothing yet. Do not edit the design or call the build tool until the user tells you to go ahead.",
         ])
@@ -159,11 +160,23 @@ import Testing
         try await send(PinFixtures.prompt, on: bench)
 
         #expect(await bench.sent().count == 1, "the agent hears nothing of it")
-        #expect(bench.texts.last == "error: Pin 1 is no longer on the part, because the part has changed since. The request was not sent. Place the pin again and send it again.")
+        #expect(bench.texts.last == "error: Pin 1 is no longer on the part, because the part has changed since. The request was not sent. Move the pin onto the part and send it again.")
         #expect(bench.state.activity.phase == .failed && !bench.state.isTurnRunning)
         #expect(bench.iterations.count == 2)
         // What was written is still there to be sent again.
         #expect(bench.package.transcript.last(where: \.isFromUser)?.pinned?.pins.map(\.note) == PinFixtures.notes)
+        #expect(bench.state.returnedPrompt?.prompt == PinFixtures.prompt, "the window can put it back in the prompt field")
+    }
+
+    @Test func pinsThatNoModelAnsweredComeBack() async throws {
+        let first = try await bench()
+        let refusal = try Script.session(turns: [[Script.started("s"), .step(.event(.error(.rejected(model: "opus", by: .claude)))), Script.ended(.failed)]])
+        let bench = try await first.reopened(scripts: [refusal])
+        try await bench.settle()
+        bench.session.selectModel("opus")
+        try await send(PinFixtures.prompt, on: bench)
+        #expect(bench.state.rejectedModel == "opus" && !bench.state.isTurnRunning)
+        #expect(bench.state.returnedPrompt?.prompt == PinFixtures.prompt)
     }
 
     @Test func pinsOnAnEarlierIterationAreNotSent() async throws {
@@ -178,6 +191,7 @@ import Testing
         #expect(bench.texts.last?.hasPrefix("error: The pins are on an earlier iteration, and only the current part can be changed.") == true)
         #expect(bench.state.requestsPinned(to: earlier).count == 1)
         #expect(bench.state.previewing == earlier)
+        #expect(bench.state.returnedPrompt?.prompt == PinFixtures.prompt)
     }
 
     @Test func aRequestStoppedBeforeTheAgentHasItIsNotSent() async throws {
@@ -193,7 +207,7 @@ import Testing
 
     @Test func severalLostPinsAreNamedTogether() {
         #expect(PinProblem.notOnThePart([1, 3, 4]).localizedDescription
-            == "Pins 1, 3, and 4 are no longer on the part, because the part has changed since. The request was not sent. Place the pins again and send it again.")
+            == "Pins 1, 3, and 4 are no longer on the part, because the part has changed since. The request was not sent. Move the pins onto the part and send it again.")
     }
 
     @Test func aPinOnAnImportedModelHasItsPlaceInTheBoundingBox() async throws {
