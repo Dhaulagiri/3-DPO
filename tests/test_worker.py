@@ -48,8 +48,9 @@ class Worker:
         self.process.stdin.flush()
 
     def stop(self) -> None:
+        """Closing standard input is how the app ends a worker."""
         self.process.stdin.close()
-        self.process.wait(timeout=10)
+        assert self.process.wait(timeout=10) == 0
         self.process.stdout.close()
 
 
@@ -103,14 +104,6 @@ def test_quit_ends_the_worker_without_a_reply(tmp_path):
     assert running.process.stderr.read() == ""
 
 
-def test_closing_standard_input_ends_the_worker(tmp_path):
-    running = Worker(tmp_path)
-
-    running.stop()
-
-    assert running.process.returncode == 0
-
-
 # ---------------------------------------------------------------- building
 
 
@@ -154,6 +147,7 @@ def test_a_value_that_does_not_build_is_an_error_and_the_next_request_works(sess
     assert after["ok"]
 
 
+@pytest.mark.timed
 # The target is for the Apple-silicon Macs the app runs on. GitHub checks the toolkit on Intel Macs,
 # which are slower, and there it is only a few milliseconds over.
 @pytest.mark.skipif(platform.machine() != "arm64", reason="the 100 ms target is for Apple silicon")
