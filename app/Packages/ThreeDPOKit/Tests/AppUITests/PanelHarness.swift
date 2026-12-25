@@ -15,7 +15,7 @@ final class TestPanel {
         self.controller = controller
         _ = NSApplication.shared
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        await settle()
+        await TestWindow.finishOpening(window)
     }
 
     func settle() async {

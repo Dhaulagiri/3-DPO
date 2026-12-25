@@ -15,18 +15,18 @@ import Testing
         return window
     }
 
-    private func rows(_ window: TestWindow) -> [String] {
+    static func rows(_ window: TestWindow) -> [String] {
         window.accessibleElements(in: window.controller.panes.inspectorItem.viewController.view)
             .filter { $0.role == "AXButton" && $0.name.contains("face facing") }.map(\.name)
     }
 
     @Test func everyFaceIsReadInWordsAndInTheUsersUnits() async {
         let window = await window(DesignFixtures.trayWithFaces())
-        #expect(rows(window).count == 6)
-        #expect(rows(window).last == "Flat face facing up; center of area (0, 0, 0.984) inches; area 9.3 square inches")
+        #expect(Self.rows(window).count == 6)
+        #expect(Self.rows(window).last == "Flat face facing up; center of area (0, 0, 0.984) inches; area 9.3 square inches")
         window.state.units = .metric
         await window.settle()
-        #expect(rows(window).last == "Flat face facing up; center of area (0.0, 0.0, 25.0) millimeters; area 6000.0 square millimeters")
+        #expect(Self.rows(window).last == "Flat face facing up; center of area (0.0, 0.0, 25.0) millimeters; area 6000.0 square millimeters")
     }
 
     @Test func theSidesGoByTheFrontTheDesignMarks() async throws {
@@ -34,7 +34,7 @@ import Testing
         state.mesh = MeshFixtures.box(size: [100, 60, 25], front: .plusX)
         let window = await window(state)
         // In the fixture's order: -X, +X, -Y, +Y.
-        let sides = rows(window).prefix(4).map { String($0.prefix { $0 != ";" }.dropFirst("Flat face facing the ".count)) }
+        let sides = Self.rows(window).prefix(4).map { String($0.prefix { $0 != ";" }.dropFirst("Flat face facing the ".count)) }
         #expect(sides == ["back", "front", "left", "right"])
         let names = (window.surface?.accessibilityChildren() ?? []).compactMap { ($0 as? NSAccessibilityElement)?.accessibilityLabel() }
         #expect(names.dropFirst().first?.hasPrefix("Flat face facing the front, face 2") == true)
@@ -60,7 +60,7 @@ import Testing
         state.mesh = try ViewportMesh(positions: mesh.positions, normals: mesh.normals, indices: mesh.indices, faces: faces,
                                       edgePoints: [], edges: [], isCAD: true)
         let window = await window(state)
-        let row = try #require(rows(window).last)
+        let row = try #require(Self.rows(window).last)
         #expect(Controls.press(row, in: window.window))
         // With no place on it, because none is known.
         #expect(window.actions.calls == [.selectFace(FacePick(face: 5))])
@@ -71,12 +71,36 @@ import Testing
         #expect(Controls.press("6 faces", in: window.window))
         await window.settle()
         await window.scrollInspectorToEnd()
-        #expect(rows(window).count == 6)
+        #expect(Self.rows(window).count == 6)
         #expect(Controls.press("6 faces", in: window.window))
         await window.settle()
-        #expect(rows(window).isEmpty)
+        #expect(Self.rows(window).isEmpty)
     }
 
+    @Test func thereIsNoListWithoutFacesOfTheCurrentPart() async {
+        #expect(Self.rows(await window(DesignFixtures.trayWithFaces(), listed: false)).isEmpty)
+        #expect(Self.rows(await window(DesignFixtures.tray())).isEmpty)
+        #expect(Self.rows(await window(DesignFixtures.importedMesh())).isEmpty)
+        let earlier = DesignFixtures.trayWithFaces()
+        earlier.previewing = earlier.iterations[0].id
+        #expect(Self.rows(await window(earlier)).isEmpty)
+    }
+
+    @Test func theFacesInThe3DViewHaveTheSameWords() async throws {
+        let window = await window(DesignFixtures.trayWithFaces())
+        let surface = try #require(window.surface)
+        let names = (surface.accessibilityChildren() ?? []).compactMap { ($0 as? NSAccessibilityElement)?.accessibilityLabel() }
+        #expect(names.count == 6)
+        #expect(names[0] == "Flat face facing the left, face 1, 2.33 square inches")
+        window.state.pendingValues = ["WALL": .number(3)]
+        await window.settle()
+        #expect((surface.accessibilityChildren()?.first as? NSAccessibilityElement)?.accessibilityLabel() == "Flat face 1, 2.33 square inches")
+    }
+}
+
+/// `scripts/check.sh` runs the suites called `…TimedTests` by themselves once the rest has finished,
+/// because what they measure means nothing on a busy Mac.
+@MainActor @Suite(.serialized) struct FaceListTimedTests {
     @Test func aPartWithHundredsOfFacesOpensItsListQuickly() async throws {
         let state = DesignFixtures.trayWithFaces()
         // A staircase of 540 flat strips.
@@ -97,26 +121,6 @@ import Testing
         await window.settle()
         // It takes half a second here, in a debug build.
         #expect(ContinuousClock.now - start < .seconds(5))
-        #expect(rows(window).count == 540)
-    }
-
-    @Test func thereIsNoListWithoutFacesOfTheCurrentPart() async {
-        #expect(rows(await window(DesignFixtures.trayWithFaces(), listed: false)).isEmpty)
-        #expect(rows(await window(DesignFixtures.tray())).isEmpty)
-        #expect(rows(await window(DesignFixtures.importedMesh())).isEmpty)
-        let earlier = DesignFixtures.trayWithFaces()
-        earlier.previewing = earlier.iterations[0].id
-        #expect(rows(await window(earlier)).isEmpty)
-    }
-
-    @Test func theFacesInThe3DViewHaveTheSameWords() async throws {
-        let window = await window(DesignFixtures.trayWithFaces())
-        let surface = try #require(window.surface)
-        let names = (surface.accessibilityChildren() ?? []).compactMap { ($0 as? NSAccessibilityElement)?.accessibilityLabel() }
-        #expect(names.count == 6)
-        #expect(names[0] == "Flat face facing the left, face 1, 2.33 square inches")
-        window.state.pendingValues = ["WALL": .number(3)]
-        await window.settle()
-        #expect((surface.accessibilityChildren()?.first as? NSAccessibilityElement)?.accessibilityLabel() == "Flat face 1, 2.33 square inches")
+        #expect(FaceListTests.rows(window).count == 540)
     }
 }

@@ -37,21 +37,17 @@ enum Toolkit {
 }
 
 /// The session over the real engine: the recorded agent's own code, built by the Python worker in
-/// its sandbox. One test slices with Bambu Studio's command line; the other, which slices after
-/// every change, does it with a stand-in. The agent is still the scripted one, and nothing here
-/// opens a window or reaches a printer.
+/// its sandbox, and sliced by the stand-in. What Bambu Studio itself does with a part is for the
+/// toolkit's tests. The agent is still the scripted one, and nothing here opens a window or
+/// reaches a printer.
 @MainActor
 @Suite(.serialized) struct RealEngineTests {
-    private func session(_ fixture: String, slicer: URL? = nil) throws -> (Session, UndoManager, URL) {
-        try session(ScriptedAgentLauncher(fixtures: fixture), slicer: slicer)
-    }
-
-    private func session(_ agents: ScriptedAgentLauncher, slicer: URL?) throws -> (Session, UndoManager, URL) {
+    private func session(_ fixture: String, slicer: StandInSlicer) throws -> (Session, UndoManager, URL) {
         let folder = try Fixtures.temporaryFolder("real-engine")
         var configuration = Toolkit.configuration
-        if let slicer { configuration.bambuStudio = slicer }
+        configuration.bambuStudio = slicer.app
         let environment = SessionEnvironment(
-            agents: agents,
+            agents: try ScriptedAgentLauncher(fixtures: fixture),
             makeEngine: { [configuration] in WorkerEngine(design: $0, configuration: configuration) },
             template: DesignTemplate(
                 code: "\"\"\"block: describe what the part is for and how it is used.\"\"\"\n",
@@ -82,7 +78,7 @@ enum Toolkit {
     func aRecordedTurnIsBuiltByTheRealEngineAndItsFacesAreFoundAgain() async throws {
         let slicer = try StandInSlicer(toolkit: Toolkit.repository, configuration: Toolkit.configuration)
         defer { slicer.remove() }
-        let (session, undo, folder) = try session("block-claude", slicer: slicer.app)
+        let (session, undo, folder) = try session("block-claude", slicer: slicer)
         defer { try? FileManager.default.removeItem(at: folder) }
         let (state, package) = (session.state, session.package)
 
@@ -162,53 +158,10 @@ enum Toolkit {
     }
 
     @Test(.enabled(if: Toolkit.isUsable, Toolkit.missing))
-    func threePinsAreDescribedByTheToolkit() async throws {
+    func aRecordedTurnIsSlicedAndThePrintFileIsTheAppsOwnCopy() async throws {
         let slicer = try StandInSlicer(toolkit: Toolkit.repository, configuration: Toolkit.configuration)
         defer { slicer.remove() }
-        let launcher = try ScriptedAgentLauncher(fixtures: "block-claude-pins")
-        let (session, _, folder) = try session(launcher, slicer: slicer.app)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        session.send(Prompt("Make a block 40 x 20 x 10 mm."))
-        try await settle(session)
-
-        // The same spots as the fake engine's, by the numbers the real faces have.
-        func face(_ facing: String) throws -> Int { try #require(session.state.faces.firstIndex { $0.label == "Flat face facing \(facing)" }) }
-        var pins = PinFixtures.three
-        for (pin, facing) in zip(PinFixtures.three, ["+Z", "-Y", "+X"]) {
-            pins.move(pin.number, to: FacePick(face: try face(facing), point: pin.point, normal: pin.normal))
-        }
-        session.send(Prompt("Three small changes, please.", pins: pins))
-        try await settle(session)
-
-        guard case .prompt(let sent) = await launcher.sessions[0].notes.last(where: { if case .prompt = $0 { true } else { false } }) else {
-            Issue.record("nothing was sent")
-            return
-        }
-        let blocks = sent.components(separatedBy: "\n\n").dropFirst(2)
-        #expect(blocks.map { $0.components(separatedBy: "\n").prefix(2).joined(separator: " ") } == [
-            "Pin 1 Note: add a 0.2 in hole here", "Pin 2 Note: thicker here", "Pin 3 Note: make this one like the other side",
-        ])
-        let said = blocks.map { $0.components(separatedBy: "\n").suffix(3) }
-        #expect(said == [
-            ["- position (-8.00, -1.50, 10.00) mm, where the surface is facing +Z",
-             "- 12.00 mm from the left edge and 8.50 mm from the front edge of this face",
-             "- parameters that move this face: HEIGHT"],
-            ["- position (15.00, -10.00, 2.00) mm, where the surface is facing -Y",
-             "- 5.00 mm from the right edge and 2.00 mm from the bottom edge of this face",
-             "- parameters that move this face: WIDTH"],
-            ["- position (20.00, -6.00, 7.00) mm, where the surface is facing +X",
-             "- 4.00 mm from the front edge and 3.00 mm from the top edge of this face",
-             "- parameters that move this face: LENGTH"],
-        ])
-        // The hand-written answer is a real part too, and passes its checks.
-        #expect(session.package.history.count == 2 && session.package.history.allSatisfy { !$0.checksFailed && $0.metrics != nil })
-        #expect(session.state.size.map { zip($0, [40.0, 22, 10]).allSatisfy { abs($0 - $1) < 0.01 } } == true)
-        await session.close()
-    }
-
-    @Test(.enabled(if: Toolkit.isUsable, Toolkit.missing))
-    func aRecordedTurnIsSlicedAndThePrintFileIsTheAppsOwnCopy() async throws {
-        let (session, _, folder) = try session("block-claude")
+        let (session, _, folder) = try session("block-claude", slicer: slicer)
         defer { try? FileManager.default.removeItem(at: folder) }
         let (state, package) = (session.state, session.package)
 
@@ -217,7 +170,7 @@ enum Toolkit {
 
         let figures = try #require(state.sliceSummary, "\(state.activity)")
         #expect(state.sliceIsCurrent)
-        #expect(figures.seconds > 60 && figures.grams > 0.5 && figures.layers > 10)
+        #expect(figures.seconds == 780.5 && figures.grams == 2.06 && figures.layers == 64)
         #expect(package.history.first?.metrics?.slice == figures)
         #expect(state.activity == Activity(.idle, "Sliced", figures: figures))
 

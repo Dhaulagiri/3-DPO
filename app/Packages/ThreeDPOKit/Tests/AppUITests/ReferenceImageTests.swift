@@ -377,10 +377,14 @@ import Testing
     }
 }
 
-/// Every view again in the dark appearance. The pictures take longer than any other suite, and
+/// The views again in the dark appearance. The pictures take longer than any other suite, and
 /// `scripts/check.sh` gives each suite a process, so the two halves are drawn side by side.
 @MainActor @Suite(.serialized) struct ReferenceImageTestsInDark {
-    @Test(arguments: ReferenceImageTests.Scene.allCases)
+    /// Views that are another one in metric units. The words are checked in the light, and the dark
+    /// has nothing to add: each view is here in inches.
+    nonisolated static let metric: Set<ReferenceImageTests.Scene> = [.metricEmpty, .metricDesign, .metricSelection, .supportsMetric]
+
+    @Test(arguments: ReferenceImageTests.Scene.allCases.filter { !metric.contains($0) })
     func viewMatchesItsReference(scene: ReferenceImageTests.Scene) async throws {
         try await ReferenceImageTests.expectView(scene, dark: true)
     }

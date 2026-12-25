@@ -27,7 +27,7 @@ final class TestWindow {
         window.toolbar?.autosavesConfiguration = false
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         window.setContentSize(size)
-        await settle()
+        await Self.finishOpening(window)
     }
 
     /// Blue, whatever this Mac's owner has chosen, for this process only: the selected face, the
@@ -38,6 +38,27 @@ final class TestWindow {
         arguments["AppleAccentColor"] = 4
         defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
     }()
+
+    /// Lets a new window be laid out. Nothing has happened to it yet that a test could be waiting to
+    /// see the end of, so each turn is over as soon as the run loop has nothing left to do. That is
+    /// quicker than `settle` on a quiet Mac, and on a busy one no work is cut short.
+    static func finishOpening(_ window: NSWindow) async {
+        for _ in 0..<5 {
+            window.layoutIfNeeded()
+            runLoopUntilIdle()
+            try? await Task.sleep(for: .milliseconds(2))
+        }
+        window.layoutIfNeeded()
+    }
+
+    private static func runLoopUntilIdle() {
+        let idle = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, .max) { _, _ in
+            CFRunLoopStop(CFRunLoopGetMain())
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), idle, .defaultMode)
+        CFRunLoopRunInMode(.defaultMode, 0.5, false)
+        CFRunLoopRemoveObserver(CFRunLoopGetMain(), idle, .defaultMode)
+    }
 
     /// Lets the window follow a change. AppKit and SwiftUI need the run loop to turn, and the
     /// window's own tasks need this test to give up the main actor.

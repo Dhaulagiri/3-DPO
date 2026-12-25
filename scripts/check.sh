@@ -17,6 +17,9 @@ package=app/Packages/ThreeDPOKit
 # give a window a few seconds to be drawn as its picture shows it, start to miss on a busy Mac.
 at_once=$(($(sysctl -n hw.ncpu) / 2 + 1))
 
+# The package's suites of tests that measure how long something takes. They run last, by themselves.
+timed='TimedTests/'
+
 # run <name> <command...>: keeps what the command prints, how it ended and how long it took.
 # A name is one word.
 run() {
@@ -36,7 +39,8 @@ if [ "${1:-}" = --package-tests ]; then
     case $3 in AppUITests.*) one_at_a_time=--no-parallel ;; *) one_at_a_time= ;; esac
     # The tests are already built, so the processes can share the build folder, which each would
     # otherwise wait its turn for.
-    run "$3" swift test --package-path "$package" --skip-build --ignore-lock --quiet $one_at_a_time --filter "^$3[./]"
+    run "$3" swift test --package-path "$package" --skip-build --ignore-lock --quiet $one_at_a_time \
+        --filter "^$3[./]" --skip "$timed"
     exit 0
 fi
 
@@ -54,7 +58,7 @@ app_build() {
 
 # The toolkit's tests need nothing from the Swift build, so they run while it is made. A file's
 # tests stay in one process, which starts the worker and the slicer they share once. One test
-# measures how long a rebuild takes, which only means something on a quiet Mac; it runs last.
+# measures how long a rebuild takes, which only means something on a quiet Mac; it runs near the end.
 run toolkit-tests uv run pytest -q -n 4 --dist loadfile -m "not timed" &
 
 printf '== building the package and its tests\n'
@@ -65,7 +69,7 @@ if [ "$(cut -d' ' -f1 "$logs/package-build.result")" -eq 0 ]; then
     # to run is read from the list of what was built, so a new target or suite is never left out.
     tests=$(swift test list --package-path "$package" --skip-build --ignore-lock)
     targets=$(echo "$tests" | sed -n -E 's/^([A-Za-z0-9_]+)\..*/\1/p' | sort -u | grep -v '^AppUITests$')
-    window_suites=$(echo "$tests" | sed -n -E 's/^(AppUITests\.[A-Za-z0-9_]+).*/\1/p' | sort -u)
+    window_suites=$(echo "$tests" | grep -v "$timed" | sed -n -E 's/^(AppUITests\.[A-Za-z0-9_]+).*/\1/p' | sort -u)
     [ -n "$targets" ] && [ -n "$window_suites" ] || { echo "The list of tests is not as expected, so some would not have run." >&2; exit 1; }
 
     printf '== running the tests and building the app\n'
@@ -80,6 +84,9 @@ fi
 wait
 
 run toolkit-timed-test uv run pytest -q -m timed
+if [ "$(cut -d' ' -f1 "$logs/package-build.result")" -eq 0 ]; then
+    run package-timed-tests swift test --package-path "$package" --skip-build --quiet --no-parallel --filter "$timed"
+fi
 
 failed=""
 for result in "$logs"/*.result; do

@@ -26,57 +26,62 @@ struct WorkerSandboxTests {
 
     func literal(_ path: String) throws -> String { String(decoding: try JSONEncoder().encode(path), as: UTF8.self).replacing("\\/", with: "/") }
 
-    @Test func aDesignCannotUseTheNetwork() async throws {
+    /// One worker for all of it, because starting one takes most of the time. A refusal that is
+    /// missing is reported at its own line. Files come last: they leave a link in the design's folder.
+    @Test func aDesignIsKeptToItsOwnFolder() async throws {
+        try await Toolkit.withEngine { engine in
+            try await cannotUseTheNetwork(engine)
+            try await cannotStartAProgram(engine)
+            try await cannotReachTheAgentsToolsOrOtherPrograms(engine)
+            try await cannotTouchFilesElsewhere(engine)
+        }
+    }
+
+    private func cannotUseTheNetwork(_ engine: WorkerEngine) async throws {
         let listener = try Listener()
         // The listener works: this process can reach it.
         #expect(listener.canBeReached())
         #expect(listener.connections() == 1)
-        try await Toolkit.withEngine { engine in
-            try await expectRefusal("socket.create_connection(('127.0.0.1', \(listener.port)), 5)", in: engine)
-            #expect(listener.connections() == 0)
-            try await expectRefusal("socket.socket().bind(('127.0.0.1', 0))", in: engine)
-        }
+        try await expectRefusal("socket.create_connection(('127.0.0.1', \(listener.port)), 5)", in: engine)
+        #expect(listener.connections() == 0)
+        try await expectRefusal("socket.socket().bind(('127.0.0.1', 0))", in: engine)
     }
 
-    @Test func aDesignCannotStartAProgram() async throws {
-        try await Toolkit.withEngine { engine in
-            for attempt in [
-                "subprocess.run(['/usr/bin/true'])", "os.posix_spawn('/usr/bin/true', ['true'], {})",
-                "os.execv('/usr/bin/true', ['true'])", "os.fork()",
-            ] {
-                try await expectRefusal(attempt, in: engine)
-            }
-            // This one reports a failure and does not raise it. 127 is "could not be started".
-            #expect(try await build("assert os.waitstatus_to_exitcode(os.system('/usr/bin/true')) == 127", in: engine) == nil)
+    private func cannotStartAProgram(_ engine: WorkerEngine) async throws {
+        for attempt in [
+            "subprocess.run(['/usr/bin/true'])", "os.posix_spawn('/usr/bin/true', ['true'], {})",
+            "os.execv('/usr/bin/true', ['true'])", "os.fork()",
+        ] {
+            try await expectRefusal(attempt, in: engine)
         }
+        // This one reports a failure and does not raise it. 127 is "could not be started".
+        #expect(try await build("assert os.waitstatus_to_exitcode(os.system('/usr/bin/true')) == 127", in: engine) == nil)
     }
 
-    @Test func aDesignCannotTouchFilesElsewhere() async throws {
+    private func cannotTouchFilesElsewhere(_ engine: WorkerEngine) async throws {
         let elsewhere = try Fixtures.temporaryFolder("elsewhere")
         defer { try? FileManager.default.removeItem(at: elsewhere) }
         let secret = elsewhere.appending(component: "login.json")
         try "a made-up secret".write(to: secret, atomically: true, encoding: .utf8)
         let new = elsewhere.appending(component: "new.txt")
-        try await Toolkit.withEngine { engine in
-            try await expectRefusal("open(\(literal(new.path)), 'w').write('x')", in: engine)
-            #expect(!FileManager.default.fileExists(atPath: new.path))
-            try await expectRefusal("open(\(literal(secret.path))).read()", in: engine)
-            try await expectRefusal("os.listdir(\(literal(elsewhere.path)))", in: engine)
-            try await expectRefusal("os.remove(\(literal(secret.path)))", in: engine)
-            #expect(try String(contentsOf: secret, encoding: .utf8) == "a made-up secret")
-            // Nor by way of its own folder, where the app and Bambu Studio would follow a link.
-            try await expectRefusal("os.symlink(\(literal(secret.path)), 'link')", in: engine)
-            try await expectRefusal("os.link(\(literal(secret.path)), 'link')", in: engine)
-            // A link that someone else put there does not help either.
-            try FileManager.default.createSymbolicLink(at: engine.design.folder.appending(component: "planted"), withDestinationURL: secret)
-            try await expectRefusal("open('planted').read()", in: engine)
-            // The rest of the working folder can be read, but is not the design's to change.
-            #expect(try await build("open('../../printer.toml').read()\nopen('notes.txt', 'w').write('x')", in: engine) == nil)
-            try await expectRefusal("open('../../printer.toml', 'a')", in: engine)
-        }
+        try await expectRefusal("open(\(literal(new.path)), 'w').write('x')", in: engine)
+        #expect(!FileManager.default.fileExists(atPath: new.path))
+        try await expectRefusal("open(\(literal(secret.path))).read()", in: engine)
+        try await expectRefusal("os.listdir(\(literal(elsewhere.path)))", in: engine)
+        try await expectRefusal("os.remove(\(literal(secret.path)))", in: engine)
+        #expect(try String(contentsOf: secret, encoding: .utf8) == "a made-up secret")
+        // Nor by way of its own folder, where the app and Bambu Studio would follow a link.
+        try await expectRefusal("os.symlink(\(literal(secret.path)), 'link')", in: engine)
+        try await expectRefusal("os.link(\(literal(secret.path)), 'link')", in: engine)
+        // A link that someone else put there does not help either.
+        try FileManager.default.createSymbolicLink(at: engine.design.folder.appending(component: "planted"), withDestinationURL: secret)
+        try await expectRefusal("open('planted').read()", in: engine)
+        // The rest of the working folder can be read, but is not the design's to change.
+        #expect(try await build("open('../../printer.toml').read()\nopen('notes.txt', 'w').write('x')", in: engine) == nil)
+        try await expectRefusal("open('../../printer.toml', 'a')", in: engine)
     }
 
-    @Test func aDesignCannotReachTheAgentsToolsOrOtherPrograms() async throws {
+    private func cannotReachTheAgentsToolsOrOtherPrograms(_ engine: WorkerEngine) async throws {
         let server = try ToolServer(handler: NoTools(), relay: URL(filePath: "/usr/bin/true"))
         defer { server.stop() }
         let channel = try #require(server.command.arguments.first)
@@ -86,22 +91,20 @@ struct WorkerSandboxTests {
         other.environment = ["MADE_UP_KEY": "made-up"]
         try other.run()
         defer { other.terminate() }
-        try await Toolkit.withEngine { engine in
-            #expect(FileManager.default.fileExists(atPath: channel + "/token"))
-            try await expectRefusal("open(\(literal(channel + "/token"))).read()", in: engine)
-            try await expectRefusal("socket.socket(socket.AF_UNIX).connect(\(literal(channel + "/socket")))", in: engine)
-            try await expectRefusal("os.kill(\(other.processIdentifier), 9)", in: engine)
-            #expect(other.isRunning)
-            // sysctl kern.procargs2: another program's arguments and environment
-            try await expectRefusal("""
-                import ctypes
-                libc = ctypes.CDLL(None, use_errno=True)
-                name, size, buffer = (ctypes.c_int * 3)(1, 49, \(other.processIdentifier)), ctypes.c_size_t(1 << 20), ctypes.create_string_buffer(1 << 20)
-                if libc.sysctl(name, 3, buffer, ctypes.byref(size), None, 0):
-                    raise OSError(ctypes.get_errno(), 'refused')
-                """, in: engine)
-            #expect(try await build("assert not {'PATH', 'USER', 'SHELL', 'LOGNAME'} & set(os.environ)", in: engine) == nil)
-        }
+        #expect(FileManager.default.fileExists(atPath: channel + "/token"))
+        try await expectRefusal("open(\(literal(channel + "/token"))).read()", in: engine)
+        try await expectRefusal("socket.socket(socket.AF_UNIX).connect(\(literal(channel + "/socket")))", in: engine)
+        try await expectRefusal("os.kill(\(other.processIdentifier), 9)", in: engine)
+        #expect(other.isRunning)
+        // sysctl kern.procargs2: another program's arguments and environment
+        try await expectRefusal("""
+            import ctypes
+            libc = ctypes.CDLL(None, use_errno=True)
+            name, size, buffer = (ctypes.c_int * 3)(1, 49, \(other.processIdentifier)), ctypes.c_size_t(1 << 20), ctypes.create_string_buffer(1 << 20)
+            if libc.sysctl(name, 3, buffer, ctypes.byref(size), None, 0):
+                raise OSError(ctypes.get_errno(), 'refused')
+            """, in: engine)
+        #expect(try await build("assert not {'PATH', 'USER', 'SHELL', 'LOGNAME'} & set(os.environ)", in: engine) == nil)
     }
 
     // MARK: with Python inside the app
