@@ -239,7 +239,7 @@ public final class Session: DesignActions {
         environment.template.instructions[state.units] ?? environment.template.instructions.values.first ?? ""
     }
 
-    /// The imported model, where the design's code looks for it.
+    /// The imported model and the traced outlines, where the design's code looks for them.
     func sourceFiles() -> [String: Data] {
         Dictionary(uniqueKeysWithValues: package.sourceFileNames.compactMap { name in
             package.sourceFile(name).map { (ImportedFiles.path(of: name), $0) }
@@ -388,6 +388,8 @@ public final class Session: DesignActions {
 enum ImportedFiles {
     static let mesh = "source.stl"
     static let project = "model.3mf"
+    /// Outlines traced from pictures are kept beside these, under names of their own.
+    static let models = [mesh, project]
 
     /// A stored file's path under the design's folder.
     static func path(of name: String) -> String { name == project ? "source/\(name)" : name }

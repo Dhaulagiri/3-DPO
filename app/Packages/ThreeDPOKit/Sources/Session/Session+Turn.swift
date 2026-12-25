@@ -314,6 +314,7 @@ extension Session {
     /// Brings what the agent left in the working folder into the document. A turn that changed
     /// the code becomes one iteration; one that only asked or answered a question becomes none.
     private func finishTurn(_ turn: Turn, _ status: TurnStatus) async {
+        keepOutlines(ticket: turn.ticket)
         let code = folder.code() ?? package.code
         var changed = code != package.code
         if changed, turn.ticket.isCurrent {

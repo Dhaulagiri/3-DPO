@@ -132,7 +132,7 @@ extension Session {
             guard let engine, ticket.isCurrent else { return }
             // The design's code loads its model by a fixed name. A second model under that name
             // would change what the earlier iterations build.
-            guard package.sourceFileNames.isEmpty else {
+            guard !package.sourceFileNames.contains(where: ImportedFiles.models.contains) else {
                 log(.note("This design already has an imported model, and nothing was changed. To work on another one, choose New in the File menu and drop it there."))
                 return
             }

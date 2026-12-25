@@ -59,6 +59,9 @@ public protocol Engine: Sendable {
     /// Measures or changes a mesh design.
     func meshOperation(_ operation: MeshOperation) async throws -> MeshOperationResult
 
+    /// Traces a picture in the working folder into an outline file beside the design's code.
+    func trace(_ request: TraceRequest) async throws -> TraceResult
+
     func slice(_ request: SliceRequest) async throws -> SliceResult
 
     /// Python `help()` text for a build123d name, for the agent's help tool.
@@ -346,6 +349,53 @@ public struct MeshOperationResult: Sendable {
         self.changedDesign = changedDesign
         self.measurement = measurement
     }
+}
+
+// MARK: pictures
+
+/// A picture to trace into outlines, which the design's code reads from a file of its own.
+public struct TraceRequest: Hashable, Sendable {
+    public enum Size: Hashable, Sendable {
+        case width(Double)
+        case height(Double)
+    }
+
+    /// What is taken as the shape: what is opaque, if the picture has a clear background.
+    public enum Transparency: String, Hashable, Sendable, CaseIterable {
+        case auto, shape, ignore
+    }
+
+    /// Relative to the working folder, such as `./attachments/logo.png`.
+    public var picture: String
+    /// In millimetres.
+    public var size: Size
+    /// Between dark and light, 0 to 1. `nil` lets the toolkit find it.
+    public var threshold: Double?
+    public var invert: Bool
+    public var transparency: Transparency
+
+    public init(picture: String, size: Size, threshold: Double? = nil, invert: Bool = false, transparency: Transparency = .auto) {
+        self.picture = picture
+        self.size = size
+        self.threshold = threshold
+        self.invert = invert
+        self.transparency = transparency
+    }
+}
+
+public struct TraceResult: Hashable, Sendable {
+    /// The outline file's name in the design's folder, such as `logo.outline.json`.
+    public var file: String
+    /// One line on what was traced, in millimetres.
+    public var summary: String
+
+    public init(file: String, summary: String) {
+        self.file = file
+        self.summary = summary
+    }
+
+    /// What an outline file is called. The document keeps every one the agent leaves beside the code.
+    public static let fileSuffix = ".outline.json"
 }
 
 public struct MeshMeasurement: Codable, Hashable, Sendable {

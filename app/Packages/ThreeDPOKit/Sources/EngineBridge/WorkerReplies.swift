@@ -172,6 +172,11 @@ struct MeasureReply: Decodable, Sendable {
     }
 }
 
+struct TraceReply: Decodable, Sendable {
+    var file: String
+    var summary: String
+}
+
 struct MeshChangeReply: Decodable, Sendable {
     var summary: String
     var changed: Bool

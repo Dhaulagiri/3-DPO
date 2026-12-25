@@ -15,11 +15,14 @@ import Foundation
 ///   the code, so a file of this name is a model that overhangs.
 /// - `FAKE_COLOURS`: the box is in two colours, a white "block" and a red "lid", which `printer.toml`
 ///   can change as it can for the toolkit.
+///
+/// A design whose code loads an outline file, `outlines.load("logo.outline.json")`, does not
+/// build without it, as in the toolkit.
 public actor FakeEngine: Engine {
     public nonisolated let design: DesignLocation
 
     /// The name of every call, in order: "live", "full", "params", "apply", "describe",
-    /// "spot", "resolve", "import", "mesh", "slice", "help".
+    /// "spot", "resolve", "import", "mesh", "trace", "slice", "help".
     public private(set) var calls: [String] = []
     private var overhangs = false
     private var isColoured = false
@@ -31,6 +34,7 @@ public actor FakeEngine: Engine {
     /// Every slice that was asked for, in order.
     public private(set) var sliceRequests: [SliceRequest] = []
     public private(set) var meshOperations: [MeshOperation] = []
+    public private(set) var traces: [TraceRequest] = []
     private var lastBuildSucceeded = false
 
     public static let buildErrorMarker = "FAKE_BUILD_ERROR"
@@ -94,6 +98,9 @@ public actor FakeEngine: Engine {
         }
         if code.contains(Self.buildErrorMarker) {
             return .failed(BuildFailure(message: "ValueError: the fake engine was told this design does not build", trace: "part.py, line 1"))
+        }
+        for match in code.matches(of: /outlines\.load\("([^"]+)"\)/) where !FileManager.default.fileExists(atPath: design.folder.appending(path: String(match.1)).path) {
+            return .failed(BuildFailure(message: "FileNotFoundError: [Errno 2] No such file or directory: '\(match.1)'"))
         }
         let values = Self.numbers(in: code)
         if let failure = failure(for: values) { return .failed(failure) }
@@ -242,6 +249,30 @@ public actor FakeEngine: Engine {
         case .fitTo:
             return MeshOperationResult(summary: "The fake part has no openings to fit.", changedDesign: false)
         }
+    }
+
+    /// Writes an outline file of one square, its side the size asked for, named as the toolkit
+    /// names it and never in place of one that says something else.
+    public func trace(_ request: TraceRequest) async throws -> TraceResult {
+        calls.append("trace")
+        traces.append(request)
+        let picture = design.workingFolder.appending(path: request.picture)
+        guard FileManager.default.fileExists(atPath: picture.path) else {
+            throw EngineError.requestFailed(message: "TraceError: There is no picture at \(request.picture).")
+        }
+        let side: Double = switch request.size { case .width(let width): width; case .height(let height): height }
+        let half = side / 2
+        let text = #"{"format":1,"picture":"\#(picture.lastPathComponent)","width":\#(side),"height":\#(side),"shapes":[{"outer":[[-\#(half),-\#(half)],[\#(half),-\#(half)],[\#(half),\#(half)],[-\#(half),\#(half)]],"holes":[]}]}"#
+        let stem = picture.deletingPathExtension().lastPathComponent.lowercased()
+        var number = 1, file: URL
+        repeat {
+            file = design.folder.appending(component: (number == 1 ? stem : "\(stem)-\(number)") + TraceResult.fileSuffix)
+            number += 1
+        } while (try? String(contentsOf: file, encoding: .utf8)).map { $0 != text } ?? false
+        try FileManager.default.createDirectory(at: design.folder, withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: file)
+        let size = "\(Self.text(side)) x \(Self.text(side)) mm"
+        return TraceResult(file: file.lastPathComponent, summary: "Traced the dark parts of \(picture.lastPathComponent): 1 piece with 0 holes, \(size).")
     }
 
     public func slice(_ request: SliceRequest) async throws -> SliceResult {
