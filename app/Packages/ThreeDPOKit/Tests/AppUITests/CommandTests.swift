@@ -127,7 +127,7 @@ import Testing
         #expect(actions.calls == [.setParameter("DIVIDERS", .number(2))])
     }
 
-    @Test func iterationsAreShownRestoredAndPinned() {
+    @Test func iterationsAreShownRestoredAndKept() {
         let state = DesignFixtures.tray()
         let (model, actions) = model(state)
         let ids = state.iterations.map(\.id)
@@ -138,9 +138,12 @@ import Testing
         state.previewing = ids[0]
         #expect(model.isEnabled(.restoreShown) && !model.isEnabled(.goBack))
         model.perform(.restoreShown)
-        model.perform(.pinShown)
+        #expect(model.title(.keepShown) == "Keep Iteration")
+        model.perform(.keepShown)
+        state.iterations[0].kept = true
+        #expect(model.title(.keepShown) == "Stop Keeping Iteration")
         model.show(ids[2])
-        #expect(actions.calls == [.preview(ids[0]), .restore(ids[0]), .setPinned(true, ids[0]), .preview(nil)])
+        #expect(actions.calls == [.preview(ids[0]), .restore(ids[0]), .setKept(true, ids[0]), .preview(nil)])
     }
 
     @Test func theOldestWaitingPermissionIsAnswered() {

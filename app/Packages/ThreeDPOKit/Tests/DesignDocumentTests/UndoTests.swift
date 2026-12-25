@@ -97,8 +97,8 @@ import Testing
         undoManager.undo()
         undoManager.redo()
         package.append(TranscriptItem(.note("hello")))
-        package.setPinned(true, for: first.id)
-        package.setPinned(true, for: first.id)
+        package.setKept(true, for: first.id)
+        package.setKept(true, for: first.id)
         #expect(changes == [.iterationAdded(first.id), .headMoved, .headMoved, .transcript, .details])
     }
 }

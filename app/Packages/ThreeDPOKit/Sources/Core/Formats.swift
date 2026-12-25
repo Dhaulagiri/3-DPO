@@ -26,7 +26,7 @@ public enum DocumentType {
 ///
 /// Everything outside `cache/` and `QuickLook/` is source. With both deleted, the document
 /// still opens with its whole history, and any iteration can be rebuilt from its code. `cache/`
-/// keeps full 3D data for the newest ten iterations, the head and pinned ones.
+/// keeps full 3D data for the newest ten iterations, the head and kept ones.
 public enum PackageLayout {
     /// Raised when the layout changes. A package with a higher number is refused, not guessed at.
     public static let formatVersion = 1

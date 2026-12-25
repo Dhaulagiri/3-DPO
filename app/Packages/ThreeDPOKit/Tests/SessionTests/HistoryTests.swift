@@ -384,11 +384,11 @@ import Testing
         let bench = try await twoTurns()
         let first = bench.iterations[0]
         let changes = bench.changes
-        bench.session.setPinned(true, for: first.id)
-        #expect(bench.state.iterations[0].pinned)
+        bench.session.setKept(true, for: first.id)
+        #expect(bench.state.iterations[0].kept)
         #expect(bench.changes == changes + 1)
         #expect(bench.undo.undoActionName == "Agent Change")
-        bench.session.setPinned(false, for: first.id)
-        #expect(!bench.state.iterations[0].pinned)
+        bench.session.setKept(false, for: first.id)
+        #expect(!bench.state.iterations[0].kept)
     }
 }

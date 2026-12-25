@@ -57,8 +57,8 @@ extension Session {
         }
     }
 
-    public func setPinned(_ pinned: Bool, for iteration: Iteration.ID) {
-        package.setPinned(pinned, for: iteration)
+    public func setKept(_ kept: Bool, for iteration: Iteration.ID) {
+        package.setKept(kept, for: iteration)
     }
 
     // MARK: looking at an earlier iteration

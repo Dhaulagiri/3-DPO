@@ -36,7 +36,7 @@ struct IterationMenu: View {
         Button("Show") { model.show(iteration.id) }
         Button("Restore") { model.restore(iteration.id) }.disabled(!model.canRestore(iteration.id))
         Divider()
-        Button(iteration.pinned ? "Unpin" : "Pin") { model.actions.setPinned(!iteration.pinned, for: iteration.id) }
+        Button(iteration.kept ? "Stop Keeping" : "Keep") { model.actions.setKept(!iteration.kept, for: iteration.id) }
     }
 }
 
@@ -67,7 +67,7 @@ private struct IterationRow: View {
                     Text("\(number)").fontWeight(.semibold).monospacedDigit()
                     if isCurrent { Text("Current") }
                     if iteration.undone { Text("Undone") }
-                    if iteration.pinned { Image(systemName: "pin.fill").accessibilityLabel("Pinned") }
+                    if iteration.kept { Image(systemName: "bookmark.fill").accessibilityLabel("Kept") }
                     Spacer(minLength: 0)
                     CheckSymbol(iteration: iteration)
                 }
@@ -83,7 +83,7 @@ private struct IterationRow: View {
         .help(summary)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(["Iteration \(number)", isCurrent ? "current" : nil, iteration.undone ? "undone" : nil,
-                             iteration.pinned ? "pinned" : nil, summary, iteration.spokenOutcome(in: units), change]
+                             iteration.kept ? "kept" : nil, summary, iteration.spokenOutcome(in: units), change]
             .compactMap { $0 }.joined(separator: ", "))
     }
 

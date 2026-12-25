@@ -36,7 +36,7 @@ public protocol DesignActions: AnyObject {
     /// Shows an earlier iteration in the 3D view without changing the design, or returns to the
     /// current part with `nil`.
     func preview(_ iteration: Iteration.ID?)
-    func setPinned(_ pinned: Bool, for iteration: Iteration.ID)
+    func setKept(_ kept: Bool, for iteration: Iteration.ID)
 
     // MARK: model files
 

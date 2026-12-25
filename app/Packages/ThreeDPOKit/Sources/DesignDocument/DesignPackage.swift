@@ -161,17 +161,17 @@ public final class DesignPackage {
         onChange?(.details)
     }
 
-    public func setPinned(_ pinned: Bool, for id: Iteration.ID) {
-        guard let index = history.firstIndex(where: { $0.id == id }), history[index].pinned != pinned else { return }
-        history[index].pinned = pinned
+    public func setKept(_ kept: Bool, for id: Iteration.ID) {
+        guard let index = history.firstIndex(where: { $0.id == id }), history[index].kept != kept else { return }
+        history[index].kept = kept
         onChange?(.details)
     }
 
-    /// Drops the generated files of every iteration but the newest ten, the head and the pinned
+    /// Drops the generated files of every iteration but the newest ten, the head and the kept
     /// ones. Runs by itself when an iteration is added and when the document is saved.
     public func evictCache() {
         let kept = history.suffix(PackageLayout.recentIterationsCached).map(\.id)
-            + history.filter(\.pinned).map(\.id) + [head].compactMap(\.self)
+            + history.filter(\.kept).map(\.id) + [head].compactMap(\.self)
         let owners = Set(kept.map(resultsOwner))
         cache = cache.filter { owners.contains($0.key) }
     }

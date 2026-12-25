@@ -174,7 +174,7 @@ import Testing
                 return window
             case .iterations:
                 let state = DesignFixtures.tray()
-                state.iterations[0].pinned = true
+                state.iterations[0].kept = true
                 // The tray's own checks include a warning; this iteration has none.
                 state.iterations[0].metrics?.checks.removeAll { $0.status != .ok }
                 state.iterations[1].undone = true

@@ -83,7 +83,7 @@ import Testing
             metrics: IterationMetrics(size: [100, 60, 25], volume: 31_400, triangles: 1_284,
                                       checks: [Check(name: "size", status: .stale, detail: "predates your change")],
                                       slice: DesignFixtures.slice(minutes: 49, grams: 36.2)),
-            restoredFrom: first.id, turn: 3, pinned: true, undone: true)
+            restoredFrom: first.id, turn: 3, kept: true, undone: true)
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         let decoder = JSONDecoder()
