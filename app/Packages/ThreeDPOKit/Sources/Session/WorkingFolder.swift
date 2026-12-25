@@ -97,6 +97,20 @@ struct WorkingFolder: Sendable {
         try data.write(to: file, options: .atomic)
     }
 
+    /// Says whether the exported files that the slicer reads are the ones a build wrote: the part,
+    /// and each body of a part in several colours.
+    func exportedHash() -> String {
+        let bodies = design.outputFolder.appending(component: "bodies")
+        let names = ((try? FileManager.default.contentsOfDirectory(atPath: bodies.path)) ?? []).sorted()
+        let files = [design.outputFolder.appending(component: PackageLayout.Cached.stl)] + names.map { bodies.appending(component: $0) }
+        var all = SHA256()
+        for file in files {
+            all.update(data: Data(SHA256.hash(data: Data(file.lastPathComponent.utf8))))
+            all.update(data: Data(SHA256.hash(data: (try? Data(contentsOf: file)) ?? Data())))
+        }
+        return all.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
     /// The same hash the document files an iteration's code under.
     static func hash(_ code: String) -> String {
         SHA256.hash(data: Data(code.utf8)).map { String(format: "%02x", $0) }.joined()

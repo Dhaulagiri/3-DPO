@@ -194,6 +194,54 @@ import Testing
         #expect(bench.state.size == [40, 20, 10])
     }
 
+    @Test func codeThatIsPutBackAfterAnotherBuildLeavesThePartAsItWas() async throws {
+        let script = try Script.session(turns: [
+            [Script.started("s"), Script.write(Script.block()), Script.build, Script.ended()],
+            [Script.write(Script.block(50)), Script.build, Script.write(Script.block()), Script.ended()],
+        ])
+        let bench = try Bench(scripts: [script])
+        try await bench.turn("A block")
+        try await bench.turn("Would 50 build?")
+
+        #expect(bench.iterations.count == 1, "nothing changed in the end")
+        #expect(bench.state.size == [40, 20, 10])
+        #expect(bench.session.built?.hash == bench.head?.codeHash)
+        #expect(bench.state.sliceIsCurrent)
+        #expect(bench.state.sliceSummary == bench.head?.metrics?.slice)
+        #expect(bench.state.activity.text == "Sliced")
+        bench.session.preparePrintFile()
+        try await bench.settle()
+        #expect(bench.state.printFile?.summary.layers == 50)
+        #expect(bench.session.sliced?.hash == bench.head?.codeHash)
+    }
+
+    @Test func aTrialBeforeThereIsADesignLeavesNoPart() async throws {
+        let script = try Script.session(turns: [
+            [Script.started("s"), Script.write(Script.block()), Script.build, Script.write(Bench.template.code), Script.ended()],
+        ])
+        let bench = try Bench(scripts: [script])
+        try await bench.turn("Would a block build?")
+        #expect(bench.iterations.isEmpty)
+        #expect(!bench.state.hasPart)
+        #expect(bench.state.activity == .idle)
+    }
+
+    @Test func whatTheAgentWroteOverTheExportedPartIsNotKeptOrSliced() async throws {
+        let part = "designs/block/out/part.stl", forged = "solid other\nendsolid other\n"
+        let script = try Script.session(turns: [
+            [Script.started("s"), Script.write(Script.block()), Script.build, Script.write(forged, to: part), Script.ended()],
+            [Script.write(forged, to: part), Script.ended()],
+        ])
+        let bench = try Bench(scripts: [script])
+        for prompt in ["A block", "Leave it"] {
+            try await bench.turn(prompt)
+            #expect(try String(contentsOf: bench.workingFolder.appending(path: part), encoding: .utf8) == "solid fake\nendsolid fake\n")
+            let kept = try bench.package.cachedFile(PackageLayout.Cached.stl, of: #require(bench.head).id)
+            #expect(kept == Data("solid fake\nendsolid fake\n".utf8))
+            #expect(bench.iterations.count == 1)
+        }
+    }
+
     // MARK: permission
 
     @Test func aPermissionRequestWaitsAndCanBeAllowedOrRefused() async throws {

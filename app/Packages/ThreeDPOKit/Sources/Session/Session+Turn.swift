@@ -302,8 +302,11 @@ extension Session {
         let changed = code != package.code
         if changed {
             record.tweaked = false
-            if built?.hash != WorkingFolder.hash(code) { await build(renderPreview: false) }
+            if !isBuilt(code) { await build(renderPreview: false) }
             await recordIteration(kind: .agent, agent: turn.agent, summary: turn.prompt)
+        } else if built != nil, !isBuilt(code) {
+            // It tried something, or wrote among the generated files, and put the code back.
+            await adoptHead(tellingAgent: false)
         }
         if turn.planFirst, status == .completed, !changed {
             state.planIsWaiting = true
@@ -312,6 +315,13 @@ extension Session {
         self.turn = nil
         state.isTurnRunning = false
         if changed { startSlice() } else { rest() }
+    }
+
+    /// Whether the last build was of this code and what it exported is still as it left it. The
+    /// slicer reads those files, and an agent can write them.
+    private func isBuilt(_ code: String) -> Bool {
+        guard let built, built.hash == WorkingFolder.hash(code) else { return false }
+        return built.report == nil || built.exported == folder.exportedHash()
     }
 }
 

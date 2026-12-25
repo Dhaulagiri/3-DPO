@@ -6,6 +6,8 @@ import Foundation
 struct Built {
     var hash: String
     var report: BuildReport?
+    /// `WorkingFolder.exportedHash` as the build left it.
+    var exported: String?
 }
 
 /// The last slice, and the code it was a slice of. Its file is the app's own copy.
@@ -54,7 +56,7 @@ extension Session {
         }
         switch result {
         case .built(let report):
-            built = Built(hash: hash, report: report)
+            built = Built(hash: hash, report: report, exported: folder.exportedHash())
             parameterEffects = report.parameterEffects
             state.faces = report.faces
             state.bodies = report.bodies
