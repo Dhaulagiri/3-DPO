@@ -36,6 +36,8 @@ export type Box = { low: Vec3; high: Vec3 };
 
 export type Solid = {
   box: Box;
+  /** Set if its design marks a front, which it is then first seen from. */
+  front?: '-Y';
   /** Three numbers for each corner of each triangle. */
   positions: Float32Array;
   normals: Float32Array;

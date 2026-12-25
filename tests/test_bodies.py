@@ -118,10 +118,10 @@ def test_the_example_designs_pass_every_check(tmp_path, source):
     assert ["bodies apart", "bodies held", "colours", "colour detail", "colour changes"] == [check.name for check in result.checks][2:7]
 
 
-def test_the_bumblebee_passes_every_check_in_its_three_colours(tmp_path):
+def test_the_bumblebee_passes_every_check_but_the_one_on_changes(tmp_path):
     result, _ = build(REPO / "designs" / "bumblebee" / "part.py", tmp_path / "out", BED, printing=PLA)
 
-    assert {check.name: check.detail for check in result.checks if check.status != "ok"} == {}
+    assert {check.name: check.status for check in result.checks if check.status != "ok"} == {"colour changes": "warn"}, "its face takes it to 23"
     assert [(body["label"], body["slot"]) for body in result.bodies] == [
         ("head", 1), ("yellow stripes", 1), ("black stripes", 2), ("collar and wings", 3), ("face", 2), ("feeler tips", 2),
     ]
@@ -162,14 +162,14 @@ def test_bodies_that_stand_apart_on_the_bed_are_a_warning(tmp_path):
 def test_more_colours_than_the_ams_holds_fail(tmp_path):
     stack = "bodies = [Pos(0, 0, 2 * i + 1) * Box(20, 20, 2) for i in range(5)]\nfor i, body in enumerate(bodies):\n    body.label, body.color = f'layer {i}', Color(i / 5, 0, 0)\npart = Compound(children=bodies)\n"
 
-    assert said(built(tmp_path, stack))["colours"] == ("fail", "5 filaments, and the printer can change between 4; use fewer colours")
+    assert said(built(tmp_path, stack))["colours"] == ("fail", "5 filaments, and the printer can change between 4; use fewer colors")
     assert said(built(tmp_path, stack, Printing("Test PLA", slots=8)))["colours"][0] == "ok"
 
 
 @pytest.mark.parametrize("slots", [0, 1])
 def test_a_printer_without_an_ams_prints_in_one_colour(tmp_path, slots):
     result = said(built(tmp_path, coloured_designs.DOT, Printing("Test PLA", slots=slots)))
-    assert result["colours"] == ("fail", "2 filaments, and the printer has no AMS to change between them; use one colour")
+    assert result["colours"] == ("fail", "2 filaments, and the printer has no AMS to change between them; use one color")
 
     same = Printing("Test PLA", {"dot": BodyChoice("#FFFFFF")}, slots=slots)
     assert said(built(tmp_path, coloured_designs.DOT, same))["colours"][0] == "ok"
@@ -179,7 +179,7 @@ def test_a_body_without_a_colour_and_two_of_one_name_are_warnings(tmp_path):
     plain = BLOCK + "dot = Pos(0, 0, 6) * Box(4, 4, 2)\ndot.label = 'dot'\npart = Compound(children=[block, dot])\n"
     twice = BLOCK + "dot = Pos(0, 0, 6) * Box(4, 4, 2)\ndot.label, dot.color = 'block', Color('red')\npart = Compound(children=[block, dot])\n"
 
-    assert said(built(tmp_path, plain))["colours"] == ("warn", "“dot” has no colour; give it one")
+    assert said(built(tmp_path, plain))["colours"] == ("warn", "“dot” has no color; give it one")
     assert said(built(tmp_path, twice))["colours"][0] == "warn"
 
 

@@ -28,7 +28,7 @@ RANGE_RE = re.compile(r"(?<![\w.])(-?\d+(?:\.\d+)?)\s*\.\.\s*(-?\d+(?:\.\d+)?)(?
 SECTION_RE = re.compile(r"#\s*-{2,}\s*(.*?)\s*-{2,}")
 COUNT_NAME = re.compile(r"(^|_)(COUNT|COUNTS|NUM|NUMBER|N|ROWS|COLUMNS|COLS|SEGMENTS|SIDES|TEETH|STEPS|ITEMS)(_|$)")
 ANGLE_NAME = re.compile(r"(^|_)(ANGLE|DEG|DEGREES|TILT|DRAFT)(_|$)")
-SKIP_NAMES = {"EXPECT", "part", "model"}
+SKIP_NAMES = {"EXPECT", "FRONT", "part", "model"}
 
 BINARY = {
     ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv,

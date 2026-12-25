@@ -145,7 +145,7 @@ def listing(part) -> list[dict]:
 
 
 def _place(info: FaceInfo) -> str:
-    return f"centre of area {info.center} mm; area {_r(info.area, 1)} mm2"
+    return f"center of area {info.center} mm; area {_r(info.area, 1)} mm2"
 
 
 def _label(info: FaceInfo) -> str:

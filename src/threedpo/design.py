@@ -15,6 +15,7 @@ from . import viewport
 from .bodies import Printing, assign, bodies_of, check_bodies, joined, save, saved
 from .checks import Check, DesignError, passed
 from .colourcost import check_cost, colour_cost
+from .front import front_of
 from .params import apply_overrides
 
 OVERHANG_LIMIT_DEG = 45
@@ -40,6 +41,7 @@ class BuildResult:
     bodies: list[dict] = field(default_factory=list)  # of a design in several colours, and the
     filaments: list[dict] = field(default_factory=list)  # filaments, both as `bodies.assign` has them
     colour_cost: dict | None = None  # of a design in several colours, as `colourcost.ColourCost` has it
+    front: str | None = None  # the side the design marks as its front, such as "-Y"
     seconds: dict[str, float] = field(default_factory=dict)
 
     @property
@@ -114,6 +116,7 @@ def build(
     started = time.perf_counter()
     part, namespace = run_design(script, overrides)
     seconds["exec"] = time.perf_counter() - started
+    front = front_of(namespace)
     bodies = [] if is_mesh(part) else bodies_of(part)
     listed, filaments = assign(bodies, printing)
     cost = colour_cost(bodies, listed, printing.layer, out_dir)
@@ -126,9 +129,9 @@ def build(
     # has made, so the other order would give the 3D view the STL's much denser mesh.
     started = time.perf_counter()
     if is_mesh(part):
-        faces, viewport_triangles = viewport.write_mesh(part, mesh_out, str(script))
+        faces, viewport_triangles = viewport.write_mesh(part, mesh_out, str(script), front)
     else:
-        faces, viewport_triangles = viewport.write_cad(part, mesh_out, str(script), bodies, listed)
+        faces, viewport_triangles = viewport.write_cad(part, mesh_out, str(script), bodies, listed, front)
     seconds["viewport_mesh"] = time.perf_counter() - started
 
     started = time.perf_counter()
@@ -173,6 +176,7 @@ def build(
         bodies=listed,
         filaments=filaments,
         colour_cost=cost.as_json() if cost else None,
+        front=front,
         seconds=seconds,
     )
     report = asdict(result) | {"stl": str(stl), "step": str(step) if step else None}

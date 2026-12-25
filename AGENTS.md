@@ -5,6 +5,7 @@ Design a part in build123d, slice it for a Bambu Lab printer without the slicer 
 - To design or print a part, read `.claude/skills/design-print/SKILL.md` and follow it step by step. It is written for any agent, not only Claude.
 - Designs live in `designs/<name>/part.py`; everything under `designs/<name>/out/` is generated.
 - Run the tests with `uv run pytest`.
+- Tool versions are in `mise.toml` (Node in `site/.node-version`); `mise install` gets them. Change a version there, not on its own somewhere else.
 - `printer.toml` describes the user's printer. Change it only when they say their setup changed.
 - Never start a print. `uv run 3dpo send <name>` opens Bambu Connect, where the user clicks Send; run it only when the user asks for a print.
 
@@ -29,7 +30,7 @@ Each of these is easy to break from inside one file, and most were broken more t
 | Rule | What enforces it |
 |---|---|
 | A module imports only what the table in `docs/architecture.md` allows. | `ArchitectureTests/ImportTableTests.swift` |
-| Nothing in the views is animated, coloured text is only a symbol's, and nothing opens with `DisclosureGroup`. | `ArchitectureTests/AccessibilityRulesTests.swift` |
+| Nothing in the views is animated, colored text is only a symbol's, and nothing opens with `DisclosureGroup`. | `ArchitectureTests/AccessibilityRulesTests.swift` |
 | Claude changes files without a card only in the design's working folder, never its own settings, reads no settings it finds, and gets no flag that skips cards. Codex runs sandboxed in the working folder and asks the user to leave it. | `AgentKitTests/AgentPolicyTests.swift` |
 | Only `ChildProcess` in Core starts a process or writes to one. Agents and workers are started, read and stopped the same way. | `ArchitectureTests/ProcessRulesTests.swift` |
 | A design's queued work changes the document only with the ticket its job was given, and none runs once the design is closed. | `SerialWork.Ticket` can be made only by the queue; `ArchitectureTests/QueuedWorkRulesTests.swift` |

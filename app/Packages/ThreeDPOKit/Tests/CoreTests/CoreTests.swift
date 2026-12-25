@@ -83,7 +83,7 @@ import Testing
             metrics: IterationMetrics(size: [100, 60, 25], volume: 31_400, triangles: 1_284,
                                       checks: [Check(name: "size", status: .stale, detail: "predates your change")],
                                       slice: DesignFixtures.slice(minutes: 49, grams: 36.2)),
-            restoredFrom: first.id, turn: 3, pinned: true, undone: true)
+            restoredFrom: first.id, turn: 3, kept: true, undone: true)
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         let decoder = JSONDecoder()
@@ -225,6 +225,22 @@ import Testing
         }
     }
 
+    @Test func aMeshSaysWhichSideIsTheFrontIfTheDesignDoes() throws {
+        #expect(MeshFixtures.box(size: [40, 20, 10]).front == nil)
+        for side in PartSide.allCases {
+            #expect(MeshFixtures.box(size: [40, 20, 10], front: side).front == side)
+        }
+        // Up is no front, and a file can come from elsewhere.
+        var data = MeshFixtures.box(size: [40, 20, 10], front: .plusX).data
+        data.replaceSubrange(try #require(data.firstRange(of: Data(#""front":"+X""#.utf8))), with: Data(#""front":"+Z""#.utf8))
+        #expect(throws: ViewportMesh.FormatError.self) { try ViewportMesh(data: data) }
+    }
+
+    @Test func theOtherSidesFollowFromTheFront() {
+        #expect([PartSide.usualFront, .minusY.right, .minusY.back, .minusY.left] == [.minusY, .plusX, .plusY, .minusX])
+        #expect([PartSide.plusX.right, .plusX.back, .plusX.left] == [.plusY, .minusX, .minusY])
+    }
+
     @Test func aPlainMeshIsOnePickTarget() {
         let mesh = MeshFixtures.plainBox(size: [48, 48, 30])
         #expect(!mesh.isCAD)
@@ -316,7 +332,7 @@ import Testing
         #expect(DisplayUnits.imperial.sizeText(millimetres: [100, 60, 25], locale: english) == "3.94 × 2.36 × 0.98 in")
         #expect(DisplayUnits.imperial.sizeText(millimetres: [100, 60, 1.6], locale: english) == "3.937 × 2.362 × 0.063 in")
         #expect(DisplayUnits.imperial.spokenSizeText(millimetres: [100, 60, 25], locale: english) == "3.94 by 2.36 by 0.98 inches")
-        #expect(DisplayUnits.metric.spokenSizeText(millimetres: [100, 60, 25], locale: english) == "100 by 60 by 25 millimetres")
+        #expect(DisplayUnits.metric.spokenSizeText(millimetres: [100, 60, 25], locale: english) == "100 by 60 by 25 millimeters")
     }
 
     @Test func aFieldKeepsTheFractionThatWasTyped() {
@@ -332,18 +348,18 @@ import Testing
     @Test func aSmallFaceHasAnAreaAndVoiceOverHearsWords() {
         #expect(DisplayUnits.imperial.areaText(squareMillimetres: 3, locale: english) == "0.0047 sq in")
         #expect(DisplayUnits.imperial.spokenAreaText(squareMillimetres: 1500, locale: english) == "2.33 square inches")
-        #expect(DisplayUnits.metric.spokenAreaText(squareMillimetres: 1500, locale: english) == "1,500 square millimetres")
+        #expect(DisplayUnits.metric.spokenAreaText(squareMillimetres: 1500, locale: english) == "1,500 square millimeters")
     }
 
     @Test func theToolkitsWordsCanBeReadAloud() {
         func inches(_ text: String) -> String { DisplayUnits.imperial.spokenText(fromToolkit: text, locale: english) }
         #expect(inches("Flat face facing +Z") == "Flat face facing plus Z")
         #expect(inches("Cylindrical face, ⌀4.20 mm hole") == "Cylindrical face, diameter 0.165 inches hole")
-        #expect(inches("centre of area (-25.4, 0.0, 50.8) mm; area 645.2 mm2") == "centre of area (minus 1, 0, 2) inches; area 1 square inches")
+        #expect(inches("center of area (-25.4, 0.0, 50.8) mm; area 645.2 mm2") == "center of area (minus 1, 0, 2) inches; area 1 square inches")
         #expect(inches("100.00 x 60.00 x 25.00 mm") == "3.94 by 2.36 by 0.98 inches")
         #expect(inches("a snap-fit in the lid, 2 of 3") == "a snap-fit in the lid, 2 of 3")
         #expect(DisplayUnits.metric.spokenText(fromToolkit: "(-25.4, 0.0) mm; area 645.2 mm2; 20 mm3", locale: english)
-            == "(minus 25.4, 0.0) millimetres; area 645.2 square millimetres; 20 cubic millimetres")
+            == "(minus 25.4, 0.0) millimeters; area 645.2 square millimeters; 20 cubic millimeters")
     }
 
     @Test func whatIsTypedComesBackAsMillimetres() {
@@ -361,7 +377,7 @@ import Testing
         // With a unit it is the same length whatever the setting is.
         for units in DisplayUnits.allCases {
             for inches in [" in", "in", "\"", "”", "″", " \"", " inches", " In."] { #expect(abs(typed(text + inches, units) - number * 25.4) < 1e-9, "\(text + inches)") }
-            for metric in [" mm", "mm", " MM", " millimetres"] { #expect(abs(typed(text + metric, units) - number) < 1e-9, "\(text + metric)") }
+            for metric in [" mm", "mm", " MM", " millimeters", " millimetres"] { #expect(abs(typed(text + metric, units) - number) < 1e-9, "\(text + metric)") }
         }
     }
 
@@ -409,7 +425,7 @@ import Testing
         ("- axis: through (-9.0, 0.0, 0.29) mm along -Z", "- axis: through (-0.354, 0, 0.011) in along -Z"),
         ("half-angle 41.0 degrees, axis through (-9.0, 0.0, 1.79) mm along (0.577, 0.577, 0.577)",
          "half-angle 41.0 degrees, axis through (-0.354, 0, 0.07) in along (0.577, 0.577, 0.577)"),
-        ("- centre of area (-6.9, 0.0, 0.29) mm; area 7.7 mm2", "- centre of area (-0.272, 0, 0.011) in; area 0.012 sq in"),
+        ("- center of area (-6.9, 0.0, 0.29) mm; area 7.7 mm2", "- center of area (-0.272, 0, 0.011) in; area 0.012 sq in"),
         ("- bounding box x -11.1..-6.9 mm, y -2.1..2.1 mm, z 0.0..0.58 mm", "- bounding box x -0.437..-0.272 in, y -0.083..0.083 in, z 0..0.023 in"),
         ("- borders: #6 cylinder r=2.1 mm concave; #8 plane facing +Z at z=3.0 mm", "- borders: #6 cylinder r=0.083 in concave; #8 plane facing +Z at z=0.118 in"),
         ("z 0.0..12.95 mm (30.0 x 16.0 x 12.95 mm). Z is up", "z 0..0.51 in (1.18 × 0.63 × 0.51 in). Z is up"),

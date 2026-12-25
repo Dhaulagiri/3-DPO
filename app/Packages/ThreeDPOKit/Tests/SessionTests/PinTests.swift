@@ -66,6 +66,12 @@ import Testing
         #expect(await !bench.engine.calls.contains("spot"))
     }
 
+    @Test func theAgentIsToldTheSidesByTheFrontTheDesignMarks() {
+        #expect(AgentText.pins([], picture: nil, front: nil).contains(Self.axes))
+        #expect(AgentText.pins([], picture: nil, front: .minusY).contains(Self.axes))
+        #expect(AgentText.pins([], picture: nil, front: .plusX).contains("left is -Y, right +Y, front +X, back -X, bottom -Z and top +Z."))
+    }
+
     @Test func onePinWithOnlyItsNote() async throws {
         let bench = try await bench()
         try await send(Prompt("", pins: PinFixtures.list([(PinFixtures.picks[1], "thicker here")])), on: bench)

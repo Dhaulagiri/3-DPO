@@ -54,7 +54,7 @@ import TestSupport
 
     /// The comparison has to notice the changes it is there for.
     @Test func theToleranceStillSeesRealChanges() throws {
-        func draw(_ appearance: ViewportAppearance = .light, view: StandardView = .isometric, highlight: Int? = 8, bed: Bool = true) throws -> Pixels {
+        func draw(_ appearance: ViewportAppearance = .light, view: StandardView? = nil, highlight: Int? = 8, bed: Bool = true) throws -> Pixels {
             Pixels(try ViewportImage.render(Part.clip, width: 640, height: 400, appearance: appearance, view: view, highlight: highlight, showsBed: bed))
         }
         let base = try draw()
@@ -62,6 +62,18 @@ import TestSupport
         for other in [try draw(.dark), try draw(view: .front), try draw(highlight: nil), try draw(highlight: 9), try draw(bed: false)] {
             #expect(base.shareDiffering(from: other, tolerance: Self.tolerance) > Self.allowedShare)
         }
+    }
+
+    /// The pictures of the iterations and in the Finder are drawn without naming a view.
+    @Test func aPictureIsFromWhereThePartOpens() throws {
+        func draw(_ front: PartSide?, _ view: StandardView? = nil) throws -> Pixels {
+            Pixels(try ViewportImage.render(MeshFixtures.box(size: [40, 20, 10], front: front), width: 200, height: 200, appearance: .light, view: view))
+        }
+        #expect(try draw(nil).shareDiffering(from: draw(nil, .isometric), tolerance: 0) == 0)
+        #expect(try draw(.minusY).shareDiffering(from: draw(nil), tolerance: Self.tolerance) > 0.05)
+        // The box looks the same from opposite sides, in the same light, and different from the next one.
+        #expect(try draw(.plusX).shareDiffering(from: draw(.minusX), tolerance: Self.tolerance) < Self.allowedShare)
+        #expect(try draw(.plusX).shareDiffering(from: draw(.minusY), tolerance: Self.tolerance) > 0.05)
     }
 
     @Test func standardViewsLookFromTheRightSide() throws {

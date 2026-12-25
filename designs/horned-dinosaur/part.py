@@ -15,7 +15,7 @@ TAIL_LENGTH = 12  # 12..20, behind the body
 PAW_WIDTH = 13  # 11..15
 EYE_WIDTH = 10  # 9..11
 
-# --- where things are; the front is -Y ---
+# --- where things are ---
 # Everything round is cut off by the bed at 0.65 of its radius below its middle, where its side
 # leans out by about 40 degrees: a flat tummy to stand on, and no need for supports.
 sit = 0.65
@@ -67,6 +67,7 @@ EXPECT = {
     "size": (max(2 * paw_x + PAW_WIDTH, FRILL_WIDTH, knobs_width), tail_end - (head_y - head_radius), max(frill_top, horn_top)),
     "volume": (0.92 * volume, 1.08 * volume),
 }
+FRONT = "-Y"  # its face
 
 
 # --- model: Z is up on the printer, and the underside is the flat tummy ---

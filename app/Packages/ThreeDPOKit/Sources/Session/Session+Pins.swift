@@ -53,7 +53,7 @@ extension Session {
             package.update(item)
             // Without the picture the agent still has the words.
             let picture = prompt.pinPicture.flatMap { try? folder.write(pinPicture: $0) }
-            return .success(AgentText.pins(found, picture: picture))
+            return .success(AgentText.pins(found, picture: picture, front: current?.mesh.front))
         } catch {
             return .failure(error)
         }

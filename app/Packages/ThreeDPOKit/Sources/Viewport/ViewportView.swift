@@ -7,7 +7,7 @@ import SwiftUI
 /// The view owns the camera and nothing else. The caller owns the selection: a click is reported
 /// through `onPick`, and the face is coloured once the caller passes it back as `highlight`.
 /// Replacing the mesh keeps the camera, unless the new one is `shownWhole`; the first mesh after
-/// none is fitted to the view.
+/// none is fitted to the view, and seen from the front if its design marks one.
 public struct ViewportView<MenuContent: View>: View {
     private let mesh: ViewportMesh?
     private let shownWhole: ViewportMesh?

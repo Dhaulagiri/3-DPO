@@ -38,7 +38,7 @@ struct ParameterScale {
     var spokenUnit: String {
         switch unitLabel {
         case "in": "inches"
-        case "mm": "millimetres"
+        case "mm": "millimeters"
         case "°": "degrees"
         default: unitLabel
         }

@@ -172,7 +172,7 @@ final class SceneRenderer: Sendable {
 
         encoder.setRenderPipelineState(faces)
         encoder.setFragmentTexture(geometry.light.pictures ?? noPictures, index: 0)
-        encoder.setFragmentBytes(SoftLight.directions, length: SoftLight.directions.count * 16, index: 2)
+        encoder.setFragmentBytes(SoftLight.directions(front: geometry.mesh.front), length: SoftLight.directions.count * 16, index: 2)
         encoder.setDepthStencilState(nearest)
         encoder.setVertexBuffer(geometry.positions, offset: 0, index: 0)
         encoder.setVertexBuffer(geometry.normals, offset: 0, index: 2)

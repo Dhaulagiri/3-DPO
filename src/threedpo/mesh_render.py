@@ -14,6 +14,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
+from .front import first_seen_from, sheet_views
 from .mesh_import import triangles
 from .meshdoc import Manifold
 
@@ -22,48 +23,53 @@ SAMPLES_AT_ONCE = 2_000_000
 CREASE_COSINE = 0.82  # about 35 degrees
 PLAIN = (0.93, 0.97, 1.0)  # the colour of a part that has none, a little blue
 
-# name, right, up, horizontal label, vertical label; the viewer is on the side of right x up
-VIEWS = [
-    ("Top", (1, 0, 0), (0, 1, 0), "X", "Y"),
-    ("Front", (1, 0, 0), (0, 0, 1), "X", "Z"),
-    ("Right", (0, 1, 0), (0, 0, 1), "Y", "Z"),
-    ("Iso", (1, 1, 0), (-0.8, 0.8, 2), "", ""),
-]
-
 
 def render_mesh(part: Manifold, title: str, path: Path) -> Path:
     return render_triangles(triangles(part), title, path)
 
 
-def render_triangles(corners: np.ndarray, title: str, path: Path, colours: np.ndarray | None = None) -> Path:
+def render_triangles(corners: np.ndarray, title: str, path: Path, colours: np.ndarray | None = None, front: str | None = None) -> Path:
     """Draw the sheet for a mesh given as an (n, 3, 3) array of triangle corners, and if it is in
-    several colours an (n, 3) array of what each triangle has, from 0 to 1."""
+    several colours an (n, 3) array of what each triangle has, from 0 to 1.
+    `front` is the side the design marks as its front."""
     corners = np.asarray(corners, dtype=np.float64)
     fig, axes = plt.subplots(2, 2, figsize=(11, 9), dpi=130)
     slots = {"Top": axes[0][0], "Iso": axes[0][1], "Front": axes[1][0], "Right": axes[1][1]}
-    for name, right, up, horizontal, vertical in VIEWS:
+    for view in [*sheet_views(front), None]:
+        right, up = (view.right, view.up) if view else _corner(front)
         image, extent = draw_view(corners, right, up, colours)
-        ax = slots[name]
+        if view and view.is_mirrored:
+            extent = (-extent[0], -extent[1], *extent[2:])
+        ax = slots[view.name if view else "Iso"]
         ax.set_axisbelow(True)
         ax.imshow(image, extent=extent, origin="lower", interpolation="antialiased")
         ax.set_aspect("equal")
         ax.use_sticky_edges = False
         ax.margins(0.08)
         ax.autoscale()
-        if name == "Iso":
-            ax.set_title("Isometric", fontsize=10)
+        if view is None:
+            ax.set_title("From the front" if front else "Isometric", fontsize=10)
             ax.set_xticks([])
             ax.set_yticks([])
         else:
-            ax.set_title(f"{name} ({horizontal} right, {vertical} up) - mm", fontsize=10)
-            ax.set_xlabel(horizontal)
-            ax.set_ylabel(vertical)
+            ax.set_title(f"{view.title} - mm", fontsize=10)
+            ax.set_xlabel(view.across)
+            ax.set_ylabel(view.upward)
             ax.grid(True, color="#e3e3e3", linewidth=0.5)
     fig.suptitle(title, fontsize=12)
     fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)
     return path
+
+
+def _corner(front: str | None) -> tuple:
+    """The ways right and up in the view that shows most of the part at once."""
+    if front is None:
+        return (1, 1, 0), (-0.8, 0.8, 2)
+    toward = first_seen_from(front)
+    right = np.cross((0, 0, 1), toward)
+    return right, np.cross(toward, right)
 
 
 def draw_view(corners: np.ndarray, right, up, colours: np.ndarray | None = None) -> tuple[np.ndarray, tuple[float, float, float, float]]:

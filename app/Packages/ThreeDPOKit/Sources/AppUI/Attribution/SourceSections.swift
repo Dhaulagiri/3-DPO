@@ -33,7 +33,7 @@ private struct SourceSection: View {
             if source.title == nil, source.designer == nil {
                 Text("This file does not say who made it.").font(.callout).foregroundStyle(.secondary)
             }
-            row("Licence", words.name)
+            row("License", words.name)
             Label {
                 VStack(alignment: .leading, spacing: 3) {
                     ForEach(words.lines, id: \.self) { Text(verbatim: $0).fixedSize(horizontal: false, vertical: true) }

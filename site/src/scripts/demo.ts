@@ -169,7 +169,7 @@ function write(fits = false) {
   writeSliders();
   writeFigures();
   writeSelection();
-  if (view) view.show(solid, units, fits, part === 'tray' ? undefined : toys[part].from);
+  if (view) view.show(solid, units, fits);
   else drawFlat();
 }
 
@@ -203,7 +203,7 @@ export function changeTray(next: typeof tray) {
 export const currentTray = () => tray;
 export const currentUnits = () => units;
 
-/** Puts one of the parts in the view, from its usual corner. */
+/** Puts one of the parts in the view, from its front, or its corner if it has none. */
 function turnTo(next: Part) {
   part = next;
   root.dataset.part = part;

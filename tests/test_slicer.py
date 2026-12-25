@@ -13,6 +13,7 @@ from conftest import REAL_STUDIO, set_mode
 from dock import DockWatch
 
 from threedpo.bodies import saved
+from threedpo.cli import run_build
 from threedpo.config import BodyChoice, load_config
 from threedpo.design import build
 from threedpo.slicer import SliceError, _header, _header_number, slice_model
@@ -163,6 +164,13 @@ def write_coloured(project, name, source=coloured_designs.DOT):
     return script
 
 
+def test_the_command_line_writes_color(project, capsys):
+    run_build(load_config(project), write_coloured(project, "widget").parent)
+
+    said = capsys.readouterr().out
+    assert "  colors: " in said and "  color changes: " in said and "print in its color" in said and "colour" not in said
+
+
 def test_each_body_is_a_part_of_one_object_in_its_own_filament(project, coloured):
     model, bodies = coloured
 
@@ -184,6 +192,25 @@ def test_each_body_is_a_part_of_one_object_in_its_own_filament(project, coloured
         {"label": "block", "colour": "#FFFFFF", "design_colour": "#FFFFFF", "slot": 1},
         {"label": "dot", "colour": "#E4572E", "design_colour": "#E4572E", "slot": 2},
     ]
+
+
+def test_a_slice_in_several_filaments_purges_into_the_infill(project, coloured):
+    model, bodies = coloured
+    config = load_config(project)
+
+    def given(**choices):
+        slice_model(config, model, model.parent, "widget", **choices)
+        with zipfile.ZipFile(model.parent / "presets" / "model.3mf") as archive:
+            in_project = json.loads(archive.read("Metadata/project_settings.config")).get("flush_into_infill")
+        in_preset = json.loads((model.parent / "presets" / "process.json").read_text()).get("flush_into_infill")
+        assert in_project == in_preset
+        return in_preset
+
+    assert given(bodies=bodies) == "1"
+    assert given(bodies=bodies, overrides={"flush_into_infill": "0"}) == "0", "a setting given by hand wins"
+    assert given() is None, "a slice in one filament is as it was"
+    config = replace(config, bodies={"dot": BodyChoice("#FFFFFF")})
+    assert given(bodies=bodies) is None, "and so is one of several bodies in one filament"
 
 
 def test_the_use_and_the_waste_are_told_for_each_filament(project, coloured):
@@ -212,8 +239,8 @@ def test_more_filaments_than_the_printer_has_now_are_not_sliced(project, coloure
     five = [replace(dot, label=f"dot {number}", colour=f"#00000{number}") for number in range(5)]
 
     for slots, bodies, problem in (
-        (0, [block, dot], "needs 2 filaments, and the printer has no AMS to change between them; use one colour"),
-        (4, five, "needs 5 filaments, and the printer can change between 4; use fewer colours"),
+        (0, [block, dot], "needs 2 filaments, and the printer has no AMS to change between them; use one color"),
+        (4, five, "needs 5 filaments, and the printer can change between 4; use fewer colors"),
     ):
         with pytest.raises(SliceError, match=problem):
             slice_model(replace(config, ams_slots=slots), model, model.parent, "widget", bodies=bodies)
@@ -241,7 +268,7 @@ def test_a_slicer_that_refuses_the_bodies_does_not_get_the_part_in_one_colour(pr
 def test_a_coloured_design_is_not_turned(project, coloured):
     model, bodies = coloured
 
-    with pytest.raises(SliceError, match="the way up it was modelled"):
+    with pytest.raises(SliceError, match="the way up it was modeled"):
         slice_model(load_config(project), model, model.parent, "widget", auto_orient=True, bodies=bodies)
 
 
@@ -284,6 +311,7 @@ def test_each_body_is_really_printed_in_its_own_filament(tmp_path):
     sizes = {tool: (right - left, back - front) for tool, (left, front, right, back) in printed_by(gcode).items()}
     assert sizes[0] == pytest.approx((40, 20), abs=0.6) and sizes[1] == pytest.approx((10, 10), abs=0.6)
     assert sliced.filament_changes == 4 == result.colour_cost["changes"] and "; FEATURE: Prime tower" in gcode
+    assert "\n; flush_into_infill = 1\n" in gcode, "Bambu Studio took the setting by this name"
     assert 60 < sliced.change_seconds / 4 < 180
     assert all(0 < used.wasted_grams < used.grams for used in sliced.filaments)
     assert sliced.wasted_grams < sliced.grams and sliced.warning == ""

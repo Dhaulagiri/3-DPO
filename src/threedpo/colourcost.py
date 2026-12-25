@@ -13,12 +13,13 @@ from pathlib import Path
 
 from .checks import Check
 
-# Fitted to six slices for the P2S, with 4 to 174 changes. Each change takes its own time and filament,
+# Fitted to six slices for the P2S, with 4 to 174 changes. Purging into the infill, which came later, took
+# at most 2.5% off the filament they purge and 0.5% off the time, so these stand. Each change takes its own time and filament,
 # and the prime tower beside the part has to be built up to the last of them, however few there are.
 MINUTES, GRAMS = 1.5, 0.43  # for each change
 TOWER_MINUTES, TOWER_GRAMS = 1.7, 1  # for the tower's first layers
 TOWER_MINUTES_PER_MM, TOWER_GRAMS_PER_MM = 1 / 6, 0.1  # and for its height
-MANY = 40  # changes: an hour and 20 g, where a flat inlay or two takes fewer than ten
+MANY = 20  # changes: half an hour and 10 g, where a flat inlay or two takes fewer than ten
 
 
 @dataclass
@@ -177,9 +178,9 @@ def _blame(cost: ColourCost) -> str:
 
 
 ADVICE = (
-    "Every layer in two colours takes a change, however small the spot of colour. Put the colour in fewer layers:"
-    " let it into a flat top, make it a band right across the part, move it to layers that have that colour already,"
-    " or print the piece in the main colour"
+    "Every layer in two colors takes a change, however small the spot of color. Put the color in fewer layers:"
+    " let it into a flat top, make it a band right across the part, move it to layers that have that color already,"
+    " or print the piece in the main color"
 )
 
 

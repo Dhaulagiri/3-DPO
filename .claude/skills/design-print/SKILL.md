@@ -40,6 +40,7 @@ Model with build123d from the parameters, and assign the finished shape to `part
 
 - Give it a flat underside that rests on the bed.
 - Keep overhangs to 45 degrees or less. Under a ledge use a chamfer, not a fillet; give round profiles straight sides down to the base.
+- If the part has a front, such as a creature, a sign or a stand, say which side it faces with `FRONT = "-Y"` below `EXPECT`: `"+X"`, `"-X"`, `"+Y"` or `"-Y"`. The app and the preview then show it from there. Otherwise leave the line out.
 - Walls at least 1.2 mm; 2 mm or more for anything that takes load.
 - Layers bond weakly to each other. Orient the part so hooks, clips and snap arms flex along the layers, not across them.
 - Clearances for parts that mate: about 0.2 mm per side for a sliding fit, 0.1 mm for a press fit. Small holes print slightly undersized, so add 0.2 mm to a hole's diameter.
@@ -54,7 +55,8 @@ part = Compound(children=[body, eyes])
 - Write `Compound(children=[...])`; without `children=` the names and colours are lost. Cutting, joining and mirroring lose them too, so set the label and colour last.
 - Read `src/threedpo/templates/COLOR-GUIDE.md` before you design or change anything in more than one colour. It has layouts that cost little.
 - At most four colours, one for each slot of the AMS, and fewer if the request allows. Bodies in the same colour share a filament.
-- Every layer with two colours in it costs about one change of filament, and every change half a gram to a gram and one and a half to two minutes. A band right across the part costs one change however tall it is, so stack the colours in bands, keep details such as a face or lettering within a few shared layers, and start and end each colour where a layer starts. The same colour spread up a tall side costs hours. Read `designs/bumblebee` for how: it takes an hour and a half with 23 changes, and with wings that share 8 mm more of its height with the head it took 2 hours 40 minutes with 63. After a build read the check `colour changes`, which counts the changes and names the piece that costs most. If it warns, rework the layout, or if the request needs it, tell the user what it costs and offer a cheaper layout.
+- Every layer with two colours in it costs about one change of filament, and every change half a gram to a gram and one and a half to two minutes. A band right across the part costs one change however tall it is, so stack the colours in bands, keep details such as a face or lettering within a few shared layers, and start and end each colour where a layer starts. The same colour spread up a tall side costs hours. Read `designs/bumblebee` for how: it takes an hour and a half with 23 changes, just over the 20 above which the check `colour changes` warns, and with wings that share 8 mm more of its height with the head it took 2 hours 40 minutes with 63. After a build read the check `colour changes`, which counts the changes and names the piece that costs most. If it warns, rework the layout, or if the request needs it, tell the user what it costs and offer a cheaper layout.
+- A small feature in another colour, such as an eye, costs a change on every layer it passes through: its height sets the cost, not its size. Keep it short, or show it by shape alone.
 - Eyes, spots and lettering are inlays in a face that shows, at least 0.6 mm deep and with no line under 0.8 mm wide. Do not wrap a part in a thin shell of colour.
 - `EXPECT` is about the whole part. Leave out `solids`.
 
@@ -71,7 +73,7 @@ uv run 3dpo build <name>
 This exports `designs/<name>/out/part.step` and `part.stl`, runs the checks, and draws `out/preview.png`. Then:
 
 - Read every line of the check report. Fix every `FAIL`. Fix each `WARN` or decide why it is acceptable and tell the user.
-- Open `out/preview.png` with the Read tool. It shows top, front and right views with millimetre axes, plus an isometric view. Compare it feature by feature against the request: are the holes where they should be, is anything missing, mirrored or upside down?
+- Open `out/preview.png` with the Read tool. It shows top, front and right views with millimetre axes, plus an isometric view, or one from the front if the design marks it. Compare it feature by feature against the request: are the holes where they should be, is anything missing, mirrored or upside down?
 
 Repeat steps 3 and 4 until the part is right.
 
@@ -86,7 +88,7 @@ uv run 3dpo slice <name> --set enable_support=1
 
 The printer, nozzle, build plate and default filament come from `printer.toml`. `uv run 3dpo presets` lists the filaments and processes available. `--set` overrides any slicer setting by its Bambu Studio key; an unknown key gets suggestions. The default filament is whatever `printer.toml` names, so if the user mentions a different material, pass `--filament`.
 
-For a design in several colours the slicer also reports each filament's use, the number of changes, and how much of the filament is wasted on them. Tell the user the waste.
+For a design in several colours the slicer also reports each filament's use, the number of changes, and how much of the filament is wasted on them. Tell the user the waste. Such a design is sliced with `flush_into_infill` on: part of what is purged goes into the part's infill. That saves little, so it does not replace a layout with few changes. If the walls are transparent and the mixed colours inside would show, turn it off with `--set flush_into_infill=0`.
 
 ## 6. Show the user, then hand off
 

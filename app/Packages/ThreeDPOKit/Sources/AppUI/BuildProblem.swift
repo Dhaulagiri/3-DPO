@@ -28,7 +28,7 @@ struct BuildProblem: Equatable {
 
     private static func known(kind: String, words: String) -> String? {
         if words.contains("fillet") { return "A rounded edge is too large for the part around it." }
-        if words.contains("chamfer") { return "A bevelled edge is too large for the part around it." }
+        if words.contains("chamfer") { return "A beveled edge is too large for the part around it." }
         if words.contains("runs in a sandbox") { return "The design’s code tried to use something outside its own folder, which 3-DPO does not allow." }
         let mistakes = ["Syntax", "Indentation", "Name", "UnboundLocal", "Import", "ModuleNotFound", "Attribute", "Type", "Key", "Index", "FileNotFound"]
         if mistakes.contains(where: { kind == $0 + "Error" }) { return "There is a mistake in the design’s code." }

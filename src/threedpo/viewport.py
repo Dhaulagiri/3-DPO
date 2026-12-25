@@ -24,10 +24,11 @@ ANGULAR_TOLERANCE_RAD = 0.25
 SMOOTH_SHADING_DEG = 30  # on a plain mesh, facets that meet at less than this are shaded as one surface
 
 
-def write_cad(part, out: Path, source: str, bodies=(), listed=()) -> tuple[int, int]:
+def write_cad(part, out: Path, source: str, bodies=(), listed=(), front: str | None = None) -> tuple[int, int]:
     """Tessellate a build123d part face by face and write it. Returns (faces, triangles).
 
-    For a design in several colours `bodies` is its bodies and `listed` what `bodies.assign` says of them."""
+    For a design in several colours `bodies` is its bodies and `listed` what `bodies.assign` says of them.
+    `front` is the side the design marks as its front."""
     part.mesh(TOLERANCE_MM, ANGULAR_TOLERANCE_RAD)
     BRepLib.EncodeRegularity_s(part.wrapped, 1e-3)
     faces = list(part.faces())
@@ -113,12 +114,13 @@ def write_cad(part, out: Path, source: str, bodies=(), listed=()) -> tuple[int, 
             "source": source, "cad": True, "units": "mm", "tolerance": TOLERANCE_MM, "angularTolerance": ANGULAR_TOLERANCE_RAD,
             "bounds": [all_positions.min(0).tolist(), all_positions.max(0).tolist()],
         }
-        | ({"bodies": [{"label": body["label"], "colour": body["colour"]} for body in listed]} if bodies else {}),
+        | ({"bodies": [{"label": body["label"], "colour": body["colour"]} for body in listed]} if bodies else {})
+        | ({"front": front} if front else {}),
     )
     return len(faces), len(all_indices)
 
 
-def write_mesh(mesh, out: Path, source: str) -> tuple[int, int]:
+def write_mesh(mesh, out: Path, source: str, front: str | None = None) -> tuple[int, int]:
     """Write a trimesh mesh as one face. Returns (1, triangles)."""
     vertices = np.asarray(mesh.vertices, dtype=np.float64)
     triangles = np.asarray(mesh.faces, dtype=np.int64)
@@ -132,7 +134,8 @@ def write_mesh(mesh, out: Path, source: str) -> tuple[int, int]:
         out, positions=corners, normals=np.where(agree, smooth, flat), indices=np.arange(len(corners)).reshape(-1, 3),
         faces=[{"index": 0, "triStart": 0, "triCount": len(triangles), "type": "mesh", "area": float(mesh.area)}],
         edge_points=np.zeros((0, 3)), edges=[],
-        meta={"source": source, "cad": False, "units": "mm", "bounds": [vertices.min(0).tolist(), vertices.max(0).tolist()]},
+        meta={"source": source, "cad": False, "units": "mm", "bounds": [vertices.min(0).tolist(), vertices.max(0).tolist()]}
+        | ({"front": front} if front else {}),
     )
     return 1, len(triangles)
 

@@ -106,7 +106,7 @@ enum PartFormatChoice: String, AppEnum {
     static let caseDisplayRepresentations: [PartFormatChoice: DisplayRepresentation] = [
         .step: DisplayRepresentation(title: "STEP", subtitle: "Exact, for another CAD program"),
         .stl: DisplayRepresentation(title: "STL", subtitle: "Triangles, for a slicer"),
-        .threeMF: DisplayRepresentation(title: "3MF", subtitle: "Triangles in millimetres, for a slicer"),
+        .threeMF: DisplayRepresentation(title: "3MF", subtitle: "Triangles in millimeters, for a slicer"),
     ]
 
     /// The file the part is read from. The 3MF is made from the STL.

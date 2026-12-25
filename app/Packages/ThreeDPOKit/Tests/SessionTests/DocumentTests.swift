@@ -49,7 +49,7 @@ import Testing
         let launcher = ScriptedAgentLauncher(try fixtures.map(Fixtures.scriptedSession))
         let engines = Engines(faces: false)
         let environment = Bench.environment(in: folder, agents: launcher, engines: engines, picture: picture)
-        let document = SessionDocument(environment: environment)
+        let document = TestDocument(environment: environment)
         return Desk(document: document, launcher: launcher, engines: engines, folder: folder)
     }
 
@@ -58,7 +58,7 @@ import Testing
         let desk = try desk(in: folder)
         let launcher = ScriptedAgentLauncher(try fixtures.map(Fixtures.scriptedSession))
         let environment = Bench.environment(in: folder, agents: launcher, engines: desk.engines)
-        let document = SessionDocument(environment: environment)
+        let document = TestDocument(environment: environment)
         try document.read(from: file, ofType: Self.type)
         document.fileURL = file
         document.fileType = Self.type
@@ -186,7 +186,7 @@ import Testing
         let again = try await opened(desk.file, in: desk.folder)
         #expect(again.package.history == desk.package.history, "the design itself is not damaged")
         #expect(again.session.record.agentSessions.isEmpty)
-        again.session.setPinned(true, for: again.package.history[0].id)
+        again.session.setKept(true, for: again.package.history[0].id)
         try await again.document.autosaveNow()
         #expect(try JSONDecoder().decode(SessionRecord.self, from: Data(contentsOf: record)) == again.session.record)
     }
@@ -311,7 +311,7 @@ import Testing
     @Test func undoIsOffWhileATurnRunsAndMovesTheDesignAfterwards() async throws {
         let folder = try Fixtures.temporaryFolder("document")
         let launcher = try ScriptedAgentLauncher(fixtures: "block-claude", pace: .milliseconds(2))
-        let document = SessionDocument(environment: Bench.environment(in: folder, agents: launcher, engines: Engines(faces: false)))
+        let document = TestDocument(environment: Bench.environment(in: folder, agents: launcher, engines: Engines(faces: false)))
         let desk = Desk(document: document, launcher: launcher, engines: Engines(faces: false), folder: folder)
         desk.session.start()
         try await desk.turn(firstPrompt)
@@ -434,6 +434,12 @@ import Testing
         await bench.session.close()
         #expect(FileManager.default.fileExists(atPath: bench.workingFolder.appending(component: "AGENTS.md").path))
     }
+}
+
+/// A document that saves only when a test says so. The system otherwise autosaves an edited
+/// document a few seconds after a change, and on a slow machine that lands in the middle of a test.
+final class TestDocument: SessionDocument {
+    override func scheduleAutosaving() {}
 }
 
 extension NSDocument {

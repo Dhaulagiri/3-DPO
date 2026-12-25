@@ -58,11 +58,15 @@ final class WindowModel {
     /// The same to be read aloud.
     func spoken(_ toolkitText: String) -> String { state.units.spokenText(fromToolkit: plain(toolkitText)) }
 
+    /// The side the standard views and the words for sides take as the front of the part on screen.
+    var front: PartSide { state.mesh?.front ?? .usualFront }
+
     /// "Flat face facing the front" for "Flat face facing -Y", with the words of the standard views.
     private func plain(_ toolkitText: String) -> String {
-        let sides = ["-Y": "the front", "+Y": "the back", "-X": "the left", "+X": "the right", "+Z": "up", "-Z": "down"]
+        let front = front
+        let sides = [front.rawValue: "the front", front.back.rawValue: "the back", front.left.rawValue: "the left", front.right.rawValue: "the right", "+Z": "up", "-Z": "down"]
         return toolkitText.replacing(/facing ([+-][XYZ])\b/) { "facing \(sides[String($0.output.1)]!)" }
-            // The toolkit writes British English, and the app American.
+            // Its checks have names in British spelling, and designs saved earlier have such sentences.
             .replacing("colour", with: "color").replacing("Colour", with: "Color")
     }
 

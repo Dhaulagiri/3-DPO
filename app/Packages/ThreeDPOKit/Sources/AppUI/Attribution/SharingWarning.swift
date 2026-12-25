@@ -29,8 +29,8 @@ public struct SharingWarning {
         let model = source.title.map { "“\($0)”" } ?? "the imported model"
         title = words.terms.sharing == .unknown
             ? "This design is made from \(model), which may not be yours to share"
-            : "The licence of \(model) does not let you share this design"
-        var parts = ["It is made from a model" + (source.designer.map { " by \($0)" } ?? "") + ". Licence: \(words.name)."]
+            : "The license of \(model) does not let you share this design"
+        var parts = ["It is made from a model" + (source.designer.map { " by \($0)" } ?? "") + ". License: \(words.name)."]
         parts.append(words.lines.joined(separator: " "))
         parts.append("Go on only if this is for your own use, or you have the designer’s permission.")
         message = parts.joined(separator: "\n\n")
@@ -38,7 +38,7 @@ public struct SharingWarning {
 
     /// What a shortcut says in place of asking. It has nobody to ask, so it does not go on.
     public var refusal: String {
-        "\(title). A shortcut cannot ask you about that, so nothing was exported. Do it in the design’s window, which shows the licence and lets you decide."
+        "\(title). A shortcut cannot ask you about that, so nothing was exported. Do it in the design’s window, which shows the license and lets you decide."
     }
 
     /// Return and Escape both leave without sharing.

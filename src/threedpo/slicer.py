@@ -20,7 +20,7 @@ from .config import Config, too_many_filaments
 from .design import bed_size
 from .headless import TIMEOUT_SECONDS
 from .modelfile import ModelFileError
-from .presets import PresetLibrary, apply_overrides, supports_in, use_supports
+from .presets import PresetLibrary, apply_overrides, purge_into_infill, supports_in, use_supports
 
 # Failures that can come from the project a model is put in, or from where the model is in it: those
 # from before slicing starts, and an object that is off the bed. The rest would fail in any case.
@@ -92,7 +92,9 @@ def slice_model(
     if problem := too_many_filaments(len(wanted), printing.slots):  # the build checked this too, but printer.toml may have changed since
         raise SliceError(f"The design needs {problem}.")
     if auto_orient and listed:
-        raise SliceError("A design in several colours is printed the way up it was modelled. Turn it in the design instead.")
+        raise SliceError("A design in several colors is printed the way up it was modeled. Turn it in the design instead.")
+    if len(wanted) > 1:
+        purge_into_infill(presets["process"])
     filaments = [library.flatten("filament", library.resolve("filament", slot["name"], machine)) for slot in wanted]
     for preset in filaments:
         apply_overrides({"process": presets["process"], "filament": preset, "machine": presets["machine"]}, overrides or {})
@@ -124,8 +126,8 @@ def slice_model(
     result = json.loads(result_file.read_text())
     if listed and result.get("return_code") == NOTHING_ON_THE_BED:
         raise SliceError(
-            f"The part and the prime tower do not both fit on the {config.model}. Printing in several colours needs room beside the part"
-            f" for the tower. Make the part smaller, or in one colour. See {log}."
+            f"The part and the prime tower do not both fit on the {config.model}. Printing in several colors needs room beside the part"
+            f" for the tower. Make the part smaller, or in one color. See {log}."
         )
     if result.get("return_code") != 0 or not output.is_file():
         raise SliceError(f"Slicing failed: {result.get('error_string', 'unknown error')}{_sandbox_hint(log)} See {log}.")

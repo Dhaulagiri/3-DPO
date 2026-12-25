@@ -42,7 +42,7 @@ private struct GeneralSettings: View {
         Section {
             Picker("Units", selection: Binding { model.units } set: { model.choose($0) }) {
                 Text("Imperial (inches, feet)").tag(DisplayUnits.imperial)
-                Text("Metric (millimetres, metres)").tag(DisplayUnits.metric)
+                Text("Metric (millimeters, meters)").tag(DisplayUnits.metric)
             }
             .pickerStyle(.radioGroup)
         } footer: {

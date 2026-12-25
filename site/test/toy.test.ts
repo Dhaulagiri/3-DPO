@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
+import { axes, cornerView, openingView } from '../src/lib/camera.ts';
 import { faceName } from '../src/lib/solid.ts';
 import { readToy, sizeOfBox, toyLabel, toys, type ToyName } from '../src/lib/toy.ts';
 
@@ -15,14 +16,15 @@ const packed = (toy: ToyName, chosen: number) => {
 };
 const read = (toy: ToyName, chosen: number) =>
   readToy(new Uint8Array(gunzipSync(packed(toy, chosen))).buffer);
+const designSource = (toy: ToyName) =>
+  readFileSync(new URL(`../../designs/${designs[toy].name}/part.py`, import.meta.url), 'utf8');
 const near = (a: number, b: number, slack: number, what: string) =>
   assert.ok(Math.abs(a - b) <= slack, `${what}: ${a}, not ${b}`);
 
 /** The design's own measurements, read out of the Python. */
 const inDesign = (toy: ToyName) => {
-  const design = readFileSync(new URL(`../../designs/${designs[toy].name}/part.py`, import.meta.url), 'utf8');
   return Object.fromEntries(
-    [...design.matchAll(/^([A-Z_]+) = ([\d.]+)  # /gm)].map(([, name, value]) => [name, Number(value)]),
+    [...designSource(toy).matchAll(/^([A-Z_]+) = ([\d.]+)  # /gm)].map(([, name, value]) => [name, Number(value)]),
   );
 };
 
@@ -78,6 +80,22 @@ for (const toy of ['dinosaur', 'bee'] as const) {
     near(volume, header.volume, header.volume * 0.01, 'the volume');
   });
 }
+
+test('each toy opens from the front its design marks', () => {
+  const lens = { width: 640, height: 600, top: 64, right: 72, bottom: 136, left: 48 };
+  for (const toy of ['dinosaur', 'bee'] as const) {
+    const front = designSource(toy).match(/^FRONT = "(.*?)"/m)?.[1];
+    for (const chosen of toys[toy].choice.values) {
+      const solid = read(toy, chosen);
+      assert.equal(solid.front, front);
+      const { back } = axes(openingView(solid, lens));
+      assert.ok(-back[1] > 0.85, `the ${toy} is seen from ${back}`);
+      assert.ok(back[0] > 0.3 && back[2] > 0.3, 'from a little above and to one side');
+    }
+  }
+  const { box } = read('bee', 3);
+  assert.deepEqual(openingView({ box }, lens), cornerView(box, lens));
+});
 
 test('longer horns are longer', () => {
   const tips = toys.dinosaur.choice.values.map((horns) => {

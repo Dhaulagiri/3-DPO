@@ -87,12 +87,20 @@ def test_the_apps_instructions_name_controls_by_their_labels():
     assert "never by its name in the code" in text
 
 
+def test_the_apps_instructions_say_when_to_mark_a_front():
+    text = " ".join(app_instructions("tray").split())
+
+    assert 'If the part has a front, such as a creature, a sign or a stand, add `FRONT = "-Y"`' in text
+    assert "Else leave it out" in text
+
+
 def test_the_apps_instructions_say_when_to_read_the_guide_to_colours():
     text = app_instructions("tray")
 
     assert text.count("`COLOR-GUIDE.md`") == 1 and "in more than one colour, read `COLOR-GUIDE.md`" in text
     assert "`colour changes`" in text and "offer a cheaper layout" in text
-    assert len(text.splitlines()) <= 145, "what does not fit belongs in the guide"
+    assert "its height sets the cost, not its size" in text
+    assert len(text.splitlines()) <= 149, "what does not fit belongs in the guide"
 
 
 def test_the_app_can_ask_for_its_templates_as_json():

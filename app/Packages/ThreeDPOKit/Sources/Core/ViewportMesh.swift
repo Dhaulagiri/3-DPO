@@ -19,6 +19,8 @@ import simd
 ///
 /// **Bodies.** A design in several colours names its bodies in the header, and each face says which
 /// one it is on. Nothing in the file says so for any other part.
+///
+/// **The front.** A design that says which side is its front has that side in the header.
 public struct ViewportMesh: Sendable, Equatable {
     /// What a body is called, and the colour it is printed in, `#RRGGBB`, if it has one.
     public struct Body: Codable, Hashable, Sendable {
@@ -96,6 +98,8 @@ public struct ViewportMesh: Sendable, Equatable {
     public let edges: [Edge]
     /// The bodies of a design in several colours. Otherwise empty.
     public let bodies: [Body]
+    /// The side the design says is its front. `nil` if it does not say.
+    public let front: PartSide?
     public let vertexCount: Int
     public let triangleCount: Int
     public let edgePointCount: Int
@@ -159,6 +163,7 @@ public struct ViewportMesh: Sendable, Equatable {
         isCAD = header.cad
         faces = header.faces
         bodies = header.bodies ?? []
+        front = header.front
         edges = header.edges.map {
             Edge(index: $0.index, pointStart: $0.pointStart, pointCount: $0.pointCount, faces: $0.faces ?? [],
                  seam: $0.seam ?? false, smooth: $0.smooth ?? false, derived: $0.derived ?? false)
@@ -242,7 +247,7 @@ public struct ViewportMesh: Sendable, Equatable {
     /// Builds a mesh from arrays, producing the same bytes the Python writer would.
     public init(
         positions: [SIMD3<Float>], normals: [SIMD3<Float>], indices: [UInt32], faces: [Face],
-        edgePoints: [SIMD3<Float>] = [], edges: [Edge] = [], bodies: [Body] = [], isCAD: Bool
+        edgePoints: [SIMD3<Float>] = [], edges: [Edge] = [], bodies: [Body] = [], front: PartSide? = nil, isCAD: Bool
     ) throws {
         guard positions.count == normals.count else { throw FormatError.inconsistent("one normal per vertex") }
         guard indices.count % 3 == 0 else { throw FormatError.inconsistent("three indices per triangle") }
@@ -273,7 +278,7 @@ public struct ViewportMesh: Sendable, Equatable {
             vertexCount: positions.count, triangleCount: indices.count / 3, edgePointCount: edgePoints.count,
             buffers: buffers,
             bounds: [[low.x, low.y, low.z].map(Double.init), [high.x, high.y, high.z].map(Double.init)],
-            units: "mm", bodies: bodies.isEmpty ? nil : bodies)
+            units: "mm", bodies: bodies.isEmpty ? nil : bodies, front: front)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         var headerData = try encoder.encode(header)
@@ -316,6 +321,7 @@ public struct ViewportMesh: Sendable, Equatable {
         var bounds: [[Double]]
         var units: String?
         var bodies: [Body]?
+        var front: PartSide?
     }
 }
 

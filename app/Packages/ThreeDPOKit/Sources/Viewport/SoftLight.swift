@@ -27,6 +27,12 @@ final class SoftLight {
         }
         return sky + lamp
     }()
+    /// The same for a part with its front on that side: the room turns with it, so that no part is
+    /// opened from its dark side.
+    static func directions(front: PartSide?) -> [SIMD4<Float>] {
+        (0..<(front ?? .usualFront).quarterTurns).reduce(directions) { turned, _ in turned.map { SIMD4(-$0.y, $0.x, $0.z, $0.w) } }
+    }
+
     /// From the left and a little behind the viewer of the usual corner view.
     static let lampDirection = simd_normalize(SIMD3<Float>(-0.62, -0.55, 1.15))
 
@@ -41,7 +47,7 @@ final class SoftLight {
               let texture = Self.texture(side: Self.side, count: Self.directions.count, device: renderer.device),
               let commands = renderer.queue.makeCommandBuffer() else { return }
         var bounds = Self.bounds(of: geometry.mesh)
-        for (slice, direction) in Self.directions.enumerated() {
+        for (slice, direction) in Self.directions(front: geometry.mesh.front).enumerated() {
             let pass = MTLRenderPassDescriptor()
             pass.depthAttachment.texture = texture
             pass.depthAttachment.slice = slice

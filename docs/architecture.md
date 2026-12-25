@@ -20,7 +20,7 @@ app/
     Sources/ToolRelay/       what the helper does, as a library
     Sources/ToolRelayCLI/    the helper's command line
     Sources/Viewport/        Metal view, camera, picking
-    Sources/MeshImport/      reading model files: metadata and licences
+    Sources/MeshImport/      reading model files: metadata and licenses
     Sources/Session/         one design's life: turns, builds, iterations
     Sources/AppUI/           SwiftUI views and menu commands
     Sources/TestSupport/     scripted agent, fake engine, fake link opener, recorded sessions
@@ -59,7 +59,11 @@ Its steps run side by side: the toolkit's tests while the package is built, then
 
 `Tests/ArchitectureTests` also reads the package's sources for mistakes that have been made more than once, such as starting a process without `ChildProcess` or reading a file as a mapping. `AGENTS.md` lists each of these rules with the check that enforces it.
 
-Tests never start a real agent, slicer or print. Agent sessions are played back from recordings in `Sources/TestSupport/Fixtures`; `scripts/redact_recording.py` scrubs a new recording before it is committed, and `--check` says whether one is clean.
+Tests never start a real agent or print. Agent sessions are played back from recordings in `Sources/TestSupport/Fixtures`; `scripts/redact_recording.py` scrubs a new recording before it is committed, and `--check` says whether one is clean.
+
+Most tests slice with a stand-in for Bambu Studio (`tests/stand_in_slicer.py`). A few slice with the real program, because only it can show what Bambu Studio does with a project, such as whether it flushes between two colours of one filament. They skip themselves where Bambu Studio is not installed. When a question about the slicer comes up, answer it with one more of these tests, not by slicing by hand.
+
+GitHub checks every push and pull request too (`.github/workflows/check.yml`), with the Bambu Studio version the toolkit is written against installed (`.github/actions/bambu-studio`), so the real-slice tests run there as well. At every push the toolkit's tests and the real slices run on an Intel Mac with macOS 26, which GitHub has plenty of. The whole of `scripts/check.sh` needs macOS 27, which only GitHub's Apple-chip Macs have, and those are often all busy, so it runs there only when started by hand from the Actions tab (Check, Run workflow). It runs on the owner's Mac before every merge. It checks the site as well. Upgrading Bambu Studio means changing its version in that action and on the Mac together.
 
 ### The UI tests
 
@@ -79,7 +83,7 @@ macOS asks for your password or Touch ID, perhaps twice. 3-DPO then opens and cl
 
 `scripts/acceptance.sh claude|codex <report-folder>` runs these steps inside the app with a live agent; `--rehearse` plays the agent's part with a stand-in. A live run uses your own Claude or Codex plan.
 
-1. New design from the prompt "A small-parts tray, 100 x 60 x 25 mm, with three compartments." The part appears, every check passes, and time, grams and metres show.
+1. New design from the prompt "A small-parts tray, 100 x 60 x 25 mm, with three compartments." The part appears, every check passes, and time, grams and meters show.
 2. Raise one parameter with its stepper. A new iteration appears and the figures update within 3 seconds.
 3. Click a face, choose Ask About This, and ask for a change to that feature. `scripts/acceptance/features.py` checks that the feature changed as asked and that the part's outer size did only what was expected.
 4. Go back two iterations. A new iteration appears on top; none is removed.

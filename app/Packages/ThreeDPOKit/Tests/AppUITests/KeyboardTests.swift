@@ -89,7 +89,7 @@ import Testing
         window.state.units = .metric
         window.state.previewing = window.state.iterations[0].id
         await window.settle()
-        #expect(surface.accessibilityValue() as? String == "100 by 60 by 25 millimetres, 6 faces, an earlier iteration")
+        #expect(surface.accessibilityValue() as? String == "100 by 60 by 25 millimeters, 6 faces, an earlier iteration")
         window.state.mesh = nil
         await window.settle()
         #expect(surface.accessibilityValue() as? String == "No part yet")

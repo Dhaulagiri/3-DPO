@@ -51,7 +51,7 @@ extension Session {
     /// one iteration. The reply is the agent's to read, so it is in millimetres.
     func changeModelForAgent(_ tool: String, _ arguments: JSONValue) async -> ToolResult {
         guard let operation = Self.operation(tool, arguments) else {
-            return ToolResult(isError: true, text: "The arguments are not what \(tool) takes. Lengths are plain numbers in millimetres.")
+            return ToolResult(isError: true, text: "The arguments are not what \(tool) takes. Lengths are plain numbers in millimeters.")
         }
         await prepare()
         guard let engine else { return ToolResult(isError: true, text: "The design is not ready yet.") }

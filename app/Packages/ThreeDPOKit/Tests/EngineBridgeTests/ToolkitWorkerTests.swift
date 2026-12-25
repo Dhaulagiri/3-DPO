@@ -96,6 +96,22 @@ enum Toolkit {
             try await engine.apply(overrides: ["WIDTH": .number(18)])
             let written = try await engine.parameters()
             #expect(written.parameters.first { $0.name == "WIDTH" }?.value == .number(18))
+
+            // The clip has no front until its code marks one.
+            #expect(report.mesh.front == nil && live.mesh.front == nil)
+            let script = engine.design.script, code = try String(contentsOf: script, encoding: .utf8)
+            try (code + "\nFRONT = \"+X\"\n").write(to: script, atomically: true, encoding: .utf8)
+            guard case .built(let marked) = try await engine.liveRebuild(overrides: [:]) else {
+                Issue.record("the clip with a front did not build")
+                return
+            }
+            #expect(marked.mesh.front == .plusX)
+            try (code + "\nFRONT = \"forward\"\n").write(to: script, atomically: true, encoding: .utf8)
+            guard case .failed(let refused) = try await engine.fullBuild(BuildOptions()) else {
+                Issue.record("a front that is no side was taken")
+                return
+            }
+            #expect(refused.message.contains("FRONT is 'forward'. It must be the side"))
         }
     }
 

@@ -54,6 +54,7 @@ from .bodies import Printing, assign, bodies_of, saved
 from .colourcost import colour_cost
 from .config import ConfigError, load_config
 from .design import bed_size, build, is_mesh, run_design
+from .front import front_of
 from .params import apply_overrides, as_json, expect_is_parametric, extract
 from .presets import PresetError, PresetLibrary, layer_height
 from .render import render
@@ -84,6 +85,7 @@ class Last:
     part = None  # a build123d part, or a trimesh mesh for a mesh design
     bodies = []  # of a design in several colours
     listed = []  # the same, as the replies have them
+    front = None  # the side the design marks as its front
     param_faces = None  # which faces each parameter moves, known after a full build only
 
 
@@ -94,22 +96,23 @@ def op_live(request: dict) -> dict:
     started = time.perf_counter()
     script = _script(Path(_need(request, "design")))
     mesh_out = Path(_need(request, "mesh_out"))
-    part, _ = run_design(script, _overrides(request))
+    part, namespace = run_design(script, _overrides(request))
+    front = front_of(namespace)
     ran = time.perf_counter() - started
     bodies = [] if is_mesh(part) else bodies_of(part)
     printing = _printing(script.parent)
     listed, filaments = assign(bodies, printing)
     if is_mesh(part):
-        faces_written, triangles = viewport.write_mesh(part, mesh_out, str(script))
+        faces_written, triangles = viewport.write_mesh(part, mesh_out, str(script), front)
         size, volume = part.extents.tolist(), float(part.volume)
     else:
-        faces_written, triangles = viewport.write_cad(part, mesh_out, str(script), bodies, listed)
+        faces_written, triangles = viewport.write_cad(part, mesh_out, str(script), bodies, listed, front)
         box = part.bounding_box()
         size, volume = [box.size.X, box.size.Y, box.size.Z], None  # the full build measures the volume
     cost = colour_cost(bodies, listed, printing.layer, script.parent / "out")
-    Last.part, Last.bodies, Last.listed, Last.param_faces = part, bodies, listed, None
+    Last.part, Last.bodies, Last.listed, Last.front, Last.param_faces = part, bodies, listed, front, None
     return {
-        "bodies": listed, "filaments": filaments, "colour_cost": cost.as_json() if cost else None,
+        "bodies": listed, "filaments": filaments, "colour_cost": cost.as_json() if cost else None, "front": front,
         "faces": faces_written, "triangles": triangles, "size": [round(v, 3) for v in size], "volume": volume,
         "seconds": {"exec": ran, "total": time.perf_counter() - started},
     }
@@ -123,7 +126,7 @@ def op_full(request: dict) -> dict:
     mesh_out = Path(_need(request, "mesh_out"))
     config, (bed, layer) = load_config(workdir), _printer(workdir)
     result, part = build(script, folder / "out", bed, mesh_out=mesh_out, supports=config.supports, printing=Printing.of(config, layer))
-    Last.part, Last.listed, Last.param_faces = part, result.bodies, None
+    Last.part, Last.listed, Last.front, Last.param_faces = part, result.bodies, result.front, None
     Last.bodies = bodies_of(part) if result.bodies else []
     seconds = dict(result.seconds)
 
@@ -139,7 +142,7 @@ def op_full(request: dict) -> dict:
     if request.get("render"):
         at = time.perf_counter()
         size_text = " x ".join(f"{v:g}" for v in result.size)
-        preview = render(part, f"{result.name}: {size_text} mm", folder / "out" / "preview.png", result.bodies)
+        preview = render(part, f"{result.name}: {size_text} mm", folder / "out" / "preview.png", result.bodies, result.front)
         seconds["preview"] = time.perf_counter() - at
 
     at = time.perf_counter()
@@ -154,7 +157,7 @@ def op_full(request: dict) -> dict:
         "name": result.name, "size": list(result.size), "volume_mm3": result.volume_mm3, "solids": result.solids,
         "triangles": result.triangles, "checks": checks, "failed": any(check["status"] == "fail" for check in checks),
         "stl": str(result.stl), "step": str(result.step) if result.step else None, "preview": str(preview) if preview else None,
-        "bodies": result.bodies, "filaments": result.filaments, "colour_cost": result.colour_cost,
+        "bodies": result.bodies, "filaments": result.filaments, "colour_cost": result.colour_cost, "front": result.front,
         "faces": result.faces, "viewport_triangles": result.viewport_triangles, "param_faces": param_faces,
         "face_list": face_list, "seconds": seconds,
     }
@@ -183,7 +186,7 @@ def op_describe(request: dict) -> dict:
     if is_mesh(part):
         text, label = faces.describe_point(part, point, normal)
         reply = {"label": label, "text": text, "signature": {"type": "point", "vec": list(point or [0, 0, 0])}, "body": None}
-        return reply | ({"spot": spots.describe_on_mesh(part, point, normal)} if wants_spot else {})
+        return reply | ({"spot": spots.describe_on_mesh(part, point, normal, Last.front)} if wants_spot else {})
     number = _need(request, "face")
     all_faces = part.faces()
     if not isinstance(number, int) or not 0 <= number < len(all_faces):
@@ -205,7 +208,7 @@ def op_describe(request: dict) -> dict:
     if wants_spot:
         effects = Last.param_faces
         moved_by = None if effects is None else [effect["parameter"] for effect in effects if number in effect["faces"]]
-        reply["spot"] = spots.describe(part, number, point, body and f"belongs {body}", moved_by)
+        reply["spot"] = spots.describe(part, number, point, body and f"belongs {body}", moved_by, Last.front)
     return reply
 
 
