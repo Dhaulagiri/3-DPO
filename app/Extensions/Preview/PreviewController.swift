@@ -8,7 +8,7 @@ import SwiftUI
 /// The space-bar preview of a saved design. What it shows is `DesignPreview`, from the picture in
 /// the package and the record of its current iteration; no code in the design is run or read.
 final class PreviewController: NSViewController, QLPreviewingController {
-    private static let log = Logger(subsystem: "local.3dpo.design", category: "preview")
+    private static let log = Logger(subsystem: "io.github.dhaulagiri.3dpo.design", category: "preview")
 
     override func loadView() { view = NSView(frame: NSRect(x: 0, y: 0, width: 560, height: 640)) }
 

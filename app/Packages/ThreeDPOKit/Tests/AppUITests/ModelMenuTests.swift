@@ -8,7 +8,7 @@ import Testing
 /// Choosing an agent's model, in Settings and in the request field.
 @MainActor @Suite(.serialized) struct ModelMenuTests {
     private func models(_ ask: @escaping @Sendable (AgentKind) async throws -> [AgentModel]) -> (AgentModels, UserDefaults) {
-        let defaults = UserDefaults(suiteName: "local.3dpo.tests.\(UUID().uuidString)")!
+        let defaults = UserDefaults(suiteName: "io.github.dhaulagiri.3dpo.tests.\(UUID().uuidString)")!
         return (AgentModels(AgentModelSettings(defaults: defaults), ask: ask), defaults)
     }
 

@@ -206,7 +206,7 @@ struct AppEnvironment {
         if let folder = value(of: rehearsalVariable) { return URL(filePath: folder).appending(component: "Designs") }
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
-        return caches.appending(components: Bundle.main.bundleIdentifier ?? "local.3dpo.app", "Designs")
+        return caches.appending(components: Bundle.main.bundleIdentifier ?? "io.github.dhaulagiri.3dpo", "Designs")
     }
 
     // MARK: the stand-ins
@@ -217,7 +217,7 @@ struct AppEnvironment {
     var recordedLinks: [URL]? { (links as? RecordingLinkOpener)?.asked ?? (links as? FakeLinkOpener)?.opened }
 
     /// Keys saved in a scripted launch are gone with it, and so is what was chosen.
-    private static let scriptedDefaults = UserDefaults(suiteName: "local.3dpo.scripted.\(ProcessInfo.processInfo.processIdentifier)") ?? .standard
+    private static let scriptedDefaults = UserDefaults(suiteName: "io.github.dhaulagiri.3dpo.scripted.\(ProcessInfo.processInfo.processIdentifier)") ?? .standard
     private static let scriptedAccess = AgentAccessSettings(defaults: scriptedDefaults, keys: MemoryKeyStore())
     private static let scriptedModels = AgentModelSettings(defaults: scriptedDefaults)
 

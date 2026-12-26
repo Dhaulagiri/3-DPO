@@ -32,7 +32,7 @@ enum ScriptedInstall {
         return configuration
     }
 
-    private static let choices = "local.3dpo.scripted.install.\(ProcessInfo.processInfo.processIdentifier)"
+    private static let choices = "io.github.dhaulagiri.3dpo.scripted.install.\(ProcessInfo.processInfo.processIdentifier)"
 
     static let installer: ProgramInstaller? = {
         guard let folder else { return nil }

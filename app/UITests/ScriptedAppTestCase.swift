@@ -25,7 +25,7 @@ class ScriptedAppTestCase: XCTestCase {
     func launch(standIn: Bool = false, opening file: String? = nil) throws {
         continueAfterFailure = false
         // Launching would end a copy that is already open, with whatever is unsaved in it.
-        if !hasLaunched, !NSRunningApplication.runningApplications(withBundleIdentifier: "local.3dpo.app").isEmpty {
+        if !hasLaunched, !NSRunningApplication.runningApplications(withBundleIdentifier: "io.github.dhaulagiri.3dpo").isEmpty {
             XCTFail("3-DPO is open. Save your designs and quit it, then run the tests again.")
             throw XCTSkip("3-DPO is open.")
         }

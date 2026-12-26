@@ -19,7 +19,7 @@ import Testing
 
         init() throws {
             root = try Fixtures.temporaryFolder("installs").resolvingSymlinksInPath()
-            unchecked = UncheckedPrograms(defaults: UserDefaults(suiteName: "local.3dpo.tests.\(UUID().uuidString)")!)
+            unchecked = UncheckedPrograms(defaults: UserDefaults(suiteName: "io.github.dhaulagiri.3dpo.tests.\(UUID().uuidString)")!)
             for folder in [applications, home, scratch] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
         }
         deinit { try? FileManager.default.removeItem(at: root) }

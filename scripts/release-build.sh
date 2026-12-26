@@ -67,11 +67,11 @@ find "$contents/Resources/python" -type f \( -name '*.so' -o -name '*.dylib' \) 
     | xargs -0 codesign --force --options runtime "$timestamp" --sign "$identity" 2> "$repo/app/build/signing.log" \
     || { cat "$repo/app/build/signing.log" >&2; fail "The libraries could not be signed."; }
 if [ "$identity" = - ]; then
-    sign --identifier local.3dpo.app.python --entitlements "$repo/scripts/release/python-adhoc.entitlements" "$contents/Resources/python/bin/python3"
+    sign --identifier io.github.dhaulagiri.3dpo.python --entitlements "$repo/scripts/release/python-adhoc.entitlements" "$contents/Resources/python/bin/python3"
 else
-    sign --identifier local.3dpo.app.python "$contents/Resources/python/bin/python3"
+    sign --identifier io.github.dhaulagiri.3dpo.python "$contents/Resources/python/bin/python3"
 fi
-sign --identifier local.3dpo.app.tool-relay "$contents/MacOS/3dpo-tool-relay"
+sign --identifier io.github.dhaulagiri.3dpo.tool-relay "$contents/MacOS/3dpo-tool-relay"
 for name in Thumbnail Preview; do
     sign --entitlements "$repo/app/Extensions/$name/$name.entitlements" "$contents/PlugIns/$name.appex"
 done

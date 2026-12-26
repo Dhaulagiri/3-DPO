@@ -12,7 +12,7 @@ import Testing
     private func model(
         _ setup: AppSetup = SetupFixtures.setup(), catalogue: PrinterCatalogue? = SetupFixtures.catalogue, chosen: Chosen = Chosen()
     ) -> (SettingsModel, UserDefaults) {
-        let defaults = UserDefaults(suiteName: "local.3dpo.tests.\(UUID().uuidString)")!
+        let defaults = UserDefaults(suiteName: "io.github.dhaulagiri.3dpo.tests.\(UUID().uuidString)")!
         let model = SettingsModel(setup: setup, defaults: defaults) { chosen.printers.append($0) }
         model.catalogue = catalogue
         model.printer = .init(design: "Parts Tray", settings: .usual)

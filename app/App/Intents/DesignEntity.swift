@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 struct DesignEntity: FileEntity, IndexedEntity {
     static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Design", numericFormat: "\(placeholder: .int) designs")
     /// `DocumentType.typeIdentifier`, spelled out: the build reads this line without running it.
-    static let supportedContentTypes = [UTType(exportedAs: "local.3dpo.design")]
+    static let supportedContentTypes = [UTType(exportedAs: "io.github.dhaulagiri.3dpo.design")]
     static let defaultQuery = DesignQuery()
 
     let id: FileEntityIdentifier

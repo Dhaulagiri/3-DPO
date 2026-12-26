@@ -92,7 +92,7 @@ import Testing
     }
 
     @Test func aMissingKeyIsNotMadeUpForWithTheSignIn() throws {
-        let defaults = UserDefaults(suiteName: "local.3dpo.tests.\(UUID().uuidString)")!
+        let defaults = UserDefaults(suiteName: "io.github.dhaulagiri.3dpo.tests.\(UUID().uuidString)")!
         let store = MemoryKeyStore()
         let settings = AgentAccessSettings(defaults: defaults, keys: store)
         #expect(try settings.keyToUse(for: .codex) == nil)

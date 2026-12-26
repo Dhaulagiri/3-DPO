@@ -125,7 +125,7 @@ enum SetupFixtures {
     ) -> AppSetup {
         let setup = AppSetup(report: report(missing: missing), signIn: [.claude: .unknown, .codex: codex], links: links, linksAreRecorded: recorded)
         setup.installs = Installs(installer)
-        let defaults = UserDefaults(suiteName: "local.3dpo.tests.\(UUID().uuidString)")!
+        let defaults = UserDefaults(suiteName: "io.github.dhaulagiri.3dpo.tests.\(UUID().uuidString)")!
         setup.access = AgentAccessModel(AgentAccessSettings(defaults: defaults, keys: keys))
         setup.models = AgentModels(AgentModelSettings(defaults: defaults), ask: models)
         return setup

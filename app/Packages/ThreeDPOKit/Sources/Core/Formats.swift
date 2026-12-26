@@ -3,7 +3,7 @@ import Foundation
 /// The document type. The bundle prefix is a placeholder until the owner supplies a domain.
 public enum DocumentType {
     public static let fileExtension = "3dpo"
-    public static let typeIdentifier = "local.3dpo.design"
+    public static let typeIdentifier = "io.github.dhaulagiri.3dpo.design"
     public static let typeDescription = "3-DPO Design"
 }
 

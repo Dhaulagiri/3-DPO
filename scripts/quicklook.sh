@@ -66,10 +66,10 @@ ok "the File menu has one Share menu, the app’s own"
 "$lsregister" -f "$app"
 for extension in "$app"/Contents/PlugIns/*.appex; do pluginkit -a "$extension"; done
 for name in thumbnail preview; do
-    listed() { pluginkit -mAv -i "local.3dpo.app.$name" | grep -qF "$app"; }
+    listed() { pluginkit -mAv -i "io.github.dhaulagiri.3dpo.$name" | grep -qF "$app"; }
     wait_for 10 listed || fail "the $name extension was not registered"
     # With another copy registered it would not be known whose picture this is.
-    [ "$(pluginkit -mADv -i "local.3dpo.app.$name" | grep -c appex)" = 1 ] || fail "another copy of the $name extension is registered"
+    [ "$(pluginkit -mADv -i "io.github.dhaulagiri.3dpo.$name" | grep -c appex)" = 1 ] || fail "another copy of the $name extension is registered"
 done
 ok "both extensions are registered"
 # The thumbnail service hears of it a moment later, and a request in that moment is lost.
@@ -99,7 +99,7 @@ since=$(date '+%Y-%m-%d %H:%M:%S')
 qlmanage -p "$design" > "$folder/preview.log" 2>&1 &
 pids=$!
 shown() {
-    /usr/bin/log show --style compact --start "$since" --predicate 'subsystem == "local.3dpo.design"' > "$folder/preview-extension.log"
+    /usr/bin/log show --style compact --start "$since" --predicate 'subsystem == "io.github.dhaulagiri.3dpo.design"' > "$folder/preview-extension.log"
     grep -q 'shown: .*in a window true' "$folder/preview-extension.log"
 }
 wait_for 20 shown || fail "qlmanage -p did not show the preview: see preview.log and preview-extension.log"
