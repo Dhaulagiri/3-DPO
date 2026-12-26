@@ -154,6 +154,21 @@ final class SceneRenderer: Sendable {
             draw(geometry.grid, color: colours.grid, depth: unhidden)
             uniforms.fade = .zero
         }
+        let selected = shot.highlight.flatMap(geometry.mesh.face).map { $0.triStart..<$0.triStart + $0.triCount }
+        let isColoured = !geometry.mesh.bodies.isEmpty
+        let bodies = (shot.bodyColours ?? geometry.mesh.bodies.map(\.colour)).map { style.body($0) ?? colours.part }
+        // A part in one piece takes the one colour given for it, if any.
+        let whole = isColoured ? nil : shot.bodyColours?.first.flatMap { style.body($0) }
+        func color(of body: Int?) -> SIMD4<Float> { body.flatMap { bodies.indices.contains($0) ? bodies[$0] : nil } ?? whole ?? colours.part }
+        var runs: [(Range<Int>, SIMD4<Float>, isSelected: Bool)] = []
+        for (triangles, body) in geometry.bodyRuns {
+            guard let selected, selected.overlaps(triangles) else {
+                runs.append((triangles, color(of: body), false))
+                continue
+            }
+            runs += [(triangles.lowerBound..<selected.lowerBound, color(of: body), false), (selected, colours.highlight, true),
+                     (selected.upperBound..<triangles.upperBound, color(of: body), false)]
+        }
         // The farthest first, so that a nearer one covers the lines of those behind it. The faint
         // edges of a part are what is hidden by the part itself, and not by a copy in front of it.
         let view = uniforms.view, eye = shot.camera.eye - geometry.mesh.box.centre
@@ -183,21 +198,6 @@ final class SceneRenderer: Sendable {
             encoder.setDepthStencilState(nearest)
             encoder.setVertexBuffer(geometry.positions, offset: 0, index: 0)
             encoder.setVertexBuffer(geometry.normals, offset: 0, index: 2)
-            let selected = shot.highlight.flatMap(geometry.mesh.face).map { $0.triStart..<$0.triStart + $0.triCount }
-            let isColoured = !geometry.mesh.bodies.isEmpty
-            let bodies = (shot.bodyColours ?? geometry.mesh.bodies.map(\.colour)).map { style.body($0) ?? colours.part }
-            // A part in one piece takes the one colour given for it, if any.
-            let whole = isColoured ? nil : shot.bodyColours?.first.flatMap { style.body($0) }
-            func color(of body: Int?) -> SIMD4<Float> { body.flatMap { bodies.indices.contains($0) ? bodies[$0] : nil } ?? whole ?? colours.part }
-            var runs: [(Range<Int>, SIMD4<Float>, isSelected: Bool)] = []
-            for (triangles, body) in geometry.bodyRuns {
-                guard let selected, selected.overlaps(triangles) else {
-                    runs.append((triangles, color(of: body), false))
-                    continue
-                }
-                runs += [(triangles.lowerBound..<selected.lowerBound, color(of: body), false), (selected, colours.highlight, true),
-                         (selected.upperBound..<triangles.upperBound, color(of: body), false)]
-            }
             for (triangles, color, isSelected) in runs where !triangles.isEmpty {
                 let mark = style.selection
                 uniforms.hatch = isColoured && isSelected ? SIMD4(colours.edge.x, colours.edge.y, colours.edge.z, mark.pitch * shot.scale) : .zero
