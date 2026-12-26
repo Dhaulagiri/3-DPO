@@ -12,6 +12,7 @@ import Testing
         "EngineBridge": ["Core"],
         "Viewport": ["Core"],
         "MeshImport": ["Core"],
+        "BambuCloud": ["Core"],
         "ToolRelay": ["Core"],
         "ToolRelayCLI": ["ToolRelay"],
         "Session": ["Core", "DesignDocument", "AgentKit", "EngineBridge", "MeshImport"],

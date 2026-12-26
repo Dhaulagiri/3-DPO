@@ -16,6 +16,7 @@ let package = Package(
         .library(name: "ToolRelay", targets: ["ToolRelay"]),
         .library(name: "Viewport", targets: ["Viewport"]),
         .library(name: "MeshImport", targets: ["MeshImport"]),
+        .library(name: "BambuCloud", targets: ["BambuCloud"]),
         .library(name: "Session", targets: ["Session"]),
         .library(name: "AppUI", targets: ["AppUI"]),
         .library(name: "TestSupport", targets: ["TestSupport"]),
@@ -28,6 +29,7 @@ let package = Package(
         .target(name: "EngineBridge", dependencies: ["Core"]),
         .target(name: "Viewport", dependencies: ["Core"]),
         .target(name: "MeshImport", dependencies: ["Core"]),
+        .target(name: "BambuCloud", dependencies: ["Core"]),
         // The relay's code is a library so that the package and the Xcode project can each wrap
         // it in a one-line executable without sharing a source file.
         .target(name: "ToolRelay", dependencies: ["Core"]),
@@ -48,6 +50,7 @@ let package = Package(
         .testTarget(name: "ToolRelayTests", dependencies: ["ToolRelay", "TestSupport"]),
         .testTarget(name: "ViewportTests", dependencies: ["Viewport", "TestSupport"], resources: [.copy("Resources")]),
         .testTarget(name: "MeshImportTests", dependencies: ["MeshImport", "TestSupport"]),
+        .testTarget(name: "BambuCloudTests", dependencies: ["BambuCloud", "TestSupport"]),
         .testTarget(name: "SessionTests", dependencies: ["Session", "TestSupport"]),
         .testTarget(name: "AppUITests", dependencies: ["AppUI", "Session", "TestSupport"], exclude: ["ReferenceImages"]),
         .testTarget(name: "TestSupportTests", dependencies: ["TestSupport"]),

@@ -21,6 +21,7 @@ app/
     Sources/ToolRelayCLI/    the helper's command line
     Sources/Viewport/        Metal view, camera, picking
     Sources/MeshImport/      reading model files: metadata and licenses
+    Sources/BambuCloud/      the user's Bambu account: signing in, and the filaments in their AMS
     Sources/Session/         one design's life: turns, builds, iterations
     Sources/AppUI/           SwiftUI views and menu commands
     Sources/TestSupport/     scripted agent, fake engine, fake link opener, recorded sessions
@@ -39,7 +40,7 @@ One package with a target per module keeps almost all code testable with `swift 
 | Module | May import |
 |---|---|
 | Core | nothing |
-| DesignDocument, AgentKit, EngineBridge, Viewport, MeshImport | Core |
+| DesignDocument, AgentKit, EngineBridge, Viewport, MeshImport, BambuCloud | Core |
 | ToolRelay | Core |
 | ToolRelayCLI | ToolRelay |
 | Session | Core, DesignDocument, AgentKit, EngineBridge, MeshImport |
@@ -48,6 +49,8 @@ One package with a target per module keeps almost all code testable with `swift 
 | App target | everything |
 
 `Package.swift` declares the same dependencies, and `Tests/ArchitectureTests` reads every source file and fails if a module imports one it may not. Change the table, the manifest and that test together.
+
+`BambuCloud` is Swift and not part of the toolkit because the account is the app's, not a design's: one connection serves every open window, and its pass is kept in the Keychain, which only the app reaches. It uses no library: its web requests go through `URLSession`, and the printer's reports come over MQTT 3.1.1, of which it needs four packets, on a `Network.framework` connection. It only reads. It asks the printer for its state once per connection and then listens, and it sends Bambu's cloud nothing but its own name, `3-DPO/<version>`, as `AGENTS.md` rule 3 asks.
 
 `AppUI` never imports `Session`. The views read a `DesignState` and call a `DesignActions` protocol, both defined in `Core`; `Session` provides them and tests provide fixtures. `MeshImport` only reads files. Running a mesh operation goes through the worker, and storing attribution goes through the document, and both of those are done by `Session`.
 
