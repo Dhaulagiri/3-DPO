@@ -233,7 +233,7 @@ export const steps = {
  * first release; the line under the heading and the "Get 3-DPO" section both
  * follow it.
  */
-export const released: boolean = false;
+export const released: boolean = true;
 
 /** A sentence, in pieces where part of it is a link. */
 export type Text = (string | { text: string; href: string })[];
@@ -246,24 +246,35 @@ type Release = {
 };
 
 const releasesPage = { text: 'the releases page on GitHub', href: `${github.href}/releases` };
+/** The newest release, which GitHub keeps at this address. */
+const latestRelease = { text: 'the latest release on GitHub', href: `${github.href}/releases/latest` };
 
 /** The names of menus and buttons are the app's own. Check them when they change. */
 export const releaseCopy = (isReleased: boolean): Release =>
   isReleased
     ? {
-        status: [{ text: 'Download 3-DPO from the releases page on GitHub.', href: releasesPage.href }],
-        notes: [],
+        status: [{ text: 'Download 3-DPO from GitHub.', href: latestRelease.href }],
+        notes: [
+          [
+            'Earlier versions, and what changed in each, are on ',
+            releasesPage,
+            '.',
+          ],
+        ],
         guides: [
           {
             heading: 'Install',
             steps: [
-              ['Download the latest 3-DPO disk image from ', releasesPage, '.'],
+              ['Download the 3-DPO disk image from ', latestRelease, '.'],
               ['Open it and drag 3-DPO into your Applications folder.'],
               [
                 'Open 3-DPO. The first time, it checks for Bambu Studio, Bambu Connect and Claude Code or Codex, and shows you where to get any that are missing.',
               ],
               [
                 'If you have not signed in to Claude Code or Codex yet, sign in with your own account. 3-DPO uses that account.',
+              ],
+              [
+                'The second time you open it, 3-DPO asks whether to check for updates automatically. You can also choose 3-DPO > Check for Updates… at any time.',
               ],
             ],
           },

@@ -1,7 +1,8 @@
 ---
 import '../styles/site.css';
 import ProjectBar from '../components/ProjectBar.astro';
-import { github, home, moreProjects, page } from '../data/site';
+import GitHubLink from '../components/GitHubLink.astro';
+import { home, moreProjects, page } from '../data/site';
 
 interface Props {
   title?: string;
@@ -49,12 +50,12 @@ const image = new URL('/social-card.png', Astro.site);
     </a>
     <header class="wrap">
       <ProjectBar />
-      <a href={github.href}>{github.text}</a>
+      <GitHubLink />
     </header>
     <slot />
     <footer class="wrap">
       <p><a href={`${home}#projects`}>{moreProjects}</a></p>
-      <p><a href={github.href}>{github.text}</a></p>
+      <p><GitHubLink /></p>
       <p>Made by <a href={home}>Brian Runnells</a></p>
     </footer>
   </body>
@@ -67,7 +68,8 @@ const image = new URL('/social-card.png', Astro.site);
     justify-content: space-between;
     column-gap: 32px;
   }
-  header > a {
+  /* The GitHub link is its own component, so it has none of this file's scope. */
+  header > :global(a) {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
