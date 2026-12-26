@@ -31,16 +31,23 @@ case ${1:-} in
     --publish)
         version=$(setting MARKETING_VERSION)
         tag=v$version
-        [ "$(git log -1 --format=%s)" = "3-DPO $version" ] || fail "The last commit is not the release commit of $version."
         gh release view "$tag" --repo "$github" --json isDraft --jq .isDraft | grep -qx true || fail "There is no draft release $tag."
+        # The release commit is the newest one called "3-DPO <version>". Other work may have been
+        # put on top of it and pushed since; the draft was built from the release commit itself.
+        commit=$(git log --format='%H %s' HEAD | awk -v subject="3-DPO $version" 'substr($0, 42) == subject { print $1; exit }')
+        [ -n "$commit" ] || fail "There is no release commit of $version."
         git fetch -q origin main
-        [ "$(git rev-parse HEAD~1)" = "$(git rev-parse origin/main)" ] \
-            || fail "main on GitHub has moved since the release was made ready. Make it ready again."
         step "publishing $version"
-        git push origin HEAD:main || fail "GitHub refused the push to main. Nothing is published."
-        git tag -a "$tag" -m "3-DPO $version"
+        if git merge-base --is-ancestor "$commit" origin/main; then
+            echo "main on GitHub has the release commit already."
+        elif [ "$(git rev-parse HEAD)" = "$commit" ] && [ "$(git rev-parse HEAD~1)" = "$(git rev-parse origin/main)" ]; then
+            git push origin HEAD:main || fail "GitHub refused the push to main. Nothing is published."
+        else
+            fail "main on GitHub has moved since the release was made ready, without the release commit. Make it ready again."
+        fi
+        git tag -a "$tag" -m "3-DPO $version" "$commit"
         git push origin "$tag"
-        gh release edit "$tag" --repo "$github" --target "$(git rev-parse HEAD)" --draft=false --latest
+        gh release edit "$tag" --repo "$github" --target "$commit" --draft=false --latest
         echo "Published: https://github.com/$github/releases/tag/$tag"
         exit 0
         ;;
