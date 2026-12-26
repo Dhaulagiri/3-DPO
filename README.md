@@ -45,7 +45,7 @@ The `git config` line makes git remake the Xcode project after a pull, a checkou
 
 ## Making a design
 
-1. Choose File > New.
+1. Choose File > New. To start without an agent, pick one of the ready-made designs in the window and change its sizes in the Design tab.
 2. Describe the object with its measurements, for example "A small-parts tray, 4 × 2.5 × 1 in, with three compartments", and press Return. Or drop a picture on the window or on the app's Dock icon and say what to make from it: a logo or a drawing to trace, a photo of an object to copy, or a sketch with its sizes written on it.
 3. Turn the design to look at it. Click a face to ask for a change to it, or change a measurement in the Design tab.
 4. The print time and filament appear beside the design after each change. When they look right, click Send to Bambu Connect, then click Send there to start the print.
