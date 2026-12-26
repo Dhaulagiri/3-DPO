@@ -109,4 +109,4 @@ The printer stays in normal cloud mode, so Bambu Handy keeps working. Bambu Conn
 
 ## Limits
 
-One design per print, in one filament or in up to as many as the AMS has slots. An imported mesh is in one. The slicer runs with its own settings folder under `.3dpo/`, so presets you customized inside Bambu Studio are not picked up; use `--set` or `printer.toml` instead.
+One design per print, in one filament or in up to as many as the AMS has slots. An imported model starts in one, and the agent can give pieces of it colors of their own. An imported project sliced with its designer's settings keeps the filaments its designer gave it, and each can be given another color. The slicer runs with its own settings folder under `.3dpo/`, so presets you customized inside Bambu Studio are not picked up; use `--set` or `printer.toml` instead.
