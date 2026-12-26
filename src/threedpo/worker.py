@@ -241,7 +241,7 @@ def op_resolve(request: dict) -> dict:
 
 # The toolkit's modules that a part.py imports. An agent asks about them as it does about
 # build123d, instead of looking for their source with a shell command, which stops to ask the user.
-HELP_MODULES = ("meshdoc", "outlines")
+HELP_MODULES = ("meshdoc", "outlines", "sculpt")
 
 
 def op_help(request: dict) -> dict:

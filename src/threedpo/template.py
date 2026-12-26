@@ -55,9 +55,14 @@ def picture_guide() -> str:
     return (Path(__file__).parent / "templates" / "PICTURE-GUIDE.md").read_text()
 
 
+def sculpt_guide() -> str:
+    """The SCULPT-GUIDE.md the app puts beside it, for animals, figures and other organic shapes."""
+    return (Path(__file__).parent / "templates" / "SCULPT-GUIDE.md").read_text()
+
+
 def guides() -> dict[str, str]:
     """Each guide the app puts in the working folder, by its file name."""
-    return {"COLOR-GUIDE.md": color_guide(), "PICTURE-GUIDE.md": picture_guide()}
+    return {"COLOR-GUIDE.md": color_guide(), "PICTURE-GUIDE.md": picture_guide(), "SCULPT-GUIDE.md": sculpt_guide()}
 
 
 def app_templates(name: str) -> dict:

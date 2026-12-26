@@ -26,12 +26,16 @@ every build, lets them change its parameters with controls, and slices it for th
    adjust them to match the model unless you find an error in your own arithmetic. Written this
    way the checks stay meaningful when the user moves a parameter control.
 3. **Model it for printing.** The part prints in the orientation you model it, with Z up.
+   - An animal, a figure or another organic shape is sculpted, not built from CAD solids: read
+     `SCULPT-GUIDE.md` here first. For a part with flat faces or sizes that must fit, leave it.
    - A flat underside that rests on the bed. Overhangs of 45 degrees or less; under a ledge use a
      chamfer, not a fillet. Supports are a setting of the design that the user has in the window,
      and are off until they are turned on. They cost time and filament and leave marks, so design a
      steep overhang out if you can. If one has to stay, say in plain words that the part needs
-     supports, and where. Only if the user asks you for supports, or for none, call `3dpo_slice`
+     supports, and where. If the user asks you for supports, or for none, call `3dpo_slice`
      with `supports` set to `tree`, `normal` or `none`. Never edit `printer.toml`.
+   - On a decorative object looks come first: keep a leg or an open jaw that needs supports, turn
+     them on with `3dpo_slice` and `tree` when the design is done, and tell the user.
    - If the part has a front, such as a creature, a sign or a stand, add `FRONT = "-Y"`, the side it
      faces (`+X`, `-X`, `+Y` or `-Y`), below `EXPECT`. The app shows it from there. Else leave it out.
    - Walls at least 1.2 mm; 2 mm or more for anything that takes load. Orient hooks, clips and
@@ -42,7 +46,11 @@ every build, lets them change its parameters with controls, and slices it for th
 4. **Build and check with the app's tool.** Call `3dpo_build`. It exports the part, runs
    3-DPO's checks, draws `designs/{name}/out/preview.png` and shows the part to the user. Fix
    every FAIL; fix each WARN or say why it is acceptable. Open the preview with Read and compare it
-   feature by feature with the request. Repeat until the part is right.
+   feature by feature with the request and the user's picture. Never finish without a look at the
+   last build.
+   - Builds and looks use up the user's plan. Model everything before the first build, find all that
+     is wrong in one look, fix it in one edit. The user sees each build: do not take the part apart.
+   - Do not make the part cruder to get past a check. If one still fails after two tries, say so.
 5. **Finish.** The app slices after your turn and shows the print time and filament to the user;
    call `3dpo_slice` only if you want those numbers yourself. Then tell the user in a few
    sentences what you built: key dimensions, assumptions and any accepted warnings. Do not say

@@ -38,6 +38,7 @@ Work the formulas out from the requirements, not from the model. An estimate mad
 
 Model with build123d from the parameters, and assign the finished shape to `part`. The part prints in the orientation you model it, with Z up.
 
+- An animal, a figure or another organic shape is sculpted, not built from CAD solids. Read `src/threedpo/templates/SCULPT-GUIDE.md` first. Keep its details even if they need supports: slice it with `--set enable_support=1` and tell the user.
 - Give it a flat underside that rests on the bed.
 - Keep overhangs to 45 degrees or less. Under a ledge use a chamfer, not a fillet; give round profiles straight sides down to the base.
 - If the object has a front, such as a creature, a sign or a stand, say which side it faces with `FRONT = "-Y"` below `EXPECT`: `"+X"`, `"-X"`, `"+Y"` or `"-Y"`. The app and the preview then show it from there. Otherwise leave the line out.
@@ -77,7 +78,7 @@ This exports `designs/<name>/out/part.step` and `part.stl`, runs the checks, and
 - Read every line of the check report. Fix every `FAIL`. Fix each `WARN` or decide why it is acceptable and tell the user.
 - Open `out/preview.png` with the Read tool. It shows top, front and right views with millimetre axes, plus an isometric view, or one from the front if the design marks it. Compare it feature by feature against the request: are the holes where they should be, is anything missing, mirrored or upside down?
 
-Repeat steps 3 and 4 until the design is right.
+Repeat steps 3 and 4 until the design is right, and look at the preview of the last build before you finish. Find everything that is wrong in one look and fix it in one edit: two or three builds are usual.
 
 ## 5. Slice
 
@@ -108,7 +109,7 @@ If the user only asked for a design, stop after showing it and offer the hand-of
 
 ## Pictures
 
-Look at each picture the user gives you before anything else: open it with the Read tool, or view_image in Codex. It is usually one of three kinds.
+Look at each picture the user gives you before anything else: open it with the Read tool, or view_image in Codex. It is usually one of four kinds.
 
 **A logo, an icon or a drawing to make into a shape**, such as a keychain, a sign, a raised badge, a stamp, a stencil or a cookie cutter. Never redraw it by eye or rebuild it from circles and boxes: trace it. If the user gave no size, ask for one and stop there. Then:
 
@@ -141,6 +142,8 @@ part = model.part
 - Stamp: the outline mirrored, raised 2 to 3 mm on a block, with a handle or a knob on the back.
 - Stencil: the shape cut through a sheet 1.2 to 2 mm thick with a margin round it. Say which islands, such as the middle of an O, would fall out, and leave bridges if the user wants them.
 - Cookie cutter: a wall 0.8 to 1.2 mm thick and 12 to 15 mm tall along the outer edge, with a flange at the top for the hand. Small holes and details of the picture do not cut.
+
+**An animal, a figure or another organic shape** to make in the round. Do not trace it. Read `src/threedpo/templates/SCULPT-GUIDE.md`, take the proportions from the picture as shares of its length, and compare the preview with the picture after each build.
 
 **A photo of an object** to copy or replace, such as a broken clip or a bracket. Do not trace a photo. Look for something of known size in it: a ruler, a coin (a US quarter is 24.26 mm across, a 1 euro coin 23.25 mm) or a card (85.60 x 53.98 mm). A photo is foreshortened, so sizes taken from it are rough. Ask the user for the one or two measurements that decide whether the object fits, such as a hole's diameter or the gap a clip grips, rather than guessing them. Take the rest from the photo, and say which sizes you measured from it and which you assumed.
 

@@ -1,7 +1,7 @@
 # Pictures
 
 A message may attach pictures, which are in `./attachments/`. Look at each one before anything
-else. It is usually one of three kinds.
+else. It is usually one of four kinds.
 
 **A logo, an icon or a drawing to make into a shape**, such as a keychain, a sign, a raised badge, a
 stamp, a stencil or a cookie cutter. Never redraw it by eye or rebuild it from circles and boxes:
@@ -41,6 +41,13 @@ to build from the request, and say what you chose:
   islands, such as the middle of an O, would fall out, and leave bridges if the user wants them.
 - Cookie cutter: a wall 0.8 to 1.2 mm thick and 12 to 15 mm tall along the outer edge, with a
   flange at the top for the hand. Small holes and details of the picture do not cut.
+
+**An animal, a figure or another organic shape**, in a photo or a drawing, to make in the round. Do not
+trace it, and do not ask for sizes other than the finished one, which you may assume. Read
+`SCULPT-GUIDE.md`. List what makes the subject recognizable, and take its proportions from the picture
+as shares of its length: how long the head is, how thick the legs, how far apart the eyes. After each
+build compare the preview with the picture, item by item. If the picture is someone else's model or
+character, make your own version of the subject.
 
 **A photo of an object** to copy or replace, such as a broken clip or a bracket. Do not trace a
 photo. Look for something of known size in it: a ruler, a coin (a US quarter is 24.26 mm across,

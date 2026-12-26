@@ -35,32 +35,39 @@ def render_triangles(corners: np.ndarray, title: str, path: Path, colours: np.nd
     corners = np.asarray(corners, dtype=np.float64)
     fig, axes = plt.subplots(2, 2, figsize=(11, 9), dpi=130)
     slots = {"Top": axes[0][0], "Iso": axes[0][1], "Front": axes[1][0], "Right": axes[1][1]}
-    for view in [*sheet_views(front), None]:
-        right, up = (view.right, view.up) if view else _corner(front)
-        image, extent = draw_view(corners, right, up, colours)
-        if view and view.is_mirrored:
+    for view in sheet_views(front):
+        image, extent = draw_view(corners, view.right, view.up, colours)
+        if view.is_mirrored:
             extent = (-extent[0], -extent[1], *extent[2:])
-        ax = slots[view.name if view else "Iso"]
-        ax.set_axisbelow(True)
-        ax.imshow(image, extent=extent, origin="lower", interpolation="antialiased")
-        ax.set_aspect("equal")
-        ax.use_sticky_edges = False
-        ax.margins(0.08)
-        ax.autoscale()
-        if view is None:
-            ax.set_title("From the front" if front else "Isometric", fontsize=10)
-            ax.set_xticks([])
-            ax.set_yticks([])
-        else:
-            ax.set_title(f"{view.title} - mm", fontsize=10)
-            ax.set_xlabel(view.across)
-            ax.set_ylabel(view.upward)
-            ax.grid(True, color="#e3e3e3", linewidth=0.5)
+        ax = slots[view.name]
+        _show(ax, image, extent)
+        ax.set_title(f"{view.title} - mm", fontsize=10)
+        ax.set_xlabel(view.across)
+        ax.set_ylabel(view.upward)
+        ax.grid(True, color="#e3e3e3", linewidth=0.5)
+    draw_corner(slots["Iso"], corners, front, colours)
     fig.suptitle(title, fontsize=12)
     fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)
     return path
+
+
+def draw_corner(ax, corners: np.ndarray, front: str | None, colours: np.ndarray | None = None) -> None:
+    """The shaded view that shows most of the part at once."""
+    _show(ax, *draw_view(corners, *_corner(front), colours))
+    ax.set_title("From the front" if front else "Isometric", fontsize=10)
+    ax.set_xticks([])
+    ax.set_yticks([])
+
+
+def _show(ax, image: np.ndarray, extent: tuple) -> None:
+    ax.set_axisbelow(True)
+    ax.imshow(image, extent=extent, origin="lower", interpolation="antialiased")
+    ax.set_aspect("equal")
+    ax.use_sticky_edges = False
+    ax.margins(0.08)
+    ax.autoscale()
 
 
 def _corner(front: str | None) -> tuple:

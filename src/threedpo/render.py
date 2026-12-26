@@ -1,4 +1,5 @@
 """Draw a part as a four-view sheet: top, front and right with millimetre axes, plus an isometric view.
+The first three are line drawings, to measure by, and the last is shaded, to judge the look by.
 
 The front is the one the design marks, and then the fourth view is from there instead, a little above
 and to one side, as the app first shows the part.
@@ -18,12 +19,12 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from build123d import GeomType, Vector
+from build123d import GeomType
 from matplotlib.collections import LineCollection
 from matplotlib.colors import to_rgb
 
 from .bodies import bodies_of
-from .front import first_seen_from, sheet_views
+from .front import sheet_views
 from .viewport import ANGULAR_TOLERANCE_RAD, TOLERANCE_MM
 
 FAR = 10_000
@@ -53,10 +54,10 @@ def render(part, title: str, path: Path, bodies: list[dict] | None = None, front
         ax.set_ylabel(view.upward)
         ax.grid(True, color="#e3e3e3", linewidth=0.5)
 
-    center = part.bounding_box().center()
-    toward = first_seen_from(front) if front else (1, -1, 0.8)
-    _draw(slots["Iso"], part.drawing_view(center + Vector(*toward) * FAR, (0, 0, 1)))
-    slots["Iso"].set_title(f"{'From the front' if front else 'Isometric'} (dashed = hidden)", fontsize=10)
+    from .mesh_render import draw_corner
+
+    points, faces = part.tessellate(TOLERANCE_MM, ANGULAR_TOLERANCE_RAD)
+    draw_corner(slots["Iso"], np.array([tuple(point) for point in points])[np.array(faces)], front)
     slots["Iso"].set_xticks([])
     slots["Iso"].set_yticks([])
 

@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw
 from threedpo import outlines
 from threedpo.design import build, run_design
 from threedpo.params import expect_is_parametric, extract
-from threedpo.template import PART_TEMPLATE, app_instructions, color_guide, picture_guide
+from threedpo.template import PART_TEMPLATE, app_instructions, color_guide, picture_guide, sculpt_guide
 
 BED = (256, 256, 256)
 
@@ -77,6 +77,16 @@ def test_the_apps_instructions_say_what_to_do_with_pins():
     assert "If a note is unclear, do not guess" in text
 
 
+def test_the_apps_instructions_say_when_to_sculpt_and_to_spare_the_users_plan():
+    text = " ".join(app_instructions("tray").split())
+
+    assert text.count("`SCULPT-GUIDE.md`") == 1 and "is sculpted, not built from CAD solids" in text
+    assert "keep a leg or an open jaw that needs supports" in text
+    assert "find all that is wrong in one look, fix it in one edit" in text and "Never finish without a look at the last build" in text
+    assert "Do not make the part cruder to get past a check" in text
+    assert "`SCULPT-GUIDE.md`" in picture_guide()
+
+
 def test_the_apps_instructions_name_controls_by_their_labels():
     """The app makes a label from a name the same way: `Parameter.label` in AppUI/Formatting.swift."""
     text = app_instructions("tray")
@@ -100,7 +110,7 @@ def test_the_apps_instructions_say_when_to_read_the_guide_to_colours():
     assert text.count("`COLOR-GUIDE.md`") == 1 and "in more than one colour, read `COLOR-GUIDE.md`" in text
     assert "`colour changes`" in text and "offer a cheaper layout" in text
     assert "its height sets the cost, not its size" in text
-    assert len(text.splitlines()) <= 149, "what does not fit belongs in the guide"
+    assert len(text.splitlines()) <= 157, "what does not fit belongs in the guide"
 
 
 def test_the_app_can_ask_for_its_templates_as_json():
@@ -109,7 +119,7 @@ def test_the_app_can_ask_for_its_templates_as_json():
 
     assert templates["part"] == PART_TEMPLATE.format(name="tray")
     assert templates["instructions"] == {"imperial": app_instructions("tray"), "metric": app_instructions("tray", "metric")}
-    assert templates["guides"] == {"COLOR-GUIDE.md": color_guide(), "PICTURE-GUIDE.md": picture_guide()}
+    assert templates["guides"] == {"COLOR-GUIDE.md": color_guide(), "PICTURE-GUIDE.md": picture_guide(), "SCULPT-GUIDE.md": sculpt_guide()}
     assert "[printer]" in templates["printer"]
 
 
