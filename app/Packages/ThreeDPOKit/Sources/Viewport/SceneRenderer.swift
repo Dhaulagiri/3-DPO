@@ -169,47 +169,73 @@ final class SceneRenderer: Sendable {
             runs += [(triangles.lowerBound..<selected.lowerBound, color(of: body), false), (selected, colours.highlight, true),
                      (selected.upperBound..<triangles.upperBound, color(of: body), false)]
         }
+        // The part and its copies, and the other designs beside them, each a thing to draw.
+        struct Thing {
+            var mesh: ViewportMesh
+            var positions, normals, indices: MTLBuffer
+            var edges: MeshGeometry.Lines
+            var runs: [(Range<Int>, SIMD4<Float>, isSelected: Bool)]
+            var place: SIMD3<Float>
+            /// Only the part has the light's pictures of itself, and only it can have a face selected.
+            var isPart: Bool
+        }
+        var things = geometry.places.map {
+            Thing(mesh: geometry.mesh, positions: geometry.positions, normals: geometry.normals, indices: geometry.indices,
+                  edges: geometry.edges, runs: runs, place: $0, isPart: true)
+        }
+        for other in geometry.others {
+            let whole = other.colours.first.flatMap { style.body($0) } ?? colours.part
+            let plain = other.bodyRuns.map { triangles, body in
+                (triangles, body.flatMap { other.colours.indices.contains($0) ? style.body(other.colours[$0]) : nil } ?? (body == nil ? whole : colours.part), isSelected: false)
+            }
+            things += other.places.map {
+                Thing(mesh: other.mesh, positions: other.positions, normals: other.normals, indices: other.indices, edges: other.edges, runs: plain, place: $0, isPart: false)
+            }
+        }
         // The farthest first, so that a nearer one covers the lines of those behind it. The faint
         // edges of a part are what is hidden by the part itself, and not by a copy in front of it.
-        let view = uniforms.view, eye = shot.camera.eye - geometry.mesh.box.centre
-        for place in geometry.places.sorted(by: { simd_distance_squared($0, eye) > simd_distance_squared($1, eye) }) {
-            uniforms.view = view * Self.moved(by: place)
+        let view = uniforms.view, shadow = uniforms.lights.w
+        func distance(_ thing: Thing) -> Float { simd_distance_squared(thing.mesh.box.centre + thing.place, shot.camera.eye) }
+        for thing in things.sorted(by: { distance($0) > distance($1) }) {
+            uniforms.view = view * Self.moved(by: thing.place)
+            uniforms.lights.w = thing.isPart ? shadow : 0
             if style.outline > 0 {
                 uniforms.lineWidth = shot.scale * style.outline
                 encoder.setRenderPipelineState(outline)
                 encoder.setDepthStencilState(nearest)
                 encoder.setCullMode(.front)
-                encoder.setVertexBuffer(geometry.positions, offset: 0, index: 0)
-                encoder.setVertexBuffer(geometry.normals, offset: 0, index: 2)
+                encoder.setVertexBuffer(thing.positions, offset: 0, index: 0)
+                encoder.setVertexBuffer(thing.normals, offset: 0, index: 2)
                 set(colours.edge)
-                encoder.drawIndexedPrimitives(type: .triangle, indexCount: geometry.mesh.triangleCount * 3, indexType: .uint32,
-                                              indexBuffer: geometry.indices, indexBufferOffset: 0)
+                encoder.drawIndexedPrimitives(type: .triangle, indexCount: thing.mesh.triangleCount * 3, indexType: .uint32,
+                                              indexBuffer: thing.indices, indexBufferOffset: 0)
                 encoder.setCullMode(.none)
                 // At a sharp edge the faces are pushed apart, which leaves a notch in the outline at a
                 // corner. A line as wide along the edge fills it, and the faces cover what is inside.
                 uniforms.lineWidth *= 2
-                draw(geometry.edges, color: colours.edge, depth: always, roundCaps: true)
+                draw(thing.edges, color: colours.edge, depth: always, roundCaps: true)
             }
             uniforms.lineWidth = edgeWidth
 
             encoder.setRenderPipelineState(faces)
-            encoder.setFragmentTexture(geometry.light.pictures ?? noPictures, index: 0)
-            encoder.setFragmentBytes(SoftLight.directions(front: geometry.mesh.front), length: SoftLight.directions.count * 16, index: 2)
+            encoder.setFragmentTexture(thing.isPart ? geometry.light.pictures ?? noPictures : noPictures, index: 0)
+            encoder.setFragmentBytes(SoftLight.directions(front: thing.mesh.front), length: SoftLight.directions.count * 16, index: 2)
             encoder.setDepthStencilState(nearest)
-            encoder.setVertexBuffer(geometry.positions, offset: 0, index: 0)
-            encoder.setVertexBuffer(geometry.normals, offset: 0, index: 2)
-            for (triangles, color, isSelected) in runs where !triangles.isEmpty {
+            encoder.setVertexBuffer(thing.positions, offset: 0, index: 0)
+            encoder.setVertexBuffer(thing.normals, offset: 0, index: 2)
+            let isColoured = thing.isPart && isColoured
+            for (triangles, color, isSelected) in thing.runs where !triangles.isEmpty {
                 let mark = style.selection
                 uniforms.hatch = isColoured && isSelected ? SIMD4(colours.edge.x, colours.edge.y, colours.edge.z, mark.pitch * shot.scale) : .zero
                 uniforms.hatchWidth = mark.hatch * shot.scale
                 set(color)
                 encoder.drawIndexedPrimitives(type: .triangle, indexCount: triangles.count * 3, indexType: .uint32,
-                                              indexBuffer: geometry.indices, indexBufferOffset: triangles.lowerBound * 12)
+                                              indexBuffer: thing.indices, indexBufferOffset: triangles.lowerBound * 12)
             }
 
             // Round caps on translucent lines would show as dots where segments overlap.
-            draw(geometry.edges, color: colours.hiddenEdge, depth: behind)
-            draw(geometry.edges, color: colours.edge, depth: unhidden, roundCaps: true)
+            draw(thing.edges, color: colours.hiddenEdge, depth: behind)
+            draw(thing.edges, color: colours.edge, depth: unhidden, roundCaps: true)
             if isColoured, let highlight = shot.highlight {
                 let round = geometry.lines(round: highlight, device: device)
                 for (width, color) in [(style.selection.ground, SIMD4<Float>(1, 1, 1, 1)), (style.selection.line, colours.edge)] {
@@ -262,6 +288,17 @@ final class SceneRenderer: Sendable {
     /// The triangle drawn at the centre of a pixel, or `nil` for the background. `point` is that
     /// centre in clip space. Draws the triangle numbers into a 1 × 1 target that the pixel fills.
     func triangle(at point: SIMD2<Float>, pixels: SIMD2<Float>, _ geometry: MeshGeometry, camera: OrbitCamera, lens: Lens) throws -> Seen? {
+        if case .part(let seen) = try whatIs(at: point, pixels: pixels, geometry, camera: camera, lens: lens) { seen } else { nil }
+    }
+
+    /// What is drawn at a pixel: the part or a copy of it, or another design on the bed, which is
+    /// in the way of what is behind it and is not itself clicked.
+    enum Drawn {
+        case part(Seen)
+        case anotherDesign
+    }
+
+    func whatIs(at point: SIMD2<Float>, pixels: SIMD2<Float>, _ geometry: MeshGeometry, camera: OrbitCamera, lens: Lens) throws -> Drawn? {
         guard geometry.mesh.triangleCount > 0 else { return nil }
         var uniforms = uniforms(geometry, camera, lens)
         var zoom = matrix_identity_float4x4
@@ -288,12 +325,25 @@ final class SceneRenderer: Sendable {
                 encoder.drawIndexedPrimitives(type: .triangle, indexCount: geometry.mesh.triangleCount * 3, indexType: .uint32,
                                               indexBuffer: geometry.indices, indexBufferOffset: 0)
             }
+            // Numbered after every triangle of the part and its copies.
+            uniforms.firstTriangle = UInt32(geometry.places.count * geometry.mesh.triangleCount)
+            for other in geometry.others where other.mesh.triangleCount > 0 {
+                encoder.setVertexBuffer(other.positions, offset: 0, index: 0)
+                for place in other.places {
+                    uniforms.view = view * Self.moved(by: place)
+                    encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
+                    encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
+                    encoder.drawIndexedPrimitives(type: .triangle, indexCount: other.mesh.triangleCount * 3, indexType: .uint32,
+                                                  indexBuffer: other.indices, indexBufferOffset: 0)
+                }
+            }
         }
         var triangle = none
         target.getBytes(&triangle, bytesPerRow: 4, from: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0)
         guard triangle != none else { return nil }
         let (copy, own) = Int(triangle).quotientAndRemainder(dividingBy: geometry.mesh.triangleCount)
-        return Seen(triangle: own, offset: geometry.places[copy])
+        guard geometry.places.indices.contains(copy) else { return .anotherDesign }
+        return .part(Seen(triangle: own, offset: geometry.places[copy]))
     }
 
     // MARK: images

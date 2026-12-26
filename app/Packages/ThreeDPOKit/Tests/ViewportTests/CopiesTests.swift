@@ -51,7 +51,7 @@ import TestSupport
         let device = try SceneRenderer.shared.get().device
         var geometry = try MeshGeometry(box, device: device)
         let positions = geometry.positions
-        geometry.stand(copies: three, gridSpacing: 10, device: device)
+        try geometry.stand(copies: three, others: [], gridSpacing: 10, device: device)
         #expect(geometry.positions === positions && geometry.places.count == 4)
         #expect(geometry.whole == Box(low: [-66, -10, 0], high: [20, 36, 10]))
         #expect(geometry.scene.low.x < -66 && geometry.scene.high.y > 36, "the grid is under all of them")

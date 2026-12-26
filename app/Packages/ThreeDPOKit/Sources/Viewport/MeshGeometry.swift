@@ -135,7 +135,10 @@ struct MeshGeometry {
     /// How far each part that is drawn stands from where the mesh has it: the part itself, which is
     /// first, and its copies. They are all drawn from the same buffers.
     private(set) var places: [SIMD3<Float>] = [.zero]
-    /// The part with its copies.
+    /// The other designs that stand on the bed beside the part. They are drawn, and are in the way
+    /// of a click on what is behind them, but are never what is clicked.
+    private(set) var others: [Beside] = []
+    /// The part with its copies and the others.
     private(set) var whole: Box
     /// All that and the grid together, for the clipping planes.
     private(set) var scene: Box
@@ -158,6 +161,18 @@ struct MeshGeometry {
         return lines
     }
 
+    /// Another object on the bed: its own buffers, drawn once for each place it stands at.
+    struct Beside {
+        let mesh: ViewportMesh
+        let positions, normals, indices: MTLBuffer
+        let edges: Lines
+        let bodyRuns: [(triangles: Range<Int>, body: Int?)]
+        /// How far each of it stands from where its mesh has it.
+        var places: [SIMD3<Float>]
+        /// The colour of each of its bodies, or of the whole of it as the one entry.
+        var colours: [String?]
+    }
+
     struct Lines {
         var buffer: MTLBuffer?
         var count = 0
@@ -170,30 +185,52 @@ struct MeshGeometry {
         }
     }
 
-    init(_ mesh: ViewportMesh, copies: [SIMD2<Float>] = [], gridSpacing: Double = 10, device: MTLDevice) throws {
-        func copy(_ name: ViewportMesh.BufferName) throws -> MTLBuffer {
-            let buffer = mesh.withBytes(of: name) { bytes in
-                // Metal refuses an empty buffer, and an empty mesh is not worth a special case.
-                bytes.isEmpty ? device.makeBuffer(length: 4) : device.makeBuffer(bytes: bytes.baseAddress!, length: bytes.count)
-            }
-            guard let buffer else { throw ViewportError.outOfMemory }
-            return buffer
+    private static func buffer(_ name: ViewportMesh.BufferName, of mesh: ViewportMesh, device: MTLDevice) throws -> MTLBuffer {
+        let buffer = mesh.withBytes(of: name) { bytes in
+            // Metal refuses an empty buffer, and an empty mesh is not worth a special case.
+            bytes.isEmpty ? device.makeBuffer(length: 4) : device.makeBuffer(bytes: bytes.baseAddress!, length: bytes.count)
         }
+        guard let buffer else { throw ViewportError.outOfMemory }
+        return buffer
+    }
+
+    init(_ mesh: ViewportMesh, copies: [SIMD2<Float>] = [], others: [StandingMesh] = [], gridSpacing: Double = 10, device: MTLDevice) throws {
         self.mesh = mesh
         bodyRuns = mesh.bodyRuns
-        positions = try copy(.positions)
-        normals = try copy(.normals)
-        indices = try copy(.indices)
+        positions = try Self.buffer(.positions, of: mesh, device: device)
+        normals = try Self.buffer(.normals, of: mesh, device: device)
+        indices = try Self.buffer(.indices, of: mesh, device: device)
         edges = Lines(mesh.edgeSegments, device: device)
         (whole, scene) = (mesh.box, mesh.box)
         (grid, fineGrid) = (Lines([], device: device), Lines([], device: device))
-        stand(copies: copies, gridSpacing: gridSpacing, device: device)
+        try stand(copies: copies, others: others, gridSpacing: gridSpacing, device: device)
     }
 
-    /// Puts the copies where they stand now, with the grid under all of them. The part is not copied.
-    mutating func stand(copies: [SIMD2<Float>], gridSpacing: Double, device: MTLDevice) {
+    /// Puts the copies and the other designs where they stand now, with the grid under all of them.
+    /// The part is not copied, and another design is loaded once however often it moves.
+    mutating func stand(copies: [SIMD2<Float>], others standing: [StandingMesh], gridSpacing: Double, device: MTLDevice) throws {
         places = [.zero] + copies.map { SIMD3($0, 0) }
         whole = places.reduce(mesh.box) { Box(low: simd_min($0.low, mesh.boundsMin + $1), high: simd_max($0.high, mesh.boundsMax + $1)) }
+        let before = others
+        others = try standing.map { other in
+            // Its middle is so far from the part's middle, and it stands on the same bed.
+            let centre = mesh.box.centre - other.mesh.box.centre
+            let lift = mesh.boundsMin.z - other.mesh.boundsMin.z
+            let places = other.offsets.map { SIMD3(centre.x + $0.x, centre.y + $0.y, lift) }
+            if var known = before.first(where: { $0.mesh == other.mesh }) {
+                (known.places, known.colours) = (places, other.colours)
+                return known
+            }
+            return Beside(
+                mesh: other.mesh, positions: try Self.buffer(.positions, of: other.mesh, device: device),
+                normals: try Self.buffer(.normals, of: other.mesh, device: device), indices: try Self.buffer(.indices, of: other.mesh, device: device),
+                edges: Lines(other.mesh.edgeSegments, device: device), bodyRuns: other.mesh.bodyRuns, places: places, colours: other.colours)
+        }
+        for other in others {
+            for place in other.places {
+                whole = Box(low: simd_min(whole.low, other.mesh.boundsMin + place), high: simd_max(whole.high, other.mesh.boundsMax + place))
+            }
+        }
         let bed = Self.bedGrid(under: whole, spacing: Float(gridSpacing))
         grid = Lines(bed.points, device: device)
         // Quarters of an inch, halves of a centimetre.

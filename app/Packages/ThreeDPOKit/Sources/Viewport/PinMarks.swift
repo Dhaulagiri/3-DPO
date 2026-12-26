@@ -221,8 +221,10 @@ extension SceneRenderer {
         let clip = lens.projection(near: 1, far: 2) * camera.viewMatrix * SIMD4(pin.point, 1)
         guard clip.w > 0 else { return true }
         let at = SIMD2(clip.x, clip.y) / clip.w
-        guard let found = try? triangle(at: at, pixels: SIMD2(lens.width, lens.height) * 2, geometry, camera: camera, lens: lens),
-              let seen = geometry.mesh.pick(triangle: found.triangle, eye: found.eye(camera), direction: camera.direction(through: at, lens: lens))?.point else { return false }
+        guard let drawn = try? whatIs(at: at, pixels: SIMD2(lens.width, lens.height) * 2, geometry, camera: camera, lens: lens) else { return false }
+        // Another design on the bed stands between the eye and the part there.
+        guard case .part(let found) = drawn else { return true }
+        guard let seen = geometry.mesh.pick(triangle: found.triangle, eye: found.eye(camera), direction: camera.direction(through: at, lens: lens))?.point else { return false }
         let distance = simd_distance(camera.eye, pin.point)
         return simd_distance(found.eye(camera), SIMD3(seen.map(Float.init))) < distance - max(0.1, distance * 0.003)
     }

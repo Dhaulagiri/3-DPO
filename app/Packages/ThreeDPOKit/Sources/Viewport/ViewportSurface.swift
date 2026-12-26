@@ -40,6 +40,14 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
             hiddenPinsAreOf = nil
         }
     }
+    /// The other designs on the bed beside the part, where they stand. The camera stays put.
+    var others: [StandingMesh] = [] {
+        didSet {
+            guard others != oldValue else { return }
+            standCopies()
+            hiddenPinsAreOf = nil
+        }
+    }
     /// The box the camera was last fitted to, until the user pans or zooms. While it is set,
     /// resizing the view fits it again.
     private var framed: Box?
@@ -158,11 +166,14 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
     }
 
     private func geometry(of mesh: ViewportMesh) throws -> MeshGeometry {
-        try MeshGeometry(mesh, copies: copies, gridSpacing: gridSpacing, device: renderer.device)
+        try MeshGeometry(mesh, copies: copies, others: others, gridSpacing: gridSpacing, device: renderer.device)
     }
 
     private func standCopies() {
-        geometry?.stand(copies: copies, gridSpacing: gridSpacing, device: renderer.device)
+        // A design that cannot be loaded is left out; the part and its copies are drawn all the same.
+        if (try? geometry?.stand(copies: copies, others: others, gridSpacing: gridSpacing, device: renderer.device)) == nil {
+            try? geometry?.stand(copies: copies, others: [], gridSpacing: gridSpacing, device: renderer.device)
+        }
         needsDisplay = true
     }
 
