@@ -63,7 +63,26 @@ extension Session {
 
     private func tellAgentColours() {
         record.notesForAgent.removeAll { $0.hasPrefix(AgentText.coloursPrefix) }
-        tellAgent(AgentText.colours(state.printer?.bodies ?? [:]))
+        tellAgent(AgentText.colours(state.printer?.bodies ?? [:], part: state.printer?.colour))
+    }
+
+    /// A swatch is pressed once, so the colour of a part in one piece is saved at once, as its own
+    /// undo step.
+    public func setPartColour(_ colour: String?) {
+        guard !state.parametersLocked, !isClosed, let settings = printer, settings.colour != colour else { return }
+        commitTweakNow()
+        commitColoursNow()
+        let before = settings.colour
+        putBack(partColour: colour)
+        recordChoice("Change Color of Part", from: before, to: colour) { [weak self] in self?.putBack(partColour: $0) }
+    }
+
+    private func putBack(partColour colour: String?) {
+        guard var settings = printer, settings.colour != colour else { return }
+        settings.colour = colour
+        endPreview()
+        adopt(settings)
+        tellAgentColours()
     }
 
     // MARK: the picture

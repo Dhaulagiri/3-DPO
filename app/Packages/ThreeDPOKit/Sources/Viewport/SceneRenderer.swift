@@ -179,7 +179,9 @@ final class SceneRenderer: Sendable {
         let selected = shot.highlight.flatMap(geometry.mesh.face).map { $0.triStart..<$0.triStart + $0.triCount }
         let isColoured = !geometry.mesh.bodies.isEmpty
         let bodies = (shot.bodyColours ?? geometry.mesh.bodies.map(\.colour)).map { style.body($0) ?? colours.part }
-        func color(of body: Int?) -> SIMD4<Float> { body.flatMap { bodies.indices.contains($0) ? bodies[$0] : nil } ?? colours.part }
+        // A part in one piece takes the one colour given for it, if any.
+        let whole = isColoured ? nil : shot.bodyColours?.first.flatMap { style.body($0) }
+        func color(of body: Int?) -> SIMD4<Float> { body.flatMap { bodies.indices.contains($0) ? bodies[$0] : nil } ?? whole ?? colours.part }
         var runs: [(Range<Int>, SIMD4<Float>, isSelected: Bool)] = []
         for (triangles, body) in geometry.bodyRuns {
             guard let selected, selected.overlaps(triangles) else {

@@ -135,7 +135,7 @@ def slice_model(
     plate = result["sliced_plates"][0]
     header = _header(out_dir / "plate_1.gcode")
     names["filament"] = ", ".join(preset["name"] for preset in filaments)
-    used = filament_usage(plate, header, [preset["name"] for preset in filaments], colours if listed else None)
+    used = filament_usage(plate, header, [preset["name"] for preset in filaments], colours if listed or printing.colour else None)
     sliced = SliceResult(
         file=output,
         seconds=plate["total_predication"],

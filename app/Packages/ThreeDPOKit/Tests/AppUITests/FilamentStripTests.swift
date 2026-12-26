@@ -70,3 +70,26 @@ import Testing
         #expect(window.model.preset(for: FakeBambuAccount.filaments[0]) == nil, "the design is in PLA already")
     }
 }
+
+/// A part in one piece takes a swatch's colour whole, selected or not.
+@MainActor @Suite(.serialized) struct WholePartColourTests {
+    @Test func aSwatchColoursAPartInOnePiece() async throws {
+        let window = await TestWindow(DesignFixtures.tray(), layout: WindowLayout(segment: .design))
+        let setup = SetupFixtures.setup()
+        setup.bambu = BambuAccountModel(FakeBambuAccount())
+        window.model.setup = setup
+        await window.settle()
+        #expect(window.model.colourTarget == .whole(nil))
+        #expect(window.model.bodyColours == nil)
+        window.model.give(FakeBambuAccount.filaments[2])
+        #expect(window.actions.calls == [.setPartColour("#2F5FD0")])
+
+        // The part on screen follows the choice, and a colour the printer has is not called missing.
+        window.state.printer?.colour = "#2F5FD0"
+        await window.settle()
+        #expect(window.model.bodyColours == ["#2F5FD0"])
+        #expect(window.model.filamentNotes(window.model.loadedFilaments).isEmpty)
+        window.state.printer?.colour = "#FFA500"
+        #expect(window.model.filamentNotes(window.model.loadedFilaments) == ["The part is orange, which is not loaded in your printer. Load it before you print."])
+    }
+}

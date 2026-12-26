@@ -40,6 +40,7 @@ public final class RecordingDesignActions: DesignActions {
         case choosePlate(Int)
         case setSupports(Supports)
         case setBody(String, BodyChoice)
+        case setPartColour(String?)
         case preparePrintFile
     }
 
@@ -65,6 +66,7 @@ public final class RecordingDesignActions: DesignActions {
     public func choosePlate(_ plate: Int) { calls.append(.choosePlate(plate)) }
     public func setSupports(_ supports: Supports) { calls.append(.setSupports(supports)) }
     public func setBody(_ label: String, to choice: BodyChoice) { calls.append(.setBody(label, choice)) }
+    public func setPartColour(_ colour: String?) { calls.append(.setPartColour(colour)) }
     public func preparePrintFile() { calls.append(.preparePrintFile) }
 }
 

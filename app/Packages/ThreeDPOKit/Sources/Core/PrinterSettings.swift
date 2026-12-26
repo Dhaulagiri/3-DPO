@@ -35,10 +35,12 @@ public struct PrinterSettings: Hashable, Sendable {
     public var amsSlots: Int
     /// By the body's label. Choices for labels the design does not have do nothing.
     public var bodies: [String: BodyChoice]
+    /// `#RRGGBB`: what a design in one filament is printed in. `nil` leaves it to the filament.
+    public var colour: String?
 
     public init(
         model: String, nozzle: String, plate: String, process: String, filament: String, supports: Supports = .off,
-        amsSlots: Int = usualSlots, bodies: [String: BodyChoice] = [:]
+        amsSlots: Int = usualSlots, bodies: [String: BodyChoice] = [:], colour: String? = nil
     ) {
         self.model = model
         self.nozzle = nozzle
@@ -48,6 +50,7 @@ public struct PrinterSettings: Hashable, Sendable {
         self.supports = supports
         self.amsSlots = amsSlots
         self.bodies = bodies
+        self.colour = colour
     }
 
     /// The slots of one AMS, which is what a `printer.toml` that does not say has.
@@ -64,6 +67,7 @@ public struct PrinterSettings: Hashable, Sendable {
     private static let supportsKey = "supports"
     private static let slotsKey = "ams_slots"
     private static let bodiesTable = "bodies"
+    private static let colourKey = "colour"
 
     /// Reads the text of a `printer.toml`. `nil` when one of the five names is not there, or the
     /// supports or the slots are of a kind the toolkit would refuse.
@@ -73,8 +77,10 @@ public struct PrinterSettings: Hashable, Sendable {
         var supports: Supports? = .off
         var slots: Int? = Self.usualSlots
         var bodies: [String: BodyChoice] = [:]
+        var colour: String?
         Self.eachLine(of: toml) { table, key, value, _ in
             if table == "defaults", key == Self.supportsKey { supports = value.flatMap(Supports.init) }
+            if table == "defaults", key == Self.colourKey { colour = value?.uppercased() }
             if table == "printer", key == Self.slotsKey { slots = value.flatMap(Int.init) }
             if table == Self.bodiesTable, let choice = value.flatMap(Self.choice) { bodies[key] = choice }
             guard let place = Self.places.first(where: { $0.table == table && $0.key == key }), let value else { return nil }
@@ -82,7 +88,9 @@ public struct PrinterSettings: Hashable, Sendable {
             missing.remove(key)
             return nil
         }
-        guard missing.isEmpty, let supports, let slots, slots >= 0 else { return nil }
+        // The toolkit refuses a colour written another way.
+        guard missing.isEmpty, let supports, let slots, slots >= 0, colour?.wholeMatch(of: /#[0-9A-F]{6}/) != nil || colour == nil else { return nil }
+        self.colour = colour
         self.supports = supports
         self.amsSlots = slots
         self.bodies = bodies
@@ -95,10 +103,12 @@ public struct PrinterSettings: Hashable, Sendable {
         var left = Self.places.map { (table: $0.table, key: $0.key, value: Self.quoted(self[keyPath: $0.field])) }
         left.append(("defaults", Self.supportsKey, Self.quoted(supports.rawValue)))
         left.append(("printer", Self.slotsKey, String(amsSlots)))
+        if let colour { left.append(("defaults", Self.colourKey, Self.quoted(colour))) }
         left += bodies.sorted { $0.key < $1.key }.compactMap { label, choice in Self.written(choice).map { (Self.bodiesTable, label, $0) } }
 
         var dropped: Set<Int> = []
         let before = Self.eachLine(of: toml) { table, key, value, line in
+            if table == "defaults", key == Self.colourKey, colour == nil { dropped.insert(line) }
             guard table == Self.bodiesTable, value.flatMap(Self.choice) != nil else { return nil }
             if !left.contains(where: { $0.table == table && $0.key == key }) { dropped.insert(line) }
             return nil
@@ -209,7 +219,7 @@ public struct PrinterSettings: Hashable, Sendable {
         // Slices from before there was a choice say nothing of supports, and had none.
         guard names(summary.presets.process, process), (summary.supports ?? .off) == supports else { return false }
         guard let sliced = summary.bodies, !sliced.isEmpty else {
-            return summary.filaments.count != 1 || names(summary.filaments[0].name, filament)
+            return summary.filaments.count != 1 || names(summary.filaments[0].name, filament) && (colour == nil || summary.filaments[0].colour == colour)
         }
         return sliced.allSatisfy { body in
             let choice = bodies[body.label] ?? BodyChoice()

@@ -89,8 +89,9 @@ extension WindowModel {
     }
 
     /// What each body on screen is drawn in, where that is not what its mesh was built with. `nil`
-    /// leaves it to the mesh.
+    /// leaves it to the mesh. A part in one piece is drawn in the colour chosen for it, if any.
     var bodyColours: [String?]? {
+        if state.previewing == nil, state.mesh?.bodies.isEmpty == true, state.bodies.isEmpty, let colour = state.printer?.colour { return [colour] }
         guard state.previewing == nil, let bodies = state.mesh?.bodies, !bodies.isEmpty, !state.bodies.isEmpty else { return nil }
         let colours = Dictionary(pieces.map { ($0.label, $0.colour) }, uniquingKeysWith: { first, _ in first })
         return bodies.enumerated().map { index, body in

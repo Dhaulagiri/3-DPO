@@ -51,6 +51,31 @@ import Testing
         #expect(Self.settings.written(into: written) == written)
     }
 
+    @Test func aPartInOnePieceHasItsColourUnderDefaults() throws {
+        var settings = Self.settings
+        settings.colour = "#2850E0"
+        let written = settings.written(into: Self.file)
+        #expect(written.contains("filament = \"Bambu PLA Basic\"\ncolour = \"#2850E0\"\n"))
+        #expect(PrinterSettings(toml: written) == settings)
+        settings.colour = nil
+        #expect(settings.written(into: written) == Self.settings.written(into: Self.file), "the line goes with the choice")
+        #expect(PrinterSettings(toml: written.replacing("#2850E0", with: "blue")) == nil, "the toolkit would refuse it")
+    }
+
+    @Test func aSliceInAnotherColourIsNotOfTheseSettings() {
+        var settings = Self.settings
+        settings.colour = "#2850E0"
+        func slice(_ colour: String?) -> SliceSummary {
+            var summary = DesignFixtures.slice(minutes: 10, grams: 5)
+            summary.filaments = [FilamentUsage(slot: 1, name: "Bambu PLA Basic", grams: 5, metres: 1.6, colour: colour)]
+            summary.presets = SlicePresets(machine: settings.machine, process: settings.process, plate: settings.plate)
+            return summary
+        }
+        #expect(settings.made(slice("#2850E0")))
+        #expect(!settings.made(slice(nil)) && !settings.made(slice("#FFFFFF")))
+        #expect(Self.settings.made(slice(nil)) && Self.settings.made(slice("#00AE42")), "without a choice any colour will do")
+    }
+
     @Test func aFileThatSaysNothingOfSupportsHasNoneAndIsLeftAsItIs() {
         #expect(PrinterSettings(toml: Self.file)?.supports == .off)
         let unchanged = Self.settings.written(into: Self.file)

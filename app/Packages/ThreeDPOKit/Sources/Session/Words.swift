@@ -377,11 +377,12 @@ enum AgentText {
 
     static let coloursPrefix = "The user chose what the bodies are printed in with the app’s controls:"
 
-    /// The user's choices for the bodies as they are now. They are in `printer.toml`, so the code does
-    /// not say them.
-    static func colours(_ bodies: [String: BodyChoice]) -> String {
+    /// The user's choices for the bodies as they are now, and the colour of a part in one piece. They
+    /// are in `printer.toml`, so the code does not say them.
+    static func colours(_ bodies: [String: BodyChoice], part: String? = nil) -> String {
         let chosen = bodies.sorted { $0.key < $1.key }.map { "“\($0.key)” in \([$0.value.colour, $0.value.filament].compactMap(\.self).joined(separator: ", "))" }
-        return "\(coloursPrefix) \(chosen.isEmpty ? "each as the code says" : chosen.joined(separator: "; ")). printer.toml has this, and it goes before the code."
+        let whole = part.map { " A part in one piece is printed in \($0)." } ?? ""
+        return "\(coloursPrefix) \(chosen.isEmpty ? "each as the code says" : chosen.joined(separator: "; ")).\(whole) printer.toml has this, and it goes before the code."
     }
 
     static let movedPrefix = "The user moved the design through its history:"

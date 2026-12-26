@@ -81,29 +81,46 @@ private struct FilamentCell: View {
     }
 }
 
-/// What a swatch colours when it is pressed.
-struct ColourTarget: Equatable {
-    var piece: Piece
-    var name: String { piece.name }
-    var colour: String? { piece.colour }
+/// What a swatch colours when it is pressed: the selected piece, or a part in one piece.
+enum ColourTarget: Equatable {
+    case piece(Piece)
+    /// With the colour chosen for it, if any.
+    case whole(String?)
+
+    var name: String {
+        switch self {
+        case .piece(let piece): piece.name
+        case .whole: "the part"
+        }
+    }
+
+    var colour: String? {
+        switch self {
+        case .piece(let piece): piece.colour
+        case .whole(let colour): colour
+        }
+    }
 }
 
 extension WindowModel {
     /// The filaments in the printer, or Bambu's standard colours.
     var loadedFilaments: LoadedFilaments { setup.bambu?.filaments ?? .standard(BambuAccountModel.signedOutReason) }
 
-    /// The piece the selected face is on, unless the part on screen is an earlier one or the
-    /// design is busy.
+    /// The piece the selected face is on, or a part in one piece whether it is selected or not.
+    /// Nothing while the part on screen is an earlier one or the design is busy, and nothing for an
+    /// imported project printed in its designer's filaments.
     var colourTarget: ColourTarget? {
-        guard state.previewing == nil, !state.parametersLocked, let selection = state.selection, let piece = piece(of: selection) else { return nil }
-        return ColourTarget(piece: piece)
+        guard state.previewing == nil, !state.parametersLocked, state.hasPart, let printer = state.printer else { return nil }
+        if state.bodies.isEmpty { return state.supportsAreTheDesigners ? nil : .whole(printer.colour) }
+        guard let selection = state.selection, let piece = piece(of: selection) else { return nil }
+        return .piece(piece)
     }
 
     /// Why pressing a swatch would do nothing now.
     var noColourTargetReason: String {
         if state.previewing != nil { return "Go back to the current iteration to change its colors" }
         if state.parametersLocked { return "The colors can be changed when the agent has finished" }
-        if pieces.count < 2 { return "This part is one piece in one filament. Ask for pieces in other colors to color them" }
+        if state.bodies.isEmpty { return "This part is printed in its designer’s filaments" }
         return "Click a piece of the part first, then a color"
     }
 
@@ -111,7 +128,11 @@ extension WindowModel {
     /// the design's usual one is not.
     func give(_ filament: LoadedFilament) {
         guard let target = colourTarget, let colour = filament.colour, !filament.isEmpty else { return }
-        let piece = target.piece
+        guard case .piece(let piece) = target else {
+            guard colour != target.colour else { return }
+            actions.setPartColour(colour)
+            return say("The part is \(ColorName.of(colour).lowercased()) now")
+        }
         let preset = preset(for: filament) ?? piece.filament
         guard colour != piece.colour || preset != piece.filament else { return }
         choose(piece, BodyChoice(colour: colour == piece.designColour ? nil : colour, filament: preset))
@@ -134,6 +155,9 @@ extension WindowModel {
             return []
         }
         guard state.previewing == nil else { return [] }
+        if state.bodies.isEmpty, let colour = state.printer?.colour, !loaded.isLoaded(colour) {
+            return ["The part is \(ColorName.of(colour).lowercased()), which is not loaded in your printer. Load it before you print."]
+        }
         let missing = pieces.filter { $0.colour != nil && !loaded.isLoaded($0.colour) }
         guard !missing.isEmpty else { return [] }
         let names = missing.map { "\($0.name) (\($0.colourName.lowercased()))" }.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
