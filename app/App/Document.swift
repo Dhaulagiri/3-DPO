@@ -20,6 +20,12 @@ final class Document: SessionDocument {
         addWindowController(window)
         nameForTheSystem()
         session.start()
+        // Back in this window, a design that is printed with this one may have been changed in its own.
+        if let shown = window.window {
+            NotificationCenter.default.addObserver(forName: NSWindow.didBecomeMainNotification, object: shown, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.session.lookForChangedOriginals() }
+            }
+        }
     }
 
     var designWindow: DesignWindowController? { windowControllers.first as? DesignWindowController }

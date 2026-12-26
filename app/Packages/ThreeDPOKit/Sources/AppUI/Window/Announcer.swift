@@ -18,6 +18,9 @@ struct Announcer {
         var activity: Activity
         var selection: String?
         var copies: Int
+        /// What else is on the bed, and why something was not added to it.
+        var added: [String]
+        var addProblem: String?
     }
 
     private var seen: Seen?
@@ -26,7 +29,8 @@ struct Announcer {
     mutating func news(in model: WindowModel) -> [Announcement] {
         let state = model.state
         let now = Seen(isTurnRunning: state.isTurnRunning, permission: model.pendingPermission?.id, activity: state.activity,
-                       selection: state.selection.map(model.spokenName), copies: state.copies)
+                       selection: state.selection.map(model.spokenName), copies: state.copies,
+                       added: state.added.map(\.countText), addProblem: state.addProblem)
         defer { seen = now }
         guard let before = seen, now != before else { return [] }
         var news: [Announcement] = []
@@ -38,6 +42,12 @@ struct Announcer {
         }
         if now.copies != before.copies {
             news.append(Announcement(text: now.copies == 1 ? "1 copy" : "\(now.copies) copies"))
+        }
+        if now.added != before.added {
+            news.append(Announcement(text: now.added.isEmpty ? "Nothing else is printed with this design" : "Printed with this design: \(now.added.formatted(.list(type: .and)))"))
+        }
+        if let problem = now.addProblem, problem != before.addProblem {
+            news.append(Announcement(text: "Not added. \(problem)"))
         }
         if now.activity != before.activity {
             switch now.activity.phase {

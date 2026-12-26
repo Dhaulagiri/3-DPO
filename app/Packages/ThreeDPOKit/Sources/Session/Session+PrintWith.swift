@@ -2,6 +2,7 @@ import Core
 import CryptoKit
 import DesignDocument
 import Foundation
+import MeshImport
 
 // The other saved designs that are printed on the same bed as this one, in one print file.
 //
@@ -105,6 +106,8 @@ extension Session {
             meshes[design.id] = package.files(ofAdded: design.id)[AddedDesign.Kept.mesh].flatMap { try? ViewportMesh(data: $0) }
         }
         if state.addedMeshes != meshes { state.addedMeshes = meshes }
+        let terms = Dictionary(uniqueKeysWithValues: designs.compactMap { design in design.source.map { (design.id, LicenceRules.terms(for: $0.licence)) } })
+        if state.addedTerms != terms { state.addedTerms = terms }
         lookForChangedOriginals()
     }
 

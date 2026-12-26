@@ -30,6 +30,7 @@ import Testing
         case supports, supportsMetric, supportsCheck, supportsConversation
         case facesListed
         case copies, copiesTooMany
+        case printWith, printWithProblems
         case quality, qualityMissing
         case modelChosen, modelRejected
         case colors, colorsEstimate, colorsCostly, colorsFace, colorsPrinter
@@ -251,6 +252,8 @@ import Testing
                 return window
             case .copies: return await window(CopiesTests.fourTrays(), .design)
             case .copiesTooMany: return await window(CopiesTests.tooManyTrays(), .design)
+            case .printWith: return await window(PrintWithTests.trayWithLids(), .design)
+            case .printWithProblems: return await window(PrintWithTests.trayWithProblems(), .design)
             case .quality: return await window(QualityTests.strongTray(), .design)
             case .qualityMissing: return await window(QualityTests.trayWithoutDraft(), .design)
             case .facesListed:

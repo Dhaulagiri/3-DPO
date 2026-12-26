@@ -100,6 +100,8 @@ private struct PrintSection: View {
             state.supportsAreTheDesigners ? nil : model.unsupportedOverhang,
             model.qualityProblem,
             state.copiesThatFit.map { "\($0) of \(state.copies) fit" },
+            state.bedProblem,
+            state.addProblem,
             model.printFileToSend.flatMap { file in model.handOff.flatMap { $0.file == file ? "\($0.outcome)" : nil } },
         ].compactMap(\.self).filter { !$0.isEmpty }
         return found.isEmpty ? nil : found.joined(separator: "\n")
@@ -129,7 +131,10 @@ private struct PrintSection: View {
                 Text(state.checksFailed ? "Not sliced. Fix the failing checks first." : "Print time and filament appear after every change.")
                     .font(.callout).foregroundStyle(.secondary)
             }
-            if state.hasPart { CopiesRow(model: model) }
+            if state.hasPart {
+                CopiesRow(model: model)
+                PrintWithRows(model: model)
+            }
             QualityRow(model: model)
             SupportsRow(model: model)
             // The file is the current part's, so it is not offered beside another one.
@@ -146,7 +151,9 @@ private struct PrintFigures: View {
 
     /// "For all 4 copies, with supports".
     private var extras: String? {
-        let words = [slice.copiesText.map { "for all \($0)" }, slice.hasSupports ? "with supports" : nil].compactMap(\.self).joined(separator: ", ")
+        // With other designs on the bed the figures are for those too.
+        let whole = slice.others?.isEmpty == false ? "for everything on the bed" : slice.copiesText.map { "for all \($0)" }
+        let words = [whole, slice.hasSupports ? "with supports" : nil].compactMap(\.self).joined(separator: ", ")
         return words.isEmpty ? nil : words.prefix(1).uppercased() + words.dropFirst()
     }
 
@@ -188,6 +195,101 @@ private struct CopiesRow: View {
         if state.copies > 1, state.projectPrint != nil {
             Text("More than one copy is sliced with 3-DPO’s own settings, not the designer’s.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
+    }
+}
+
+/// The other saved designs printed on the same bed, each with how many of it, and the way to add one.
+/// They are copies kept in this document; this design stays the only one that is edited here.
+private struct PrintWithRows: View {
+    let model: WindowModel
+    private var state: DesignState { model.state }
+
+    var body: some View {
+        ForEach(state.added) { added in
+            AddedRow(model: model, added: added)
+        }
+        if !state.added.isEmpty {
+            Text("Everything on the bed is printed with this design’s printer, plate, print quality and supports. Each design keeps its own colors.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        if let problem = state.bedProblem {
+            Label("\(problem) Nothing is sliced.", systemImage: "exclamationmark.triangle").font(.caption)
+                .fixedSize(horizontal: false, vertical: true)
+                .spoken("Warning: \(problem) Nothing is sliced.")
+        }
+        if let adding = state.adding {
+            ProgressView("Adding “\(adding)”…").controlSize(.small)
+        } else {
+            Button(Command.printWith.title) { model.perform(.printWith) }
+                .disabled(!model.isEnabled(.printWith))
+                .help("Prints another saved design on the same bed, in the same print file. You can also drop its file on the part.")
+                .accessibilityIdentifier("button-print-with")
+        }
+        if let problem = state.addProblem {
+            Label(problem, systemImage: "exclamationmark.triangle").font(.caption)
+                .fixedSize(horizontal: false, vertical: true)
+                .spoken("Not added. \(problem)")
+        }
+    }
+}
+
+/// One added design: its name and colors, how many of it, and the way to take it off the print.
+private struct AddedRow: View {
+    let model: WindowModel
+    let added: AddedDesign
+    private var state: DesignState { model.state }
+    private var colours: [String?] { added.bodies.isEmpty ? [added.colour(ofBody: nil)] : added.bodies.map(\.colour) }
+
+    var body: some View {
+        LabeledContent {
+            HStack(spacing: 4) {
+                WordField(label: "How many of \(added.name)", value: "\(added.count)", width: 60) { text in
+                    guard let count = Int(text.trimmingCharacters(in: .whitespaces)) else { return nil }
+                    model.setCount(count, of: added)
+                    return "\(min(max(count, 1), CopyPlacement.most))"
+                }
+                Stepper("How many of \(added.name)", value: Binding { added.count } set: { model.setCount($0, of: added) }, in: 1...CopyPlacement.most)
+                    .labelsHidden()
+                    .accessibilityValue("\(added.count)")
+                    .accessibilityIdentifier("stepper-added-\(added.name)")
+                Button { model.actions.removeFromPrint(added.id) } label: { Image(systemName: "minus.circle") }
+                    .buttonStyle(.borderless)
+                    .help("Takes “\(added.name)” off this print. Its own document is not changed.")
+                    .accessibilityLabel("Remove \(added.name) from This Print")
+                    .accessibilityIdentifier("remove-added-\(added.name)")
+            }
+        } label: {
+            HStack(spacing: 6) {
+                ForEach(Array(Set(colours.compactMap(\.self)).sorted()), id: \.self) { Swatch(hex: $0) }
+                // The colors in words too, for whoever cannot tell a swatch from its neighbor.
+                Text(verbatim: spokenName).lineLimit(2).truncationMode(.middle)
+            }
+            .accessibilityElement(children: .combine)
+        }
+        .help("A copy of “\(added.name)” as it was when you added it. To change it, open its own document.")
+        .disabled(state.parametersLocked)
+        if state.changedOriginals.contains(added.id) {
+            VStack(alignment: .leading, spacing: 4) {
+                Label("“\(added.name)” has changed since you added it. This print still has it as it was.", systemImage: "arrow.triangle.2.circlepath").font(.caption)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Update “\(added.name)”") { model.actions.updateAdded(added.id) }.disabled(!state.canPrintWith)
+            }
+        }
+        if let source = added.source {
+            Text(verbatim: credit(source)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+        }
+    }
+
+    private var spokenName: String {
+        let named = Set(colours.compactMap(\.self)).sorted().map { ColorName.of($0).lowercased() }
+        return named.isEmpty ? added.name : "\(added.name), in \(named.formatted(.list(type: .and)))"
+    }
+
+    /// Who made the model it is from and under what license, which go where the design goes.
+    private func credit(_ source: SourceAttribution) -> String {
+        let model = source.title.map { "“\($0)”" } ?? "an imported model"
+        let words = LicenceWords(source: source, terms: state.addedTerms[added.id])
+        return "Made from \(model)\(source.designer.map { " by \($0)" } ?? ""). License: \(words.name)."
     }
 }
 

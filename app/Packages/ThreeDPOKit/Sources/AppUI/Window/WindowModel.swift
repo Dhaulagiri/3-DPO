@@ -322,6 +322,22 @@ final class WindowModel {
         if count != state.copies, !state.parametersLocked { actions.setCopies(count) }
     }
 
+    /// How many of an added design are printed. As `setCopies` otherwise.
+    func setCount(_ count: Int, of added: AddedDesign) {
+        let count = min(max(count, 1), CopyPlacement.most)
+        if count != added.count, !state.parametersLocked { actions.setCount(count, ofAdded: added.id) }
+    }
+
+    /// Adds the saved designs among `files` to this one's print. Says whether there were any.
+    @discardableResult
+    func printWith(among files: [URL]) -> Bool {
+        let designs = files.filter { $0.pathExtension.lowercased() == DocumentType.fileExtension }
+        guard state.canPrintWith, !designs.isEmpty else { return false }
+        for design in designs { actions.printWith(design) }
+        show(.design)
+        return true
+    }
+
     /// Where Copy puts the design. A test has one of its own.
     @ObservationIgnored var pasteboard = NSPasteboard.general
     /// Says on the pasteboard which window's design was copied. Only that window can paste it, as
@@ -372,7 +388,8 @@ final class WindowModel {
     /// what they are for. Anything else is left alone. Says whether anything was taken.
     @discardableResult
     func drop(_ files: [URL]) -> Bool {
-        let imported = importModel(among: files)
+        // A saved design dropped on the bed is printed with this one.
+        let imported = importModel(among: files) || printWith(among: files)
         let pictures = files.filter(Self.isPicture)
         guard !pictures.isEmpty else { return imported }
         attach(pictures)
@@ -430,6 +447,16 @@ final class WindowModel {
         panel.prompt = "Import"
         panel.message = "Choose an STL or 3MF file."
         run(panel) { [weak self] in self?.importModel(among: $0) }
+    }
+
+    func chooseDesignToPrintWith() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [UTType(DocumentType.typeIdentifier), UTType(filenameExtension: DocumentType.fileExtension)].compactMap(\.self)
+        panel.allowsMultipleSelection = true
+        panel.treatsFilePackagesAsDirectories = false
+        panel.prompt = "Add to Print"
+        panel.message = "Choose a saved 3-DPO design to print on the same bed as this one."
+        run(panel) { [weak self] in self?.printWith(among: $0) }
     }
 
     private func run(_ panel: NSOpenPanel, then use: @escaping @MainActor ([URL]) -> Void) {

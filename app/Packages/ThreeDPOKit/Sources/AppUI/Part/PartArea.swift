@@ -19,6 +19,7 @@ struct PartArea: View {
                 mesh: state.mesh,
                 shownWhole: state.meshShownWhole,
                 copies: state.shownCopies,
+                others: state.shownOthers,
                 // Nil for a plain mesh, whose one face is the whole body.
                 highlight: state.selection?.face,
                 bodyColours: model.bodyColours,
@@ -38,6 +39,7 @@ struct PartArea: View {
         }
         .onChange(of: [state.size ?? [], [Double(state.pendingValues.count)]], initial: true) { model.partChanged() }
         .onChange(of: state.placement?.offsets.count) { model.copiesChanged() }
+        .onChange(of: state.addedPlacement?.map(\.offsets.count)) { model.copiesChanged() }
         .overlay { if !state.hasPart { NoPart(model: model).allowsHitTesting(state.buildError != nil) } }
         .overlay(alignment: .top) {
             VStack(spacing: 8) {
@@ -77,7 +79,8 @@ struct PartArea: View {
         let faces = state.mesh.map { $0.isCAD ? "\($0.faces.count) faces" : "an imported model" }
         let colours = model.pieces.count > 1 ? model.pieces.map { "\($0.name) in \($0.colourName.lowercased())" }.joined(separator: ", ") : nil
         let copies = state.shownCopies.isEmpty ? nil : "\(state.shownCopies.count + 1) copies on the bed"
-        return [state.size.map { state.units.spokenSizeText(millimetres: $0) }, faces, colours, copies, state.previewing == nil ? nil : "an earlier iteration", pins]
+        let others = state.shownOthers.isEmpty ? nil : "with \(state.added.map(\.countText).formatted(.list(type: .and))) beside it on the bed"
+        return [state.size.map { state.units.spokenSizeText(millimetres: $0) }, faces, colours, copies, others, state.previewing == nil ? nil : "an earlier iteration", pins]
             .compactMap { $0 }.joined(separator: ", ")
     }
 

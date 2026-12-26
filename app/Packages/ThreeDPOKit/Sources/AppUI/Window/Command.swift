@@ -14,7 +14,7 @@ enum Command: String, CaseIterable {
     case placePins, pinSelection, nextPin, previousPin, movePin, removePin
     case goBack, restoreShown, returnToCurrent, keepShown
     case resize
-    case importModel, sendToBambuConnect
+    case importModel, printWith, sendToBambuConnect
     // Share, in the File menu
     case shareDesign, shareWithoutHistory, shareModel, shareCADModel, sharePrintFile
     // Agent
@@ -49,6 +49,7 @@ enum Command: String, CaseIterable {
         case .keepShown: "Keep Iteration"
         case .resize: "Resize…"
         case .importModel: "Import Model…"
+        case .printWith: "Print with Another Design…"
         case .sendToBambuConnect: "Send to Bambu Connect"
         case .shareDesign, .shareWithoutHistory, .shareModel, .shareCADModel, .sharePrintFile: "\(sharedFile?.title ?? "")…"
         case .send: "Send"
@@ -151,6 +152,7 @@ extension WindowModel {
         case .keepShown: shownIteration != nil
         case .resize: canResize
         case .importModel, .useClaude, .useCodex: !state.isTurnRunning
+        case .printWith: state.canPrintWith
         case .sendToBambuConnect: printFileToSend != nil && setup.canHandOff
         case .shareDesign, .shareWithoutHistory, .shareModel, .shareCADModel, .sharePrintFile: command.sharedFile.map(sharing.offers) ?? false
         case .send: canSend
@@ -217,6 +219,10 @@ extension WindowModel {
         case .keepShown: if let shown = shownIteration { actions.setKept(!shown.kept, for: shown.id) }
         case .resize: resizing = .x
         case .importModel: chooseModel()
+        case .printWith:
+            // Where what was added is listed, and where it is said if it could not be.
+            show(.design)
+            chooseDesignToPrintWith()
         case .sendToBambuConnect:
             // Where what happened is said.
             show(.design)

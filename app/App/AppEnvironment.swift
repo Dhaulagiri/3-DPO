@@ -181,7 +181,8 @@ struct AppEnvironment {
             models: { models.all },
             effort: { models.effort },
             filaments: { AppSetup.shared.bambu?.filaments },
-            printNotes: { AppSetup.shared.printNotes.relevant(to: $0) })
+            printNotes: { AppSetup.shared.printNotes.relevant(to: $0) },
+            findDesign: SavedDesigns.file)
         let bambu = isRehearsal ? nil : BambuCloud(passes: BambuKeychain(), transport: URLSessionTransport(), userAgent: "3-DPO/\(version)")
         return AppEnvironment(session: session, links: realLinks(), isScripted: false, installer: installer, access: access, models: models, problem: problem, configuration: configuration, bambu: bambu)
     }
@@ -415,5 +416,29 @@ enum Templates {
         var instructions: [DisplayUnits: String] = [:]
         for units in DisplayUnits.allCases { instructions[units] = printed.instructions[units.rawValue] }
         return DesignTemplate(code: printed.part, printerSettings: printed.printer ?? AppEnvironment.usualPrinter, instructions: instructions, guides: printed.guides)
+    }
+}
+
+/// Where a design's saved document is, for a design that another one is printed with: among the
+/// documents that are open, and those opened lately. Only its own record is read, to tell which
+/// design a file is.
+@MainActor
+enum SavedDesigns {
+    private struct Record: Decodable { var workingFolder: UUID }
+    /// Which design each file was last found to be, so that the files are not read each time.
+    private static var known: [URL: (saved: Date?, design: UUID?)] = [:]
+
+    static func file(of design: UUID) -> URL? {
+        let open = NSDocumentController.shared.documents.compactMap { $0 as? Document }
+        if let file = open.first(where: { $0.session.record.workingFolder == design })?.fileURL { return file }
+        return NSDocumentController.shared.recentDocumentURLs.first { self.design(in: $0) == design }
+    }
+
+    private static func design(in file: URL) -> UUID? {
+        let saved = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        if let known = known[file], known.saved == saved { return known.design }
+        let record = (try? Data(contentsOf: file.appending(path: PackageLayout.session))).flatMap { try? JSONDecoder().decode(Record.self, from: $0) }
+        known[file] = (saved, record?.workingFolder)
+        return record?.workingFolder
     }
 }

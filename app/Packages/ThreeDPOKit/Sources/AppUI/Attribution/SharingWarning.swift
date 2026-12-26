@@ -20,17 +20,34 @@ public struct SharingWarning {
     public let message: String
 
     /// `nil` when there is nothing to warn of: the design is the user's own, or the licence allows it.
-    public init?(for state: DesignState) { self.init(source: state.source, terms: state.sourceTerms) }
+    ///
+    /// A design that is printed with it goes where the file goes, so its license counts as well.
+    public init?(for state: DesignState) {
+        if let own = SharingWarning(source: state.source, terms: state.sourceTerms) {
+            self = own
+        } else if let other = state.added.lazy.compactMap({ SharingWarning(source: $0.source, terms: state.addedTerms[$0.id], printedWith: $0.name) }).first {
+            self = other
+        } else {
+            return nil
+        }
+    }
 
-    public init?(source: SourceAttribution?, terms: LicenceTerms?) {
+    /// - Parameter added: The name of a design printed with this one, when the model is what that design is made from.
+    public init?(source: SourceAttribution?, terms: LicenceTerms?, printedWith added: String? = nil) {
         guard let source else { return nil }
         let words = LicenceWords(source: source, terms: terms)
         guard !words.terms.allowsSharingRemix else { return nil }
         let model = source.title.map { "“\($0)”" } ?? "the imported model"
-        title = words.terms.sharing == .unknown
-            ? "This design is made from \(model), which may not be yours to share"
-            : "The license of \(model) does not let you share this design"
-        var parts = ["It is made from a model" + (source.designer.map { " by \($0)" } ?? "") + ". License: \(words.name)."]
+        if let added {
+            title = words.terms.sharing == .unknown
+                ? "“\(added)”, which is printed with this design, is made from \(model), which may not be yours to share"
+                : "The license of \(model), which “\(added)” is made from, does not let you share this design with it"
+        } else {
+            title = words.terms.sharing == .unknown
+                ? "This design is made from \(model), which may not be yours to share"
+                : "The license of \(model) does not let you share this design"
+        }
+        var parts = [(added.map { "“\($0)” is" } ?? "It is") + " made from a model" + (source.designer.map { " by \($0)" } ?? "") + ". License: \(words.name)."]
         parts.append(words.lines.joined(separator: " "))
         parts.append("Go on only if this is for your own use, or you have the designer’s permission.")
         message = parts.joined(separator: "\n\n")

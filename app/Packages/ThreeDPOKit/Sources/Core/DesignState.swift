@@ -122,6 +122,8 @@ public final class DesignState {
     public var addedPlacement: [CopyPlacement]?
     /// Why everything on the bed cannot be printed together as it is. Nothing is sliced while it is so.
     public var bedProblem: String?
+    /// What the license of each added design's imported model allows, for those made from one.
+    public var addedTerms: [AddedDesign.ID: LicenceTerms] = [:]
     /// The added designs whose own documents have changed since they were added.
     public var changedOriginals: Set<AddedDesign.ID> = []
     /// Why the design last asked for was not added to the print.
