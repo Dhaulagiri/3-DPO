@@ -153,7 +153,10 @@ public final class DesignWindowController: NSWindowController, NSToolbarDelegate
     }
 
     public func validateToolbarItem(_ item: NSToolbarItem) -> Bool {
-        command(of: item).map(model.isEnabled) ?? true
+        guard let command = command(of: item) else { return true }
+        // Which bed it sends, or that it asks.
+        if command == .sendToBambuConnect, item.toolTip != model.title(command) { item.toolTip = model.title(command) }
+        return model.isEnabled(command)
     }
 
     // MARK: toolbar

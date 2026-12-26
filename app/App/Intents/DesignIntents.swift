@@ -155,6 +155,7 @@ struct GetPrintFile: AppIntent {
         // A design that has just been opened is built and sliced first.
         await session.idle()
         guard state.hasPart else { throw DesignIntentError.noPart }
+        if state.split != nil { throw DesignIntentError.notPrepared("This design is cut into pieces, and each bed of them has a print file of its own. Get them in its window, under Files in the Design tab.") }
         guard let print = state.printFile else { throw DesignIntentError.notPrepared(state.activity.text) }
         let file = IntentFile(fileURL: print.file, filename: "\(print.name).gcode.3mf")
         return .result(value: file, dialog: "\(print.name) is ready to print: \(print.summary.figures(in: state.units))")

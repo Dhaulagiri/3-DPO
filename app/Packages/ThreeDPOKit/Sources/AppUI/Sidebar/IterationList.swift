@@ -110,7 +110,7 @@ extension Iteration {
     /// The print figures, or why there are none.
     func outcome(in units: DisplayUnits) -> String {
         guard let metrics else { return "Did not build" }
-        return metrics.slice?.figures(in: units) ?? (checksFailed ? "Checks failed" : "Not sliced")
+        return metrics.slice?.figures(in: units) ?? (metrics.checks.failOnlyOnSize ? "Too big for the printer" : checksFailed ? "Checks failed" : "Not sliced")
     }
 
     /// The same for VoiceOver, with what only the mark beside it shows.

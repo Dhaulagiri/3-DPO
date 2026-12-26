@@ -45,6 +45,9 @@ final class WindowModel {
     /// The side whose new length is being typed. See `Part/ResizeForm.swift`.
     var resizing: SizeSide?
 
+    /// The bed the person asked to see of an object in pieces. See `Split/WindowSplit.swift`.
+    var bedAsked: Int?
+
     /// The view of the layers of the sliced print. What is done with it is in `Part/WindowLayers.swift`.
     var layers = WindowLayers()
 
@@ -183,10 +186,17 @@ final class WindowModel {
     /// Opens Bambu Connect with the print file, when the user asks for it and at no other time.
     /// Whether it prints is decided there.
     func sendToBambuConnect() {
-        guard let file = printFileToSend, setup.canHandOff else { return }
+        if let file = printFileToSend { send(file) }
+    }
+
+    /// Only ever from a click on a button or a command that names what is sent.
+    func send(_ file: PrintFile) {
+        guard setup.canHandOff else { return }
         let outcome = setup.handOff(file)
         handOff = (file, outcome)
-        guard outcome == .opened, let print = SentPrint(file.summary, of: state) else { return }
+        guard outcome == .opened, var print = SentPrint(file.summary, of: state) else { return }
+        // One bed of an object in pieces is noted as that.
+        if state.split != nil { print.design = file.name }
         setup.printNotes.sent(print, of: state.designID)
         writesAnotherPrintNote = false
     }
@@ -265,8 +275,9 @@ final class WindowModel {
     }
 
     /// Whether the faces on screen are the design's own. Those of an earlier iteration can be
-    /// looked at and not picked, and the layers of the print have none.
-    var canPick: Bool { state.previewing == nil && !showsLayers }
+    /// looked at and not picked, and neither the layers of the print nor its pieces on a bed are of
+    /// the design.
+    var canPick: Bool { state.previewing == nil && !showsLayers && shownBed == nil }
 
     /// A click in the 3D view. The Design segment comes forward, because that is where the
     /// selection's details are. This follows the click and not the state, so that a selection

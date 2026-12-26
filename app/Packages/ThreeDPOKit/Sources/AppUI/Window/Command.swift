@@ -15,7 +15,7 @@ enum Command: String, CaseIterable {
     case placePins, pinSelection, nextPin, previousPin, movePin, removePin
     case goBack, restoreShown, returnToCurrent, keepShown
     case resize
-    case importModel, printWith, sendToBambuConnect
+    case importModel, printWith, splitIntoPieces, sendToBambuConnect
     // Share, in the File menu
     case shareDesign, shareWithoutHistory, shareModel, shareCADModel, sharePrintFile
     // Agent
@@ -54,6 +54,7 @@ enum Command: String, CaseIterable {
         case .resize: "Resize…"
         case .importModel: "Import Model…"
         case .printWith: "Print with Another Design…"
+        case .splitIntoPieces: "Split into Pieces"
         case .sendToBambuConnect: "Send to Bambu Connect"
         case .shareDesign, .shareWithoutHistory, .shareModel, .shareCADModel, .sharePrintFile: "\(sharedFile?.title ?? "")…"
         case .send: "Send"
@@ -148,7 +149,7 @@ extension WindowModel {
         switch command {
         case .toggleSidebar, .toggleInspector, .showConversation, .showDesign, .attach, .planFirst: true
         case .zoomIn, .zoomOut, .zoomToFit, .viewTop, .viewFront, .viewRight, .viewIsometric: state.hasPart
-        case .showLayers: showsLayers || printFileToSend != nil
+        case .showLayers: showsLayers || canShowLayers
         case .nextLayer: print.map { shownLayer < $0.layers.count - 1 } ?? false
         case .previousLayer: print != nil && shownLayer > 0
         case .nextFace, .previousFace: state.mesh?.isCAD == true && canPick
@@ -165,8 +166,9 @@ extension WindowModel {
         case .resize: canResize
         case .importModel, .useClaude, .useCodex: !state.isTurnRunning
         case .printWith: state.canPrintWith
-        case .sendToBambuConnect: printFileToSend != nil && setup.canHandOff
-        case .shareDesign, .shareWithoutHistory, .shareModel, .shareCADModel, .sharePrintFile: command.sharedFile.map(sharing.offers) ?? false
+        case .splitIntoPieces: state.canSplit && state.split == nil && state.previewing == nil && (!state.checksFailed || state.isOnlyTooBig)
+        case .sendToBambuConnect: (printFileToSend != nil || asksWhichBed) && setup.canHandOff
+        case .shareDesign, .shareWithoutHistory, .shareModel, .shareCADModel, .sharePrintFile: command.sharedFile.map { sharing.offers($0) } ?? false
         case .send: canSend
         case .stop: state.isTurnRunning
         case .allow, .deny: pendingPermission != nil
@@ -174,8 +176,13 @@ extension WindowModel {
         }
     }
 
-    /// The print file of the part on screen. There is none while an earlier iteration is shown.
-    var printFileToSend: PrintFile? { state.previewing == nil ? state.printFile : nil }
+    /// The print file of what is on screen. There is none while an earlier iteration is shown, nor
+    /// for the whole of an object that is printed on several beds: no one file is all of it.
+    var printFileToSend: PrintFile? {
+        guard state.previewing == nil else { return nil }
+        guard state.split != nil else { return state.printFile }
+        return (shownBed ?? (state.splitLayout?.beds == 1 ? 1 : nil)).flatMap(print(ofBed:))
+    }
 
     /// Whether the command shows a tick: a setting that is on, or the chosen one of several.
     func isOn(_ command: Command) -> Bool {
@@ -196,6 +203,8 @@ extension WindowModel {
         case .toggleSidebar where layout.sidebarShown: "Hide Iterations"
         case .toggleInspector where layout.inspectorShown: "Hide Inspector"
         case .showLayers where showsLayers: "Show Object"
+        case .sendToBambuConnect where asksWhichBed: "Choose a Bed to Send…"
+        case .sendToBambuConnect: shownBed.map(sendTitle) ?? command.title
         case .movePin: pins.selected.map { "Move Pin \($0)" } ?? command.title
         case .removePin: pins.selected.map { "Remove Pin \($0)" } ?? command.title
         case .keepShown where shownIteration?.kept == true: "Stop Keeping Iteration"
@@ -239,11 +248,16 @@ extension WindowModel {
             // Where what was added is listed, and where it is said if it could not be.
             show(.design)
             chooseDesignToPrintWith()
-        case .sendToBambuConnect:
-            // Where what happened is said.
+        case .splitIntoPieces:
+            // Where the cuts are listed.
             show(.design)
+            changePart { [actions] in actions.changeSplit(.chooseCuts) }
+        case .sendToBambuConnect:
+            // Where what happened is said, and where each bed has its own button.
+            show(.design)
+            if asksWhichBed { layout.openSections = (layout.openSections ?? [:]).merging(["print": true]) { $1 } }
             sendToBambuConnect()
-        case .shareDesign, .shareWithoutHistory, .shareModel, .shareCADModel, .sharePrintFile: command.sharedFile.map(sharing.share)
+        case .shareDesign, .shareWithoutHistory, .shareModel, .shareCADModel, .sharePrintFile: if let file = command.sharedFile { sharing.share(file) }
         case .send: send()
         case .stop: actions.stop()
         case .allow: if let card = pendingPermission { actions.answer(permission: card.id, with: .allow) }

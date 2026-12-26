@@ -30,6 +30,8 @@ public protocol DesignFiles: AnyObject {
     /// Writes a copy of the file, under the design's name, in a new temporary folder. It belongs
     /// to whoever it is handed to: nothing the app does later changes it.
     func makeFile(_ file: DesignFile) throws -> URL
+    /// The same for the print file of one bed of an object in pieces.
+    func makePrintFile(ofBed bed: Int) throws -> URL
 }
 
 extension DesignState {

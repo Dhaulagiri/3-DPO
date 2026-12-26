@@ -11,26 +11,28 @@ struct PartArea: View {
     @State private var width: CGFloat = 0
     @State private var footerHeight: CGFloat = 0
     @State private var stripHeight: CGFloat = 0
+    @State private var switchHeight: CGFloat = 0
     private var state: DesignState { model.state }
 
     var body: some View {
         GeometryReader { geometry in
+            let bed = model.bedOnScreen
             ViewportView(
-                mesh: state.mesh,
+                mesh: bed?.mesh ?? state.mesh,
                 shownWhole: state.meshShownWhole,
                 copies: state.shownCopies,
-                others: state.shownOthers,
+                others: bed?.others ?? state.shownOthers + model.cutMarks,
                 // Nil for a plain mesh, whose one face is the whole body.
-                highlight: model.showsLayers ? nil : state.selection?.face,
-                bodyColours: model.bodyColours,
-                hasSelection: state.selection != nil && !model.showsLayers,
+                highlight: model.showsLayers || bed != nil ? nil : state.selection?.face,
+                bodyColours: bed?.colours ?? model.bodyColours,
+                hasSelection: state.selection != nil && !model.showsLayers && bed == nil,
                 style: look.viewport,
                 gridSpacing: state.units.gridSpacing,
                 obscured: margins(geometry.safeAreaInsets),
                 controller: model.viewport,
                 layers: model.viewportLayers,
                 summary: summary,
-                marks: (state.size ?? []).map { state.units.lengthText(millimetres: $0) },
+                marks: bed != nil ? [] : (state.size ?? []).map { state.units.lengthText(millimetres: $0) },
                 pins: model.viewportPins,
                 clipboard: model.clipboard,
                 faceName: name,
@@ -48,6 +50,10 @@ struct PartArea: View {
                 if showsStrip {
                     FilamentStrip(model: model)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { stripHeight = $0 }
+                }
+                if let layout = state.shownSplit {
+                    BedSwitch(model: model, beds: layout.beds)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { switchHeight = $0 }
                 }
                 if let id = state.previewing { PreviewBanner(model: model, iteration: id) }
                 if let request = model.earlierRequest { EarlierPinsCard(model: model, request: request) }
@@ -73,7 +79,7 @@ struct PartArea: View {
     /// the bottom, and room for the sizes beside the part.
     private func margins(_ panes: EdgeInsets) -> EdgeInsets {
         let marks = look.space.marks
-        let strip = showsStrip ? stripHeight + 8 : 0
+        let strip = (showsStrip ? stripHeight + 8 : 0) + (state.shownSplit == nil ? 0 : switchHeight + 8)
         return EdgeInsets(top: panes.top + 8 + strip + (model.earlierRequest == nil ? 0 : EarlierPinsCard.height), leading: panes.leading + marks,
                           bottom: panes.bottom + look.space.floating + footerHeight + marks, trailing: panes.trailing + look.space.markWords)
     }
@@ -81,12 +87,14 @@ struct PartArea: View {
     /// What the picture shows, for someone who cannot see it.
     private var summary: String {
         guard state.hasPart else { return "No part yet" }
-        if model.print != nil { return "The sliced print. \(model.spokenLayer)" }
+        if model.print != nil { return "The sliced print\(model.shownBed.map { " of \(model.title(ofBed: $0).lowercased())" } ?? ""). \(model.spokenLayer)" }
+        if let bed = model.shownBed { return "\(model.title(ofBed: bed)): \(model.contents(ofBed: bed).lowercased())" }
         let faces = state.mesh.map { $0.isCAD ? "\($0.faces.count) faces" : "an imported model" }
         let colours = model.pieces.count > 1 ? model.pieces.map { "\($0.name) in \($0.colourName.lowercased())" }.joined(separator: ", ") : nil
         let copies = state.shownCopies.isEmpty ? nil : "\(state.shownCopies.count + 1) copies on the bed"
         let others = state.shownOthers.isEmpty ? nil : "with \(state.added.map(\.countText).formatted(.list(type: .and))) beside it on the bed"
-        return [state.size.map { state.units.spokenSizeText(millimetres: $0) }, faces, colours, copies, others, state.previewing == nil ? nil : "an earlier iteration", pins]
+        let cuts = state.shownSplit.map { "cut into \($0.pieces.count) pieces at \($0.cuts.count) \($0.cuts.count == 1 ? "place" : "places")" }
+        return [state.size.map { state.units.spokenSizeText(millimetres: $0) }, faces, colours, copies, others, cuts, state.previewing == nil ? nil : "an earlier iteration", pins]
             .compactMap { $0 }.joined(separator: ", ")
     }
 

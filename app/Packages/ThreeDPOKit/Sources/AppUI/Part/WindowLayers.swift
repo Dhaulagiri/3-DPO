@@ -16,7 +16,10 @@ struct WindowLayers {
 extension WindowModel {
     /// Whether the 3D view is showing the print and not the object. That ends by itself when the
     /// design changes, because the print file is withdrawn then, and its layers with it.
-    var showsLayers: Bool { layers.isOn && printFileToSend != nil && state.layers != nil }
+    var showsLayers: Bool { layers.isOn && printFileToSend != nil && state.layers != nil && (state.split == nil || state.layersBed == shownBed) }
+
+    /// Of an object on several beds those of one bed are shown at a time.
+    var canShowLayers: Bool { printFileToSend != nil || asksWhichBed }
 
     /// The layers on screen, once they have been read.
     var print: PrintLayers? { showsLayers ? state.layers?.layers : nil }
@@ -27,12 +30,27 @@ extension WindowModel {
     func showLayers(_ isOn: Bool) {
         guard isOn != showsLayers else { return }
         guard isOn else { return layers.isOn = false }
-        guard printFileToSend != nil else { return }
+        guard canShowLayers else { return }
         stopPlacing()
+        if state.split != nil { return showLayersOfBed() }
         // Another print is shown whole at first, and the same one where it was left.
         if state.layers?.layers == nil {
             layers.shown = nil
             actions.readLayers()
+        }
+        layers.isOn = true
+    }
+
+    /// The bed on screen, or the first that has been sliced where the whole object is.
+    private func showLayersOfBed() {
+        guard let bed = shownBed ?? state.bedPrints.first?.bed, print(ofBed: bed) != nil else { return }
+        if bed != shownBed {
+            bedAsked = bed
+            Task { viewport.fit() }
+        }
+        if state.layersBed != bed || state.layers?.layers == nil {
+            layers.shown = nil
+            actions.readLayers(ofBed: bed)
         }
         layers.isOn = true
     }
@@ -106,7 +124,7 @@ extension WindowModel {
     /// The colours the print was sliced in, by slot. Where the slice does not say, a part in one
     /// piece is in the colour chosen for it, if any.
     var filamentColours: [Int: String] {
-        let used = state.sliceSummary?.filaments ?? []
+        let used = (state.split == nil ? state.sliceSummary : printFileToSend?.summary)?.filaments ?? []
         let colours = Dictionary(used.compactMap { filament in filament.colour.map { (filament.slot, $0) } }, uniquingKeysWith: { first, _ in first })
         guard colours.isEmpty, let whole = wholePartColour else { return colours }
         return Dictionary(uniqueKeysWithValues: (print?.filaments ?? []).map { ($0, whole) })

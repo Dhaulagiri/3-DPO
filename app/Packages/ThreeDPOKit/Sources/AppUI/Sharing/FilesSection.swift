@@ -6,12 +6,17 @@ import SwiftUI
 struct FilesSection: View {
     let model: WindowModel
 
-    private var files: [DesignFile] { [.model, .cadModel, .printFile].filter(model.sharing.offers) }
+    private var files: [DesignFile] { [.model, .cadModel, .printFile].filter { model.sharing.offers($0) } }
+    private var beds: [Int] { model.state.bedPrints.map(\.bed).filter { model.sharing.offers(.printFile, bed: $0) } }
+    private var count: Int { files.count + beds.count }
 
     var body: some View {
-        if !files.isEmpty {
-            FoldingSection(model: model, id: "files", title: "Files", summary: "\(files.count) \(files.count == 1 ? "file" : "files")", startsOpen: false) {
-                ForEach(files, id: \.self) { FileRow(file: $0, sharing: model.sharing) }
+        if count > 0 {
+            FoldingSection(model: model, id: "files", title: "Files", summary: "\(count) \(count == 1 ? "file" : "files")", startsOpen: false) {
+                ForEach(files, id: \.self) { FileRow(file: $0, title: $0.title, sharing: model.sharing) }
+                ForEach(beds, id: \.self) { bed in
+                    FileRow(file: .printFile, title: (model.state.splitLayout?.beds ?? 1) > 1 ? "Print File, Bed \(bed)" : DesignFile.printFile.title, bed: bed, sharing: model.sharing)
+                }
             } footer: {
                 Text("Drag a file to the Finder or to another app, or use its buttons to save or share it.").font(.caption).foregroundStyle(.secondary)
             }
@@ -21,13 +26,15 @@ struct FilesSection: View {
 
 private struct FileRow: View {
     let file: DesignFile
+    let title: String
+    var bed: Int?
     let sharing: FileSharing
 
     var body: some View {
         HStack {
             Label {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(file.title)
+                    Text(title)
                     Text(file.purpose).font(.caption).foregroundStyle(.secondary)
                 }
             } icon: {
@@ -36,9 +43,9 @@ private struct FileRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
-            .overlay { FileDragHandle(fileExtension: file.fileExtension) { sharing.fileToDrag(file) } }
-            button("Save \(file.title)", "square.and.arrow.down") { sharing.save(file) }
-            button("Share \(file.title)", "square.and.arrow.up") { sharing.share(file) }
+            .overlay { FileDragHandle(fileExtension: file.fileExtension) { sharing.fileToDrag(file, bed: bed) } }
+            button("Save \(title)", "square.and.arrow.down") { sharing.save(file, bed: bed) }
+            button("Share \(title)", "square.and.arrow.up") { sharing.share(file, bed: bed) }
         }
     }
 

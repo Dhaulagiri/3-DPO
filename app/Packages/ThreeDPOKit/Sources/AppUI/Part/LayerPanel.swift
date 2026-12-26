@@ -19,7 +19,7 @@ struct LayerSwitch: View {
                 Button("Layers", systemImage: "square.3.layers.3d") { model.showLayers(!model.showsLayers) }
                     .labelStyle(.iconOnly)
                     .buttonStyle(PaperButton(isChosen: model.showsLayers))
-                    .disabled(model.printFileToSend == nil)
+                    .disabled(!model.canShowLayers)
                     .help(model.showsLayers ? "Show the object" : layersHelp)
                     .accessibilityAddTraits(model.showsLayers ? .isSelected : [])
             }
@@ -30,14 +30,14 @@ struct LayerSwitch: View {
     }
 
     private var layersHelp: String {
-        model.printFileToSend == nil ? "The layers can be shown once the design has been sliced" : "Show the sliced print layer by layer"
+        !model.canShowLayers ? "The layers can be shown once the design has been sliced" : "Show the sliced print layer by layer"
     }
 
     private func cell(_ title: String, shows layers: Bool) -> some View {
         let isChosen = model.showsLayers == layers
         return Button { model.showLayers(layers) } label: { Text(title).fontWeight(isChosen ? .semibold : .regular) }
             .buttonStyle(PaperButton(isChosen: isChosen, width: 58))
-            .disabled(layers && model.printFileToSend == nil)
+            .disabled(layers && !model.canShowLayers)
             .help(layers ? layersHelp : "Show the object")
             .accessibilityAddTraits(isChosen ? .isSelected : [])
     }

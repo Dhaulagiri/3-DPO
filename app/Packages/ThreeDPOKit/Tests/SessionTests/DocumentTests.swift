@@ -382,7 +382,17 @@ import Testing
         #expect(print.lastPathComponent == "Block.gcode.3mf")
         #expect(try Data(contentsOf: print) == Data(contentsOf: #require(state.printFile).file))
         #expect(!desk.document.isDocumentEdited || desk.document.fileURL == nil)
-        for file in [model, print] { try FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+
+        // In pieces, each bed has a file and the whole object has none.
+        desk.session.changeSplit(.chooseCuts)
+        await desk.session.idle()
+        #expect(!state.offers(.printFile) && !state.bedPrints.isEmpty)
+        #expect(throws: (any Error).self) { try desk.document.makeFile(.printFile) }
+        let bed = try desk.document.makePrintFile(ofBed: 1)
+        #expect(bed.lastPathComponent == "Block bed 1.gcode.3mf")
+        #expect(try Data(contentsOf: bed) == Data(contentsOf: #require(state.bedPrints.first).file.file))
+        #expect(throws: (any Error).self) { try desk.document.makePrintFile(ofBed: 99) }
+        for file in [model, print, bed] { try FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
     }
 
     @Test func aSharedDesignIsWholeAndLeavesTheDocumentAsItWas() async throws {

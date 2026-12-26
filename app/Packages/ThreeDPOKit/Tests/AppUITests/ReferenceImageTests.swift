@@ -31,6 +31,7 @@ import Testing
         case facesListed
         case copies, copiesTooMany
         case printWith, printWithProblems
+        case tooBig, split, splitPrint, splitProblem
         case quality, qualityMissing
         case modelChosen, modelRejected
         case colors, colorsEstimate, colorsCostly, colorsFace, colorsPrinter
@@ -254,6 +255,15 @@ import Testing
             case .copiesTooMany: return await window(CopiesTests.tooManyTrays(), .design)
             case .printWith: return await window(PrintWithTests.trayWithLids(), .design)
             case .printWithProblems: return await window(PrintWithTests.trayWithProblems(), .design)
+            case .tooBig: return await window(SplitViewTests.tooBig(), .design)
+            case .split: return await window(SplitViewTests.shelf(), .design)
+            case .splitProblem: return await window(SplitViewTests.shelfThatCannotBeCut(), .design)
+            case .splitPrint:
+                let window = await window(SplitViewTests.shelf(), .design)
+                window.model.layout.openSections = ["pieces": false]
+                window.model.show(bed: 1)
+                await window.settle()
+                return window
             case .quality: return await window(QualityTests.strongTray(), .design)
             case .qualityMissing: return await window(QualityTests.trayWithoutDraft(), .design)
             case .facesListed:

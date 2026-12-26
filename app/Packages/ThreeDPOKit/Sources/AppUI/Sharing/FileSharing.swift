@@ -46,28 +46,32 @@ final class FileSharing {
         }
     }
 
-    func offers(_ file: DesignFile) -> Bool { files != nil && state.offers(file) }
+    /// - Parameter bed: The bed whose print file it is, of an object in pieces. As in the rest here.
+    func offers(_ file: DesignFile, bed: Int? = nil) -> Bool {
+        guard let bed else { return files != nil && state.offers(file) }
+        return files != nil && file == .printFile && state.previewing == nil && state.bedPrints.contains { $0.bed == bed }
+    }
 
     /// Offers the file to the apps and people the system's share menu lists.
-    func share(_ file: DesignFile) {
-        guard offers(file) else { return }
+    func share(_ file: DesignFile, bed: Int? = nil) {
+        guard offers(file, bed: bed) else { return }
         let place = place
         SharingWarning.confirm(.share, of: state, asking: ask) { [self] in
             // After the sheet with the question has gone.
             Task { [self] in
-                if let url = make(file) { present(url, place) }
+                if let url = make(file, bed: bed) { present(url, place) }
             }
         }
     }
 
     /// Saves a copy of the file where the user says: what dragging it to the Finder does, for
     /// whoever does not drag.
-    func save(_ file: DesignFile) {
-        guard offers(file) else { return }
+    func save(_ file: DesignFile, bed: Int? = nil) {
+        guard offers(file, bed: bed) else { return }
         SharingWarning.confirm(.export, of: state, asking: ask) { [self] in
             // After the sheet with the question has gone.
             Task { [self] in
-                guard let made = make(file) else { return }
+                guard let made = make(file, bed: bed) else { return }
                 chooseWhereToSave(made) { [self] place in
                     do {
                         try Data(contentsOf: made).write(to: place, options: .atomic)
@@ -82,18 +86,18 @@ final class FileSharing {
     /// The file for a drag that has just begun. A question cannot be answered in the middle of a
     /// drag, so where there is one it is asked in place of the drag, and once the user has agreed
     /// this window's files can be dragged.
-    func fileToDrag(_ file: DesignFile) -> URL? {
-        guard offers(file) else { return nil }
+    func fileToDrag(_ file: DesignFile, bed: Int? = nil) -> URL? {
+        guard offers(file, bed: bed) else { return nil }
         if SharingWarning(for: state) != nil, agreedToDrag != state.source {
             SharingWarning.confirm(.drag, of: state, asking: ask) { [self] in agreedToDrag = state.source }
             return nil
         }
-        return make(file)
+        return make(file, bed: bed)
     }
 
-    private func make(_ file: DesignFile) -> URL? {
+    private func make(_ file: DesignFile, bed: Int? = nil) -> URL? {
         do {
-            return try files?.makeFile(file)
+            return try bed.map { try files?.makePrintFile(ofBed: $0) } ?? files?.makeFile(file)
         } catch {
             ask(NSAlert(error: error)) { _ in }
             return nil

@@ -22,6 +22,10 @@ struct Announcer {
         var added: [String]
         var addProblem: String?
         var isMakingFitTest: Bool
+        /// What an object in pieces comes to, and why it cannot be cut.
+        var isSplit: Bool
+        var pieces: String?
+        var splitProblem: String?
     }
 
     private var seen: Seen?
@@ -31,7 +35,9 @@ struct Announcer {
         let state = model.state
         let now = Seen(isTurnRunning: state.isTurnRunning, permission: model.pendingPermission?.id, activity: state.activity,
                        selection: state.selection.map(model.spokenName), copies: state.copies,
-                       added: state.added.map(\.countText), addProblem: state.addProblem, isMakingFitTest: state.isMakingFitTest)
+                       added: state.added.map(\.countText), addProblem: state.addProblem, isMakingFitTest: state.isMakingFitTest,
+                       isSplit: state.split != nil, pieces: state.splitLayout.map { "Cut into \($0.pieces.count) pieces, on \($0.beds) \($0.beds == 1 ? "bed" : "beds")" },
+                       splitProblem: state.splitProblem)
         defer { seen = now }
         guard let before = seen, now != before else { return [] }
         var news: [Announcement] = []
@@ -50,6 +56,9 @@ struct Announcer {
         if let problem = now.addProblem, problem != before.addProblem {
             news.append(Announcement(text: "Not added. \(problem)"))
         }
+        if let pieces = now.pieces, pieces != before.pieces { news.append(Announcement(text: pieces)) }
+        if before.isSplit, !now.isSplit { news.append(Announcement(text: "Printed in one piece")) }
+        if let problem = now.splitProblem, problem != before.splitProblem { news.append(Announcement(text: model.spoken(problem))) }
         if before.isMakingFitTest, !now.isMakingFitTest {
             if state.fitTest != nil {
                 news.append(Announcement(text: "The fit test piece is ready."))

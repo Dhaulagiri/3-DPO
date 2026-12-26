@@ -17,6 +17,12 @@ final class FakeDesignFiles: DesignFiles {
         made.append(file)
         return URL(filePath: "/none/Design.\(file.fileExtension)")
     }
+
+    private(set) var beds: [Int] = []
+    func makePrintFile(ofBed bed: Int) throws -> URL {
+        beds.append(bed)
+        return URL(filePath: "/none/Design bed \(bed).gcode.3mf")
+    }
 }
 
 /// Files leaving the window. No share menu and no alert is put on screen, and nothing is dragged.
@@ -138,6 +144,7 @@ final class FakeDesignFiles: DesignFiles {
             let file: URL
             init(_ file: URL) { self.file = file }
             func makeFile(_ kind: DesignFile) throws -> URL { file }
+            func makePrintFile(ofBed bed: Int) throws -> URL { file }
         }
         let files = Files(made), sharing = FileSharing(state: DesignFixtures.tray(), files: files)
         sharing.chooseWhereToSave = { _, save in save(place) }

@@ -53,29 +53,41 @@ struct HandoffRows: View {
             if setup.canHandOff {
                 Button(Command.sendToBambuConnect.title) { model.sendToBambuConnect() }
                     .buttonStyle(.borderedProminent).tint(look.colours.ownFill)
-                    .accessibilityHint(expectation)
-                Text(expectation).font(.caption).foregroundStyle(.secondary)
+                    .accessibilityHint(HandoffWords.expectation(setup))
+                Text(HandoffWords.expectation(setup)).font(.caption).foregroundStyle(.secondary)
                 if file.summary.filaments.count > 1 {
                     Text("In Bambu Connect, match each color to its AMS slot when you send it.").font(.caption).foregroundStyle(.secondary)
                 }
                 if let outcome { OutcomeLine(outcome: outcome, name: file.name) }
             } else {
-                Label("Bambu Connect was not found on this Mac, so the file cannot be handed to it.", systemImage: "exclamationmark.triangle")
-                    .font(.callout)
-                Text(ExternalTool.bambuConnect.howToGet).font(.caption).foregroundStyle(.secondary)
-                HStack {
-                    Button(ExternalTool.bambuConnect.pageTitle) { setup.openPage(of: .bambuConnect) }
-                    Button("Check Again") { setup.lookAgain() }
-                }
+                ConnectMissing(setup: setup)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
     }
+}
 
-    private var expectation: String {
+/// What will happen when a print file is sent.
+enum HandoffWords {
+    @MainActor static func expectation(_ setup: AppSetup) -> String {
         setup.linksAreRecorded
             ? "This is a test launch. Bambu Connect will not open: the link is only recorded."
             : "Bambu Connect opens with this file. Nothing prints until you press Send there."
+    }
+}
+
+/// There is no Bambu Connect to hand a file to, and how to get it.
+struct ConnectMissing: View {
+    let setup: AppSetup
+
+    var body: some View {
+        Label("Bambu Connect was not found on this Mac, so the file cannot be handed to it.", systemImage: "exclamationmark.triangle")
+            .font(.callout)
+        Text(ExternalTool.bambuConnect.howToGet).font(.caption).foregroundStyle(.secondary)
+        HStack {
+            Button(ExternalTool.bambuConnect.pageTitle) { setup.openPage(of: .bambuConnect) }
+            Button("Check Again") { setup.lookAgain() }
+        }
     }
 }
 

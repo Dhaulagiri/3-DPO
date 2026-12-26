@@ -353,7 +353,7 @@ extension WindowModel {
             shown.onSelect = { [weak self] in self?.select(sentPin: $0) }
             return shown
         }
-        guard state.previewing == nil else { return shown }
+        guard state.previewing == nil, shownBed == nil else { return shown }
         shown.pins = pins.list.compactMap(viewportPin)
         shown.placing = pins.placing
         shown.name = { [weak self] number in self?.pins.list.pin(number).flatMap { self?.spokenName(of: $0) } ?? "Pin \(number)" }
