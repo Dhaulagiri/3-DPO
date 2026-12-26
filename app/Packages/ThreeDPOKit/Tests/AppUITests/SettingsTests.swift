@@ -410,3 +410,56 @@ import Testing
         try await expectReference("cannotBuild-\(dark ? "dark" : "light")", settle: window.settle, picture: window.picture)
     }
 }
+
+/// The Bambu account in Settings, with an account that answers at once.
+@MainActor @Suite(.serialized) struct BambuAccountTests {
+    private func panel(_ account: FakeBambuAccount) async -> (TestPanel, BambuAccountModel) {
+        let setup = SetupFixtures.setup()
+        let bambu = BambuAccountModel(account)
+        setup.bambu = bambu
+        let model = SettingsModel(setup: setup, defaults: UserDefaults(suiteName: "io.github.dhaulagiri.3dpo.tests.\(UUID().uuidString)")!) { _ in }
+        model.printer = .init(design: "Parts Tray", settings: .usual)
+        let controller = SettingsWindowController(model: model)
+        controller.select(.printer)
+        let panel = await TestPanel(controller)
+        await panel.settle()
+        return (panel, bambu)
+    }
+
+    @Test func signingInAsksForTheEmailedCodeAndThenShowsThePrinter() async throws {
+        let account = FakeBambuAccount(signedIn: false)
+        let (panel, model) = await panel(account)
+        #expect(Controls.words(in: panel.window).contains("Sign In to Bambu"))
+        #expect(model.filaments == .standard(BambuAccountModel.signedOutReason))
+        model.signIn(email: "someone@example.com", password: "pw")
+        await panel.settle()
+        #expect(Controls.words(in: panel.window).contains("Bambu emailed a code to someone@example.com. Type it here."))
+        model.finish(code: "123456")
+        await panel.settle()
+        #expect(account.codes == ["123456"])
+        #expect(Controls.words(in: panel.window).contains("Workshop P2S: 3 filaments loaded"))
+        #expect(model.filaments.isFromPrinter && model.filaments.filaments.map(\.label) == ["PLA · slot 1", "Empty · slot 2", "PLA · slot 3", "PETG · slot 4"])
+        model.signOut()
+        await panel.settle()
+        #expect(Controls.words(in: panel.window).contains("Sign In to Bambu"))
+    }
+
+    @Test func anExpiredSignInIsSaidPlainly() async {
+        let account = FakeBambuAccount()
+        let (panel, model) = await panel(account)
+        await account.say(.expired)
+        await panel.settle()
+        #expect(Controls.words(in: panel.window).contains("Your Bambu sign-in has expired"))
+        guard case .standard(let reason) = model.filaments.source else { return #expect(Bool(false)) }
+        #expect(reason.contains("expired"))
+    }
+
+    @Test func aRefusalIsShownAsBambuSaidIt() async {
+        let account = FakeBambuAccount(signedIn: false)
+        account.problem = BambuProblem("Bambu refused: Incorrect password.")
+        let (panel, model) = await panel(account)
+        model.signIn(email: "someone@example.com", password: "wrong")
+        await panel.settle()
+        #expect(Controls.words(in: panel.window).contains("Bambu refused: Incorrect password."))
+    }
+}

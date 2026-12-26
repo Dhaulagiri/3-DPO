@@ -1,6 +1,7 @@
 import AgentKit
 import AppKit
 import AppUI
+import BambuCloud
 import Core
 import DesignDocument
 import EngineBridge
@@ -56,6 +57,9 @@ struct AppEnvironment {
     var problem: String?
     /// Where the programs are looked for.
     var configuration = EngineConfiguration.standard()
+    /// The user's Bambu account, which only reads what the printer reports. `nil` in a launch with
+    /// stand-ins or a rehearsal, where the windows offer Bambu's standard colours.
+    var bambu: (any BambuAccount)?
 
     private(set) static var shared: AppEnvironment = make()
 
@@ -66,6 +70,7 @@ struct AppEnvironment {
         setup.access = AgentAccessModel(environment.access)
         // Through whatever starts the agents, so that a launch with stand-ins asks no real one.
         setup.models = AgentModels(environment.models) { try await shared.session.agents.models(of: $0) }
+        if let bambu = environment.bambu { setup.bambu = BambuAccountModel(bambu) }
         guard let installer = environment.installer else { return }
         setup.installs = Installs(installer)
         Task { await installer.finishChecks() }
@@ -167,8 +172,12 @@ struct AppEnvironment {
             workingFolders: workingFolders(),
             picture: Pictures.preview,
             models: { models.all })
-        return AppEnvironment(session: session, links: realLinks(), isScripted: false, installer: installer, access: access, models: models, problem: problem, configuration: configuration)
+        let bambu = isRehearsal ? nil : BambuCloud(passes: BambuKeychain(), transport: URLSessionTransport(), userAgent: "3-DPO/\(version)")
+        return AppEnvironment(session: session, links: realLinks(), isScripted: false, installer: installer, access: access, models: models, problem: problem, configuration: configuration, bambu: bambu)
     }
+
+    /// This copy's version, as Bambu's cloud is told it with the app's name.
+    private static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
 
     private nonisolated static func engine(for design: DesignLocation, _ configuration: EngineConfiguration) -> any Engine {
         let engine = WorkerEngine(design: design, configuration: configuration)

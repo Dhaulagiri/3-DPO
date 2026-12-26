@@ -34,6 +34,9 @@ public final class AppSetup {
     /// The models each agent offers, and the ones chosen for new designs. The app target gives it
     /// the agents to ask; until then there is only each agent's default.
     public var models: AgentModels?
+    /// The user's Bambu account, and the filaments in their printer. The app target gives it the
+    /// account; without one the windows offer Bambu's standard colours.
+    public var bambu: BambuAccountModel?
     /// The presets in Bambu Studio, once they have been asked for and read.
     public var catalogue: PrinterCatalogue?
     /// Reads them, unless that has been done. The app target sets it.

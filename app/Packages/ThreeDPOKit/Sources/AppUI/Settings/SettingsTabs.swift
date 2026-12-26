@@ -94,6 +94,7 @@ private struct PrinterSection: View {
                 Note("Each design keeps the printer, plate and filament it is sliced for. Open a design to change them.")
             }
         }
+        if let account = model.setup.bambu { BambuAccountSection(model: account) }
     }
 
     private func machine(_ settings: PrinterSettings) -> PrinterCatalogue.Model? { model.catalogue?.model(settings.model) }

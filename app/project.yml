@@ -28,6 +28,7 @@ targets:
       - { package: ThreeDPOKit, product: EngineBridge }
       - { package: ThreeDPOKit, product: Viewport }
       - { package: ThreeDPOKit, product: MeshImport }
+      - { package: ThreeDPOKit, product: BambuCloud }
       - { package: ThreeDPOKit, product: Session }
       - { package: ThreeDPOKit, product: AppUI }
       # The scripted agent, the fake engine and the recorded sessions, so that the app can be
