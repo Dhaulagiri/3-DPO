@@ -50,10 +50,10 @@ import Testing
     @Test func theControlFollowsTheDesign() async throws {
         let window = await TestWindow(DesignFixtures.tray(), layout: WindowLayout(segment: .design))
         func shown() -> [String] { window.accessibleElements().filter { $0.role == "AXPopUpButton" }.map(\.name) }
-        #expect(shown() == ["None"])
+        #expect(shown() == ["Standard", "None"])
         window.state.printer?.supports = .normal
         await window.settle()
-        #expect(shown() == ["Normal"])
+        #expect(shown() == ["Standard", "Normal"])
         #expect(window.actions.calls.isEmpty)
         window.state.printer = nil
         await window.settle()
