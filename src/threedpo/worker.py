@@ -227,15 +227,24 @@ def op_resolve(request: dict) -> dict:
 # ---------------------------------------------------------------- help
 
 
+# The toolkit's modules that a part.py imports. An agent asks about them as it does about
+# build123d, instead of looking for their source with a shell command, which stops to ask the user.
+HELP_MODULES = ("meshdoc", "outlines")
+
+
 def op_help(request: dict) -> dict:
     name = str(request.get("name", "")).strip()
-    found = build123d
-    for piece in name.split("."):
-        if not piece.isidentifier() or piece.startswith("_"):
-            return {"text": f"not a build123d name: {name}"}
+    pieces = name.split(".")
+    if not all(piece.isidentifier() and not piece.startswith("_") for piece in pieces):
+        return {"text": f"not a name to look up: {name}"}
+    if pieces[0] in HELP_MODULES:
+        found, owner, pieces = importlib.import_module(f"{__package__}.{pieces[0]}"), pieces[0], pieces[1:]
+    else:
+        found, owner = build123d, "build123d"
+    for piece in pieces:
         found = getattr(found, piece, None)
         if found is None:
-            return {"text": f"build123d has no {name}"}
+            return {"text": f"{owner} has no {name.removeprefix(owner + '.')}"}
     return {"text": pydoc.render_doc(found, renderer=pydoc.plaintext)[:HELP_LIMIT]}
 
 

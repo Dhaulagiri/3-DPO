@@ -40,8 +40,9 @@ public enum AgentTools {
 
     public static let help = AgentTool(
         name: "build123d_help",
-        description: "Python help() text for a build123d name, such as 'CounterSinkHole' or 'Box'. "
-            + "Use it instead of guessing an API.",
+        description: "Python help() text for a build123d name, such as 'CounterSinkHole' or 'Box', or for one of "
+            + "3-DPO's own modules that part.py imports, such as 'meshdoc.solid' or 'outlines'. "
+            + "Use it instead of guessing an API or looking for source files.",
         inputSchema: ["type": "object", "properties": ["name": ["type": "string"]], "required": ["name"]])
 
     // An imported model is a mesh. These change it by adding a step to part.py, whose values become

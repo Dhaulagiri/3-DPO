@@ -418,7 +418,17 @@ def test_help_returns_the_documentation_of_a_build123d_name(session):
 
     assert known["ok"] and "countersink" in known["text"].lower() and len(known["text"]) <= 12_000
     assert unknown["ok"] and unknown["text"] == "build123d has no CounterSunkHole"
-    assert private["ok"] and private["text"] == "not a build123d name: Box._applies_to"
+    assert private["ok"] and private["text"] == "not a name to look up: Box._applies_to"
+
+
+def test_help_also_knows_the_toolkit_modules_a_part_imports(session):
+    solid = session.ask("help", name="meshdoc.solid")
+    module = session.ask("help", name="outlines")
+    unknown = session.ask("help", name="meshdoc.solidify")
+
+    assert solid["ok"] and "solid(shape" in solid["text"] and "joined to or cut from" in solid["text"]
+    assert module["ok"] and "outline" in module["text"].lower()
+    assert unknown["text"] == "meshdoc has no solidify"
 
 
 # ---------------------------------------------------------------- several colours

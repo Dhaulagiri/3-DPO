@@ -38,7 +38,7 @@ every build, lets them change its parameters with controls, and slices it for th
      snap arms so they flex along the layers, not across them.
    - Clearances for mating parts: about 0.2 mm per side for a sliding fit, 0.1 mm for a press fit.
      Add 0.2 mm to small hole diameters.
-   - build123d is version 0.15. If you are unsure of an API, call the `build123d_help` tool.
+   - build123d is version 0.15. Unsure of an API, or of `meshdoc` or `outlines`? Call `build123d_help`.
 4. **Build and check with the app's tool.** Call `3dpo_build`. It exports the part, runs
    3-DPO's checks, draws `designs/{name}/out/preview.png` and shows the part to the user. Fix
    every FAIL; fix each WARN or say why it is acceptable. Open the preview with Read and compare it
