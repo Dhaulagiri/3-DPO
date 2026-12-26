@@ -219,7 +219,7 @@ extension Session {
     }
 
     private func compose(
-        _ text: String, selection: FaceReference?, pins: String?, attachments: [String], notes: [String], to agent: RunningAgent, planFirst: Bool
+        _ text: String, selection: FaceReference?, pins: String?, attachments: [AttachedFile], notes: [String], to agent: RunningAgent, planFirst: Bool
     ) -> String {
         var parts = [text]
         if let selection {

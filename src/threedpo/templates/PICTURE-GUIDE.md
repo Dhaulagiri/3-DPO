@@ -9,7 +9,16 @@ trace it. If the user gave no size, ask for one and stop there. Then call `3dpo_
 with the picture and `width_mm` or `height_mm`. It writes `designs/<name>/<picture>.outline.json`
 beside `part.py`, which the app keeps with the design, and says how many pieces and holes it found.
 If that is not what the picture shows, because it took the background, lost a thin line or kept
-specks, call it again with `invert` or another `threshold`. Read the outline in `part.py`:
+specks, call it again with `invert` or another `threshold`.
+
+An SVG comes as two files: a picture to look at, and the drawing itself, which ends in `.svg`. Trace
+the `.svg`: its own outlines are exact. Overlapping shapes are joined and white on top cuts;
+`threshold` cuts lighter colours too, and `transparency` as `shape` takes everything drawn. Read the
+whole reply, which says what was left out or joined. If it refuses the drawing, because of text or
+an embedded picture for example, trace the picture instead and tell the user that the edges are a
+little less exact, and what the reply says would make them exact.
+
+Read the outline in `part.py`:
 
 ```python
 from build123d import *
