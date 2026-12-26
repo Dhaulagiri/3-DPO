@@ -1,0 +1,17 @@
+#!/bin/sh
+# Remakes app/3-DPO.xcodeproj from app/project.yml after git changes the files, so that Xcode, which
+# reloads the project when it changes on disk, always builds every source file there is.
+# --use-cache skips the work when neither the spec nor the list of files changed. Git hooks can run
+# from apps with a short PATH, so mise and XcodeGen are looked for where they are usually installed.
+# A failure here never stops git.
+repo=$(git rev-parse --show-toplevel) || exit 0
+PATH="$HOME/.local/share/mise/shims:/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
+if command -v mise >/dev/null 2>&1; then
+    run="mise exec -- xcodegen"
+elif command -v xcodegen >/dev/null 2>&1; then
+    run=xcodegen
+else
+    exit 0
+fi
+(cd "$repo/app" && $run generate --use-cache --quiet) || echo "Could not remake the Xcode project: run xcodegen generate in app/." >&2
+exit 0

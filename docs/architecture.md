@@ -9,7 +9,7 @@ src/threedpo/              the Python toolkit and its worker
 tests/                     toolkit tests
 designs/                   example designs; designs/<name>/out/ is generated
 app/
-  project.yml              XcodeGen spec; the Xcode project is generated from it
+  project.yml              XcodeGen spec; the Xcode project is generated from it, and again by .githooks/ after git changes files
   App/                     app target: document class, app delegate
   ToolRelayHelper/         the helper the agent launches to reach the app's tools
   Packages/ThreeDPOKit/    one Swift package, one target per module

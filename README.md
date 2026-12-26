@@ -27,10 +27,13 @@ There is no download yet. To build it from this repository you also need Xcode a
 ```
 mise install
 uv sync
+git config core.hooksPath .githooks
 (cd app && xcodegen generate)
 xcodebuild -project app/3-DPO.xcodeproj -scheme 3-DPO -derivedDataPath app/build -destination 'platform=macOS' build
 open app/build/Build/Products/Debug/3-DPO.app
 ```
+
+The `git config` line makes git remake the Xcode project after a pull, a checkout or a commit, so a project open in Xcode always has every source file.
 
 The first time it opens, it checks for Bambu Studio, Bambu Connect and Claude Code or Codex, and says where to get any that are missing.
 
