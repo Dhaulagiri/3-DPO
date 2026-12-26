@@ -41,7 +41,6 @@ public final class RecordingDesignActions: DesignActions {
         case setSupports(Supports)
         case setBody(String, BodyChoice)
         case setPartColour(String?)
-        case preparePrintFile
     }
 
     public private(set) var calls: [Call] = []
@@ -67,7 +66,6 @@ public final class RecordingDesignActions: DesignActions {
     public func setSupports(_ supports: Supports) { calls.append(.setSupports(supports)) }
     public func setBody(_ label: String, to choice: BodyChoice) { calls.append(.setBody(label, choice)) }
     public func setPartColour(_ colour: String?) { calls.append(.setPartColour(colour)) }
-    public func preparePrintFile() { calls.append(.preparePrintFile) }
 }
 
 /// Finds the recordings and other files under `Sources/TestSupport/Fixtures`.

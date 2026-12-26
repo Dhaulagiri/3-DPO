@@ -18,6 +18,8 @@ final class WindowModel {
     @ObservationIgnored let sharing: FileSharing
     /// What was found on this Mac to build with.
     var setup = AppSetup.shared
+    /// What came of the last Send to Bambu Connect, for the print file it was pressed for.
+    var handOff: (file: PrintFile, outcome: AppSetup.Outcome)?
 
     /// What the window looks like.
     let look: Look
@@ -163,6 +165,13 @@ final class WindowModel {
     func show(_ segment: InspectorSegment) {
         layout.segment = segment
         layout.inspectorShown = true
+    }
+
+    /// Opens Bambu Connect with the print file, when the user asks for it and at no other time.
+    /// Whether it prints is decided there.
+    func sendToBambuConnect() {
+        guard let file = printFileToSend, setup.canHandOff else { return }
+        handOff = (file, setup.handOff(file))
     }
 
     /// The oldest permission request still waiting for an answer.

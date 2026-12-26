@@ -377,7 +377,8 @@ extension Session {
         }
         self.turn = nil
         state.isTurnRunning = false
-        if changed { startSlice() } else { rest() }
+        // Unchanged, it is sliced already, unless only its figures were known.
+        startSlice()
     }
 
     /// Whether the last build was of this code and what it exported is still as it left it. The

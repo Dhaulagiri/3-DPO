@@ -60,8 +60,8 @@ enum ScriptedIntents {
                 return "\(file?.filename ?? ""): \(file?.data.count ?? 0) bytes"
             }
         }
-        await attempt("prepare print file") {
-            let intent = PreparePrintFile()
+        await attempt("get print file") {
+            let intent = GetPrintFile()
             intent.design = design
             return try await intent.perform().value?.filename ?? ""
         }
@@ -80,8 +80,8 @@ enum ScriptedIntents {
             (intent.design, intent.format) = (try DesignEntity(theirs), .stl)
             return try await intent.perform().value?.filename ?? ""
         }
-        await attempt("prepare someone else’s") {
-            let intent = PreparePrintFile()
+        await attempt("get someone else’s print file") {
+            let intent = GetPrintFile()
             intent.design = try DesignEntity(theirs)
             return try await intent.perform().value?.filename ?? ""
         }

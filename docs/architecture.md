@@ -92,7 +92,7 @@ macOS asks for your password or Touch ID, perhaps twice. 3-DPO then opens and cl
 4. Go back two iterations. A new iteration appears on top; none is removed.
 5. Undo, then redo.
 6. Save, quit, reopen. History, conversation and the current part are as they were.
-7. Prepare the print file with the fake link opener in place. The sliced file exists, and the opener received the right Bambu Connect link.
+7. Wait for the print file, then press Send to Bambu Connect with the fake link opener in place. The sliced file exists, and the opener received the right Bambu Connect link.
 8. Open a generated STL and ask for a 2 mm base. Checks pass.
 9. Open a generated part that overhangs and press Turn On Tree Supports. The part is sliced again, the figures say "with supports", the filament goes up, and the overhang check stops warning. No agent turn.
 

@@ -56,8 +56,9 @@ public final class Session: DesignActions {
     var sliced: Sliced?
     var slicing: Task<Void, Never>?
     var sliceError: String?
-    /// Counts `withdrawPrintFile`, so that a file prepared for an earlier part is not offered.
-    var printFileWithdrawals = 0
+    /// Counts the changes to what a slice is asked for that leave the code as it is, such as a
+    /// colour or the printer. A slice that was started before one of them is not kept.
+    var sliceGeneration = 0
     /// The head's part, which is what the window shows unless an earlier iteration is being looked at.
     var current: (mesh: ViewportMesh, size: [Double])?
     var parameterEffects: [ParameterEffect] = []
@@ -365,6 +366,7 @@ public final class Session: DesignActions {
     func rest() {
         showProjectPrint()
         guard !state.isTurnRunning else { return }
+        offerPrintFile()
         if state.failedValue != nil {
             state.activity = Activity(.failed, "This value does not build")
         } else if state.buildError != nil {

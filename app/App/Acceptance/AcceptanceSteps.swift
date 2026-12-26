@@ -203,7 +203,7 @@ extension AcceptanceRun {
         let document = try designWithPart(), state = document.session.state, driver = try driver
         let links = { (AppEnvironment.shared.recordedLinks ?? []).map(\.absoluteString) }
         let linksBefore = links().count
-        guard driver.choose("Prepare Print File") else { return ["Prepare Print File could not be chosen."] }
+        // The part is sliced after every change, and the file is then offered without being asked for.
         await WindowDriver.wait(.seconds(180)) { state.printFile != nil || (state.activity.phase == .failed && !document.session.isBusy) }
         guard let print = state.printFile else { return ["No print file was made: \(state.activity.text)"] }
         var problems: [String] = []

@@ -2,8 +2,8 @@ import AppKit
 import AppUI
 import Core
 
-/// Prepares a print file and hands it off in a scripted launch, by the menu and the button a
-/// person would use, and writes down what it saw. It goes on from `ScriptedRun`, which makes the
+/// Waits for the print file and hands it off in a scripted launch, by the button a person would
+/// use, and writes down what it saw. It goes on from `ScriptedRun`, which makes the
 /// part. With `THREEDPO_SCRIPTED` and its prompt set, and this as well:
 ///
 ///     THREEDPO_SCRIPTED_HANDOFF   where to write the report, as JSON; a picture of the design's
@@ -31,13 +31,12 @@ enum ScriptedHandoff {
 
         let driver = WindowDriver(window: window)
         window.makeKeyAndOrderFront(nil)
-        seen["menuItemWasPerformed"] = driver.choose("Prepare Print File")
         _ = await WindowDriver.wait { state.printFile != nil }
         guard let print = state.printFile else { return ["error": "no print file appeared"] }
         seen["printFileExists"] = FileManager.default.fileExists(atPath: print.file.path(percentEncoded: false))
         seen["printFileName"] = print.name
         seen["printSummary"] = print.summary.figures(in: state.units)
-        seen["linksAfterPreparing"] = links
+        seen["linksBeforeTheButton"] = links
 
         _ = await WindowDriver.wait { driver.control(named: "Send to Bambu Connect") != nil }
         seen["buttonWasPressed"] = driver.press("Send to Bambu Connect")

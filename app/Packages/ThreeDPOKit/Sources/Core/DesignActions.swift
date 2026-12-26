@@ -67,10 +67,6 @@ public protocol DesignActions: AnyObject {
     /// `nil`, and slices it again. Saved with the design; one undo step and not an iteration. Ignored
     /// while `parametersLocked` is true.
     func setPartColour(_ colour: String?)
-    /// Slices the current part if its figures are stale and sets `DesignState.printFile`. It
-    /// stops there. Opening Bambu Connect is a separate click that goes through a `LinkOpener`,
-    /// and nothing in the app sends a job to the printer.
-    func preparePrintFile()
 }
 
 /// What the prompt field sends.

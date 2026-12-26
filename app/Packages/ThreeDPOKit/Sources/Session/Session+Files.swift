@@ -6,41 +6,32 @@ import MeshImport
 extension Session {
     // MARK: printing
 
-    /// Slices the part if its figures are not for the part as it is now, and says where the
-    /// sliced file is: the app's own copy, never the one the slicer left in the design's folder.
-    /// It goes no further: nothing here opens Bambu Connect or reaches a printer.
+    /// Offers the print file once the part on screen has been sliced as it is, so that Send to
+    /// Bambu Connect can be pressed: the app's own copy, never the one the slicer left in the
+    /// design's folder. Nothing here opens Bambu Connect or reaches a printer.
     ///
     /// `state.printFile` is for the part on screen and is taken away the moment that is no longer
-    /// so: see `withdrawPrintFile`.
-    public func preparePrintFile() {
-        guard !state.isTurnRunning, state.hasPart else { return }
-        commitTweakNow()
-        work.add { [self] _ in
-            endPreview()
-            guard let built, let report = built.report else {
-                return fail("The part does not build, so there is nothing to slice.", status: "The part did not build")
-            }
-            guard !report.checksFailed else {
-                let failed = report.checks.filter { $0.status == .fail }.map { "\($0.name) (\($0.detail))" }
-                return fail("The part was not sliced, because it failed \(failed.count == 1 ? "a check" : "\(failed.count) checks"): \(failed.joined(separator: "; ")).",
-                            status: "Checks failed")
-            }
-            let asked = printFileWithdrawals
-            startSlice()
-            await slicing?.value
-            guard let sliced, sliced.hash == built.hash else { return }
-            // The user has moved on while it was sliced, so this would be a file of another part.
-            guard asked == printFileWithdrawals, state.pendingValues.isEmpty || state.failedValue != nil else { return }
-            state.printFile = PrintFile(file: sliced.result.file, name: state.title, summary: sliced.result.summary)
-        }
+    /// so: see `withdrawPrintFile`. A value still being changed, or a colour not yet saved, will
+    /// make another part, so nothing is offered until it settles.
+    func offerPrintFile() {
+        guard state.printFile == nil, let sliced, let built, sliced.hash == built.hash, let report = built.report, !report.checksFailed,
+              state.pendingValues.isEmpty || state.failedValue != nil, colourChange == nil, !isProjectChoiceDue else { return }
+        state.printFile = PrintFile(file: sliced.result.file, name: state.title, summary: sliced.result.summary)
     }
 
     /// Takes back the offer of the print file: the part on screen is about to be another one, or
-    /// to be sliced for another printer. Preparing the file again brings it back, and costs a
-    /// slice only if the part did change.
+    /// to be sliced for another printer. It is offered again once the part has settled, and that
+    /// costs a slice only if the part did change.
     func withdrawPrintFile() {
-        printFileWithdrawals += 1
         if state.printFile != nil { state.printFile = nil }
+    }
+
+    /// What is asked of the slicer has changed, though the code has not: a slice under way is for
+    /// the settings before.
+    func outdateSlice() {
+        sliceGeneration += 1
+        state.sliceIsCurrent = false
+        withdrawPrintFile()
     }
 
     /// The printer this design is sliced for. `nil` if the document's `printer.toml` lacks
@@ -81,14 +72,13 @@ extension Session {
             await build(renderPreview: false, sameCode: true)
             if let built { attach(nil, to: built.hash) }
             await refreshColours()
-            if state.sliceIsCurrent { rest() } else { startSlice() }
+            startSlice()
         }
     }
 
     /// Puts the settings in the document. What was sliced before is no longer what they ask for.
     private func keep(_ settings: PrinterSettings) {
-        withdrawPrintFile()
-        state.sliceIsCurrent = false
+        outdateSlice()
         package.setPrinterSettings(settings.written(into: printerSettings()))
         state.printer = settings
     }
@@ -282,8 +272,7 @@ extension Session {
         guard !state.isTurnRunning, !isClosed, let print = state.projectPrint, print.choice != settings else { return }
         record.projectSettings = settings
         showProjectPrint()
-        withdrawPrintFile()
-        state.sliceIsCurrent = false
+        outdateSlice()
         work.add { [self] _ in
             await stopSlicing()
             sliced = nil

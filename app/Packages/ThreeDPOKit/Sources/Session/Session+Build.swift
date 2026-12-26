@@ -122,7 +122,7 @@ extension Session {
         guard let engine, let built, let report = built.report, !report.checksFailed, sliced?.hash != built.hash else {
             return rest()
         }
-        let hash = built.hash
+        let hash = built.hash, generation = sliceGeneration
         let request: SliceRequest
         do {
             request = try sliceRequest()
@@ -139,7 +139,7 @@ extension Session {
             } catch {
                 outcome = .failure(error)
             }
-            self?.sliceEnded(outcome, of: hash, stopped: Task.isCancelled)
+            self?.sliceEnded(outcome, of: hash, stopped: Task.isCancelled || self?.sliceGeneration != generation)
         }
     }
 

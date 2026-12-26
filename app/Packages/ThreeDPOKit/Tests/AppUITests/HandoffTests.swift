@@ -73,11 +73,8 @@ import Testing
         defer { try? FileManager.default.removeItem(at: folder) }
         let links = FakeLinkOpener()
         try await withShared(SetupFixtures.setup(links: links)) {
-            let window = await TestWindow(state)
-            window.model.perform(.preparePrintFile)
+            let window = await TestWindow(state, layout: WindowLayout(segment: .design))
             await window.settle()
-            #expect(window.actions.calls == [.preparePrintFile])
-            #expect(window.model.layout.segment == .design, "the figures and the file are there")
             #expect(Controls.words(in: window.window).contains("Nothing prints until you press Send there."))
             #expect(links.opened.isEmpty)
 
@@ -86,6 +83,25 @@ import Testing
             let link = try #require(BambuConnectLink.importing(state.printFile!.file, named: "Käse Tray"))
             #expect(links.opened == [link])
             #expect(Controls.words(in: window.window).contains("Bambu Connect was asked to open “Käse Tray”."))
+        }
+    }
+
+    @Test func theCommandSendsTheFileOfThePartOnScreenOnly() async throws {
+        let (state, folder) = try SetupFixtures.printReady(named: "Tray")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let links = FakeLinkOpener()
+        try await withShared(SetupFixtures.setup(links: links)) {
+            let window = await TestWindow(state)
+            state.previewing = state.iterations.first?.id
+            #expect(!window.model.isEnabled(.sendToBambuConnect), "an earlier iteration is on screen")
+            state.previewing = nil
+            #expect(window.model.isEnabled(.sendToBambuConnect))
+            window.model.perform(.sendToBambuConnect)
+            await window.settle()
+            #expect(window.model.layout.segment == .design, "where what happened is said")
+            let link = try #require(BambuConnectLink.importing(state.printFile!.file, named: "Tray"))
+            #expect(links.opened == [link])
+            #expect(Controls.words(in: window.window).contains("Bambu Connect was asked to open “Tray”."))
         }
     }
 

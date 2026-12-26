@@ -22,8 +22,7 @@ extension Session {
         guard var settings = printer else { return "The design’s printer settings are not complete. The user has to choose a printer in Settings first." }
         guard settings.colour != colour else { return nil }
         settings.colour = colour
-        withdrawPrintFile()
-        state.sliceIsCurrent = false
+        outdateSlice()
         package.setPrinterSettings(settings.written(into: printerSettings()))
         state.printer = settings
         do {

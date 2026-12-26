@@ -174,8 +174,6 @@ enum Toolkit {
         #expect(package.history.first?.metrics?.slice == figures)
         #expect(state.activity == Activity(.idle, "Sliced", figures: figures))
 
-        session.preparePrintFile()
-        try await settle(session)
         let file = try #require(state.printFile)
         #expect(file.file.deletingLastPathComponent().lastPathComponent == session.record.workingFolder.uuidString + "-print")
         #expect((try? Data(contentsOf: file.file))?.isEmpty == false)

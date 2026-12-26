@@ -74,6 +74,8 @@ extension Session {
         state.selection = selectionBeforePreview
         selectionBeforePreview = nil
         showSelectionParameters()
+        // The part behind it is on screen again, and so is its file.
+        offerPrintFile()
         if state.activity.phase == .building, work.isIdle { rest() }
     }
 
@@ -204,7 +206,8 @@ extension Session {
             // Its 3D data had been dropped, or the cache was deleted. It is the head again, so it keeps them.
             package.attach(cachedFiles: cachedFiles(report), to: head.id)
         }
-        if figures(of: head) == nil { startSlice() } else { rest() }
+        // Its figures may be known, but the print file is made again.
+        startSlice()
     }
 
     /// Whether the user has changed a parameter since an agent last wrote this iteration's code.

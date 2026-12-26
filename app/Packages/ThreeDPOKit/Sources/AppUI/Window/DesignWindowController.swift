@@ -153,12 +153,12 @@ public final class DesignWindowController: NSWindowController, NSToolbarDelegate
     // MARK: toolbar
 
     private static let toolbarCommands: [Command] = [
-        .goBack, .zoomToFit, .zoomIn, .zoomOut, .stop, .attach, .importModel, .askAboutThis, .placePins, .preparePrintFile,
+        .goBack, .zoomToFit, .zoomIn, .zoomOut, .stop, .attach, .importModel, .askAboutThis, .placePins, .sendToBambuConnect,
     ]
 
     public func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, .activity, .flexibleSpace, .init(Command.goBack.rawValue),
-         .init(Command.zoomToFit.rawValue), .init(Command.preparePrintFile.rawValue), .inspectorTrackingSeparator, .flexibleSpace, .toggleInspector]
+         .init(Command.zoomToFit.rawValue), .init(Command.sendToBambuConnect.rawValue), .inspectorTrackingSeparator, .flexibleSpace, .toggleInspector]
     }
 
     public func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -201,7 +201,7 @@ public final class DesignWindowController: NSWindowController, NSToolbarDelegate
         item.action = #selector(performDesignCommand(_:))
         item.isBordered = true
         // The window's one prominent action.
-        if command == .preparePrintFile {
+        if command == .sendToBambuConnect {
             item.style = .prominent
             item.backgroundTintColor = model.look.colours.ownFill.nsColor
         }

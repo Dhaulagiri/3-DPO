@@ -219,8 +219,6 @@ import Testing
         try await desk.settle()
         desk.document.undoManager?.undo()
         try await desk.settle()
-        desk.session.preparePrintFile()
-        try await desk.settle()
         #expect(desk.package.history.count == 4)
 
         #expect(try contents(of: desk.file) == before, "the file is as it was saved until the document saves again")
@@ -375,11 +373,7 @@ import Testing
         #expect(DesignFile.allCases.allSatisfy { !desk.session.state.offers($0) }, "an empty design has none")
         try await desk.turn(firstPrompt)
         let state = desk.session.state
-        #expect(state.offers(.design) && state.offers(.designWithoutHistory) && state.offers(.model) && !state.offers(.printFile))
-        #expect(throws: SessionDocument.NoSuchFile.self) { try desk.document.makeFile(.printFile) }
-        desk.session.preparePrintFile()
-        try await desk.settle()
-        #expect(state.offers(.printFile))
+        #expect(state.offers(.design) && state.offers(.designWithoutHistory) && state.offers(.model) && state.offers(.printFile))
 
         let model = try desk.document.makeFile(.model)
         #expect(model.lastPathComponent == "Block.stl")

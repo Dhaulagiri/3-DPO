@@ -13,7 +13,7 @@ enum Command: String, CaseIterable {
     case nextFace, previousFace, askAboutThis, clearSelection
     case placePins, pinSelection, nextPin, previousPin, movePin, removePin
     case goBack, restoreShown, returnToCurrent, keepShown
-    case importModel, preparePrintFile
+    case importModel, sendToBambuConnect
     // Share, in the File menu
     case shareDesign, shareWithoutHistory, shareModel, shareCADModel, sharePrintFile
     // Agent
@@ -47,7 +47,7 @@ enum Command: String, CaseIterable {
         case .returnToCurrent: "Return to Current Iteration"
         case .keepShown: "Keep Iteration"
         case .importModel: "Import Model…"
-        case .preparePrintFile: "Prepare Print File"
+        case .sendToBambuConnect: "Send to Bambu Connect"
         case .shareDesign, .shareWithoutHistory, .shareModel, .shareCADModel, .sharePrintFile: "\(sharedFile?.title ?? "")…"
         case .send: "Send"
         case .stop: "Stop"
@@ -71,7 +71,7 @@ enum Command: String, CaseIterable {
         case .askAboutThis: "text.bubble"
         case .placePins: "mappin"
         case .goBack: "arrow.uturn.backward"
-        case .preparePrintFile: "printer"
+        case .sendToBambuConnect: "printer"
         case .stop: "stop.fill"
         case .attach: "paperclip"
         case .importModel: "square.and.arrow.down"
@@ -104,7 +104,7 @@ enum Command: String, CaseIterable {
         case .movePin: ("m", [.command, .control])
         case .removePin: ("\u{8}", [.command, .control])
         case .goBack: ("[", .command)
-        case .preparePrintFile: ("p", [.command, .option])
+        case .sendToBambuConnect: ("p", [.command, .option])
         case .send: ("\r", .command)
         case .stop: (".", .command)
         case .allow: ("a", [.command, .control])
@@ -147,7 +147,7 @@ extension WindowModel {
         case .returnToCurrent: state.previewing != nil
         case .keepShown: shownIteration != nil
         case .importModel, .useClaude, .useCodex: !state.isTurnRunning
-        case .preparePrintFile: canPreparePrintFile
+        case .sendToBambuConnect: printFileToSend != nil && setup.canHandOff
         case .shareDesign, .shareWithoutHistory, .shareModel, .shareCADModel, .sharePrintFile: command.sharedFile.map(sharing.offers) ?? false
         case .send: canSend
         case .stop: state.isTurnRunning
@@ -156,14 +156,8 @@ extension WindowModel {
         }
     }
 
-    private var canPreparePrintFile: Bool {
-        guard state.hasPart, !state.checksFailed, state.buildError == nil, state.failedValue == nil,
-              state.previewing == nil, !state.isTurnRunning else { return false }
-        return switch state.activity.phase {
-        case .idle, .failed: true
-        case .agentWorking, .waitingForUser, .rebuilding, .building, .slicing: false
-        }
-    }
+    /// The print file of the part on screen. There is none while an earlier iteration is shown.
+    var printFileToSend: PrintFile? { state.previewing == nil ? state.printFile : nil }
 
     /// Whether the command shows a tick: a setting that is on, or the chosen one of several.
     func isOn(_ command: Command) -> Bool {
@@ -218,10 +212,10 @@ extension WindowModel {
         case .returnToCurrent: if let head = state.head { show(head) }
         case .keepShown: if let shown = shownIteration { actions.setKept(!shown.kept, for: shown.id) }
         case .importModel: chooseModel()
-        case .preparePrintFile:
-            // Where the print's figures are, and the file once there is one.
+        case .sendToBambuConnect:
+            // Where what happened is said.
             show(.design)
-            actions.preparePrintFile()
+            sendToBambuConnect()
         case .shareDesign, .shareWithoutHistory, .shareModel, .shareCADModel, .sharePrintFile: command.sharedFile.map(sharing.share)
         case .send: send()
         case .stop: actions.stop()

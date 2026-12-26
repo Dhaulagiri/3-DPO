@@ -22,9 +22,10 @@ struct PrintSummaryPlace: View {
     var body: some View { FilamentRows(summary: summary, units: units) }
 }
 
-/// `Handoff/`: what to do with the sliced file, including Send to Bambu Connect. It sits
-/// below Prepare Print File and is shown once there is a file.
+/// `Handoff/`: what to do with the sliced file, including Send to Bambu Connect. It sits at
+/// the end of the Print section and is shown once the part on screen has been sliced.
 struct PrintHandoffPlace: View {
+    let model: WindowModel
     let file: PrintFile
-    var body: some View { HandoffRows(file: file, setup: .shared) }
+    var body: some View { HandoffRows(model: model, file: file) }
 }

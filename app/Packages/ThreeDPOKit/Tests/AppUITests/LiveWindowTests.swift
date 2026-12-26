@@ -25,7 +25,7 @@ import Testing
             await window.settle()
             seen.formUnion(window.words())
             guard live.state.isTurnRunning else { continue }
-            #expect(!window.model.isEnabled(.useCodex) && !window.model.isEnabled(.preparePrintFile) && !window.model.canSend)
+            #expect(!window.model.isEnabled(.useCodex) && !window.model.isEnabled(.sendToBambuConnect) && !window.model.canSend)
         }
         for text in ["Stop", "Status: Claude is writing…"] { #expect(seen.contains(text), "\(text)") }
 

@@ -129,7 +129,7 @@ struct GeometryMenu: View {
         if pick != nil && model.canPick || model.isEnabled(.clearSelection) || model.isEnabled(.removePin) { Divider() }
         ForEach([Command.zoomToFit, .viewTop, .viewFront, .viewRight, .viewIsometric], id: \.self) { button($0) }
         Divider()
-        button(.preparePrintFile)
+        button(.sendToBambuConnect)
         Menu("Share") { ForEach(Command.sharing, id: \.self) { button($0) } }
     }
 

@@ -26,8 +26,7 @@ extension Session {
         if colourChange == nil { colourChange = ColourChange(label: label, isColour: isColour, before: settings.bodies) }
         settings.bodies[label] = choice == BodyChoice() ? nil : choice
         state.printer = settings
-        state.sliceIsCurrent = false
-        withdrawPrintFile()
+        outdateSlice()
         colourTimer?.cancel()
         colourTimer = Task { [weak self, pause = environment.tweakPause] in
             try? await Task.sleep(for: pause)
@@ -43,9 +42,9 @@ extension Session {
         colourTimer?.cancel()
         (colourTimer, colourChange) = (nil, nil)
         guard settings.bodies != change.before else {
-            // Back at what it was.
+            // Back at what it was. A slice it stopped is made again.
             showFigures()
-            return rest()
+            return startSlice()
         }
         adopt(settings)
         tellAgentColours()

@@ -211,8 +211,6 @@ import Testing
         #expect(bench.state.sliceIsCurrent)
         #expect(bench.state.sliceSummary == bench.head?.metrics?.slice)
         #expect(bench.state.activity.text == "Sliced")
-        bench.session.preparePrintFile()
-        try await bench.settle()
         #expect(bench.state.printFile?.summary.layers == 50)
         #expect(bench.session.sliced?.hash == bench.head?.codeHash)
     }

@@ -116,8 +116,6 @@ import Testing
         #expect(bench.state.projectPrint == ProjectPrint(layerCommands: 2, choice: nil))
         #expect(bench.state.activity == Activity(.waitingForUser, "Choose how to print this project"))
         #expect(bench.notes.last?.hasPrefix("This project includes printer commands its designer added at certain layers") == true)
-        bench.session.preparePrintFile()
-        try await bench.settle()
         #expect(bench.state.printFile == nil)
         #expect(await bench.engine.sliceRequests.isEmpty, "nothing is sliced before the user has chosen")
 
@@ -132,8 +130,6 @@ import Testing
         try await reopened.settle()
         #expect(await reopened.engine.sliceRequests.map(\.source) == [.design])
         #expect(reopened.head?.metrics?.slice != nil)
-        reopened.session.preparePrintFile()
-        try await reopened.settle()
         #expect(reopened.state.printFile != nil)
 
         // Going ahead with the commands after all. The old file is not left to be sent.
@@ -182,7 +178,10 @@ import Testing
         let reopened = try await bench.reopened()
         try await reopened.settle()
         #expect(reopened.state.sliceIsCurrent && reopened.state.printer?.supports == .tree)
-        #expect(await reopened.engine.sliceRequests.isEmpty, "the designer's figures are not compared with the design's choice")
+        // The designer's figures are not compared with the design's choice. It is sliced again
+        // only for its print file.
+        #expect(await reopened.engine.sliceRequests.count == 1)
+        #expect(reopened.state.printFile != nil)
     }
 
     @Test func aProjectOfSeveralPlatesOpensOnItsFirstPlate() async throws {

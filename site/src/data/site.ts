@@ -275,8 +275,9 @@ export const releaseCopy = (isReleased: boolean): Release =>
               [
                 'Turn the part to look at it. Click a face to ask for a change to it, or change a measurement in the Design tab.',
               ],
-              ['Click Prepare Print File to see the print time and filament.'],
-              ['Click Send to Bambu Connect, then click Send there to start the print.'],
+              [
+                'The print time and filament appear beside the part after each change. When they look right, click Send to Bambu Connect, then click Send there to start the print.',
+              ],
             ],
           },
         ],

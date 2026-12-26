@@ -25,7 +25,7 @@ public enum MainMenu {
             bar.addItem(item)
         }
         add("3-DPO", appItems())
-        add("File", documentItems + [shareItem(), .separator()] + [Command.importModel, .preparePrintFile].map(item))
+        add("File", documentItems + [shareItem(), .separator()] + [Command.importModel, .sendToBambuConnect].map(item))
         add("Edit", undoItems + (undoItems.isEmpty ? [] : [.separator()]) + editItems())
         add("View", viewItems())
         add("Part", [

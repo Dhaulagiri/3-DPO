@@ -39,7 +39,7 @@ extension SessionDocument: DesignFiles {
             }
             try data.write(to: url)
         case .printFile:
-            guard let ready = session.state.printFile else { throw NoSuchFile(what: "The part has no print file. Prepare it first.") }
+            guard let ready = session.state.printFile else { throw NoSuchFile(what: "The part has no print file yet. It is made once the part has been sliced.") }
             try Data(contentsOf: ready.file).write(to: url)
         }
     }

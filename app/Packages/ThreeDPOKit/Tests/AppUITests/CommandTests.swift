@@ -67,7 +67,7 @@ import Testing
         let window = await TestWindow(DesignFixtures.tray())
         let toolbar = try #require(window.window.toolbar)
         #expect(toolbar.allowsUserCustomization)
-        #expect(toolbar.items.filter { $0.style == .prominent }.map(\.itemIdentifier.rawValue) == [Command.preparePrintFile.rawValue])
+        #expect(toolbar.items.filter { $0.style == .prominent }.map(\.itemIdentifier.rawValue) == [Command.sendToBambuConnect.rawValue])
         let allowed = window.controller.toolbarAllowedItemIdentifiers(toolbar)
         #expect(Set(allowed).count == allowed.count)
         for identifier in allowed where Command(rawValue: identifier.rawValue) != nil {
@@ -78,12 +78,13 @@ import Testing
 
     @Test func toolbarFollowsTheState() async throws {
         let window = await TestWindow(DesignFixtures.tray())
-        let print = try #require(window.window.toolbar?.items.first { $0.itemIdentifier.rawValue == Command.preparePrintFile.rawValue })
-        #expect(window.controller.validateToolbarItem(print))
+        let zoom = try #require(window.window.toolbar?.items.first { $0.itemIdentifier.rawValue == Command.zoomToFit.rawValue })
+        #expect(window.controller.validateToolbarItem(zoom))
+        window.state.mesh = nil
         window.state.isTurnRunning = true
         window.state.agentModel = "next"
         await window.settle()
-        #expect(!window.controller.validateToolbarItem(print))
+        #expect(!window.controller.validateToolbarItem(zoom))
         #expect(window.window.subtitle == "Claude · next")
     }
 
@@ -98,14 +99,10 @@ import Testing
 
     // MARK: rules
 
-    @Test func printFileNeedsASoundCurrentPart() {
-        #expect(model(DesignFixtures.tray()).0.isEnabled(.preparePrintFile))
-        for state in [DesignFixtures.empty(), DesignFixtures.trayTurnRunning(), DesignFixtures.trayValueDoesNotBuild()] {
-            #expect(!model(state).0.isEnabled(.preparePrintFile))
+    @Test func nothingIsSentWithoutAPrintFile() {
+        for state in [DesignFixtures.empty(), DesignFixtures.tray(), DesignFixtures.trayTurnRunning(), DesignFixtures.trayValueDoesNotBuild()] {
+            #expect(!model(state).0.isEnabled(.sendToBambuConnect))
         }
-        let failing = DesignFixtures.tray()
-        failing.checks[0].status = .fail
-        #expect(!model(failing).0.isEnabled(.preparePrintFile))
     }
 
     @Test func parametersAreLockedDuringATurn() {

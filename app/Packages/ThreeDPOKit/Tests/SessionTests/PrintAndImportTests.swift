@@ -12,14 +12,9 @@ import Testing
 @Suite struct PrintAndImportTests {
     // MARK: the print file
 
-    @Test func preparingThePrintFileSaysWhereItIsAndGoesNoFurther() async throws {
+    @Test func thePrintFileIsOfferedOnceThePartIsSlicedAndGoesNoFurther() async throws {
         let bench = try Bench("block-claude")
         try await bench.turn(firstPrompt)
-        #expect(bench.state.printFile == nil)
-        let slices = await bench.engine.calls.filter { $0 == "slice" }.count
-
-        bench.session.preparePrintFile()
-        try await bench.settle()
 
         let file = try #require(bench.state.printFile)
         #expect(file.summary == bench.state.sliceSummary)
@@ -31,11 +26,21 @@ import Testing
         #expect(FileManager.default.fileExists(atPath: left.path))
         try Data("something else".utf8).write(to: left)
         #expect(try Data(contentsOf: file.file) == Data("fake sliced file".utf8), "what is left in the design's folder no longer matters")
-        #expect(await bench.engine.calls.filter { $0 == "slice" }.count == slices, "the part was sliced already")
+        #expect(await bench.engine.calls.filter { $0 == "slice" }.count == 1, "the part was sliced once")
 
-        // The file is for the part as it was: a change takes it away.
-        try await bench.set("HEIGHT", to: 14)
+        // The file is for the part as it was: a change takes it away, and the new part brings another.
+        bench.session.setParameter("HEIGHT", to: .number(14))
         #expect(bench.state.printFile == nil)
+        try await bench.settle()
+        try offered(bench)
+        #expect(bench.state.printFile?.file != nil && bench.state.printFile?.summary == bench.state.sliceSummary)
+    }
+
+    /// The file on offer is of the part as it is now.
+    private func offered(_ bench: Bench, _ location: SourceLocation = #_sourceLocation) throws {
+        try #require(bench.state.printFile != nil, sourceLocation: location)
+        #expect(bench.session.sliced?.hash == bench.session.built?.hash, sourceLocation: location)
+        #expect(bench.session.built?.hash == bench.head?.codeHash, sourceLocation: location)
     }
 
     @Test func aPrintFileIsOfferedOnlyForThePartOnScreen() async throws {
@@ -43,40 +48,47 @@ import Testing
         try await bench.turn(firstPrompt)
         try await bench.set("HEIGHT", to: 14)
         let first = bench.iterations[0].id
-        func prepared() async throws {
-            bench.session.preparePrintFile()
-            try await bench.settle()
-            #expect(bench.state.printFile != nil)
-        }
 
-        // Each of these takes the file away at once, before anything has been built.
-        try await prepared()
+        // Each of these takes the file away at once, before anything has been built, and the
+        // part that follows brings its own.
+        try offered(bench)
         bench.session.setParameter("HEIGHT", to: .number(16))
         #expect(bench.state.printFile == nil)
         try await bench.settle()
-        #expect(bench.state.printFile == nil)
+        try offered(bench)
 
-        try await prepared()
         bench.undo.undo()
         #expect(bench.state.printFile == nil)
         try await bench.settle()
+        try offered(bench)
 
-        try await prepared()
         bench.session.preview(first)
         #expect(bench.state.printFile == nil)
         bench.session.preview(nil)
+        try await bench.settle()
+        try offered(bench)
 
-        try await prepared()
         bench.session.restore(first)
         #expect(bench.state.printFile == nil)
         try await bench.settle()
-        #expect(bench.state.printFile == nil)
+        try offered(bench)
 
-        // A value changed while the file is on its way: it would be a file of the part before.
-        bench.session.preparePrintFile()
+        // Two values in a row: the file is of the last part, not of the one between.
+        bench.session.setParameter("HEIGHT", to: .number(16))
         bench.session.setParameter("HEIGHT", to: .number(18))
-        try await bench.settle()
         #expect(bench.state.printFile == nil)
+        try await bench.settle()
+        try offered(bench)
+    }
+
+    @Test func aColourStillBeingChosenHoldsTheFileBack() async throws {
+        let bench = try await coloured()
+        try await bench.settle()
+        try offered(bench)
+        bench.session.setBody("lid", to: BodyChoice(colour: "#FF0000"))
+        #expect(bench.state.printFile == nil, "the colour is not saved yet")
+        try await bench.settle()
+        try offered(bench)
     }
 
     // MARK: the printer
@@ -91,8 +103,7 @@ import Testing
         bench.session.setPrinter(Self.printer)
         try await bench.settle()
         #expect(bench.state.sliceIsCurrent)
-        bench.session.preparePrintFile()
-        try await bench.settle()
+        #expect(bench.state.printFile != nil)
         let slices = await bench.engine.calls.filter { $0 == "slice" }.count
         let changes = bench.changes
 
@@ -108,7 +119,7 @@ import Testing
         #expect(try String(contentsOf: bench.workingFolder.appending(component: "printer.toml"), encoding: .utf8) == bench.package.printerSettings)
         #expect(await bench.engine.calls.filter { $0 == "slice" }.count == slices + 1)
         #expect(bench.iterations.count == 1, "the design has not changed")
-        #expect(bench.state.printFile == nil, "it is for the user to prepare again")
+        try offered(bench)
 
         bench.session.setPrinter(petg)
         #expect(!bench.session.isBusy, "nothing to do")
@@ -140,7 +151,8 @@ import Testing
         let again = try await bench.reopened()
         try await again.settle()
         #expect(again.state.printer == chosen && again.state.sliceIsCurrent)
-        #expect(await again.engine.sliceRequests.isEmpty)
+        #expect(await again.engine.sliceRequests.count == 1, "only for its print file")
+        try offered(again)
     }
 
     /// A design in two colours whose figures are the coloured part's.
@@ -173,7 +185,6 @@ import Testing
 
     @Test func aColourIsChosenAndUndoneAsOneStep() async throws {
         let bench = try await coloured()
-        bench.session.preparePrintFile()
         try await bench.settle()
         let (slices, before) = (await bench.engine.sliceRequests.count, bench.state.sliceSummary)
 
@@ -277,8 +288,6 @@ import Testing
         #expect(bench.state.printer == nil && !bench.session.isBusy, "there are no settings to change")
         bench.session.setPrinter(Self.printer)
         try await bench.settle()
-        bench.session.preparePrintFile()
-        try await bench.settle()
         let without = try #require(bench.state.printFile?.summary)
         #expect(without.supports == .off)
         let (slices, changes) = (await bench.engine.sliceRequests.count, bench.changes)
@@ -300,7 +309,8 @@ import Testing
         let again = try await bench.reopened()
         try await again.settle()
         #expect(again.state.printer?.supports == .tree && again.state.sliceIsCurrent)
-        #expect(await again.engine.sliceRequests.isEmpty)
+        #expect(await again.engine.sliceRequests.count == 1, "only for its print file")
+        #expect(again.state.sliceSummary == with)
 
         again.session.setSupports(.off)
         try await again.settle()
@@ -418,14 +428,10 @@ import Testing
         #expect(bench.state.activity == .idle)
     }
 
-    @Test func aReopenedDesignIsSlicedAgainOnlyWhenItsPrintFileIsWanted() async throws {
+    @Test func aReopenedDesignIsSlicedAgainForItsPrintFile() async throws {
         let bench = try Bench("block-claude")
         try await bench.turn(firstPrompt)
         let again = try await bench.reopened()
-        try await again.settle()
-        #expect(await !again.engine.calls.contains("slice"))
-
-        again.session.preparePrintFile()
         try await again.settle()
         #expect(again.state.printFile != nil)
         #expect(await again.engine.calls.filter { $0 == "slice" }.count == 1)
@@ -448,12 +454,7 @@ import Testing
         let answer = await bench.launcher.sessions[0].notes.compactMap { if case .tool(_, let result) = $0 { result } else { nil } }.last
         #expect(answer?.isError == true)
         #expect(answer?.text.hasSuffix("error: the design has failing checks, so it was not sliced.") == true)
-
-        bench.session.preparePrintFile()
-        try await bench.settle()
         #expect(bench.state.printFile == nil)
-        let failed = try #require(bench.state.checks.first { $0.status == .fail })
-        #expect(bench.texts.last == "error: The part was not sliced, because it failed a check: \(failed.name) (\(failed.detail)).")
     }
 
     @Test func aSliceThatFailsIsReportedAndTheIterationStands() async throws {

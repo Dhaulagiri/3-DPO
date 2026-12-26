@@ -20,7 +20,7 @@ enum DesignIntentError: Error, CustomLocalizedStringResourceConvertible {
         case .noSuchFormat: "This design’s part is not available in that format."
         case .isBusy: "The design is being worked on. Try again when it has finished."
         case .notYoursToShare(let reason): "\(reason)"
-        case .notPrepared(let reason): "The print file was not prepared: \(reason)"
+        case .notPrepared(let reason): "There is no print file: \(reason)"
         }
     }
 }
@@ -135,28 +135,26 @@ struct ExportPart: AppIntent {
     }
 }
 
-struct PreparePrintFile: AppIntent {
-    static let title: LocalizedStringResource = "Prepare Print File"
+struct GetPrintFile: AppIntent {
+    static let title: LocalizedStringResource = "Get Print File"
     static let description = IntentDescription("""
-        Slices a design in its window and gets the print file. It does not send anything to the printer: \
+        Opens a design, waits for it to be sliced and gets the print file. It does not send anything to the printer: \
         open the file in Bambu Connect, or use Send to Bambu Connect in the window.
         """, resultValueName: "Print File")
     static let supportedModes: IntentModes = .foreground
 
     @IntentParameter(title: "Design") var design: DesignEntity
 
-    static var parameterSummary: some ParameterSummary { Summary("Prepare the print file of \(\.$design)") }
+    static var parameterSummary: some ParameterSummary { Summary("Get the print file of \(\.$design)") }
 
     @MainActor func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> & ProvidesDialog {
         let document = try await OpenDesign.window(for: design)
         let session = document.session, state = session.state
         try DesignIntentError.refuse(SharingWarning(for: state))
         guard !state.isTurnRunning else { throw DesignIntentError.isBusy }
-        // A design that has just been opened is built first.
+        // A design that has just been opened is built and sliced first.
         await session.idle()
         guard state.hasPart else { throw DesignIntentError.noPart }
-        session.preparePrintFile()
-        await session.idle()
         guard let print = state.printFile else { throw DesignIntentError.notPrepared(state.activity.text) }
         let file = IntentFile(fileURL: print.file, filename: "\(print.name).gcode.3mf")
         return .result(value: file, dialog: "\(print.name) is ready to print: \(print.summary.figures(in: state.units))")

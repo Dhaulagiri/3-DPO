@@ -268,13 +268,13 @@ STEPS = [
     (4, "go-back", "new", "Go back two iterations", go_back),
     (5, "undo-redo", "new", "Undo, then redo", undo_redo),
     (6, "reopen", "reopened", "Save, quit and open it again", reopen),
-    (7, "print-file", "reopened", "Prepare the print file", print_file),
+    (7, "print-file", "reopened", "Get the print file and send it", print_file),
     (8, "model-file", "model", "Open a model file and add a base", model_file),
     (9, "supports", "model", "Turn on supports for a part that overhangs", supports),
 ]
 EXAMPLE_STEPS = [
     (1, "example", "example", "Make one of the starter examples", example),
-    (2, "example-print-file", "example", "Prepare its print file", print_file),
+    (2, "example-print-file", "example", "Get its print file and send it", print_file),
 ]
 RESULTS = {"passed": "Pass", "failed": "**Fail**", "notRun": "**Not done**"}
 

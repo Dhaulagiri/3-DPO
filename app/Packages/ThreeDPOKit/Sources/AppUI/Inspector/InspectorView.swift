@@ -118,10 +118,8 @@ private struct PrintSection: View {
                     .font(.callout).foregroundStyle(.secondary)
             }
             SupportsRow(model: model)
-            Button(Command.preparePrintFile.title) { model.perform(.preparePrintFile) }
-                .disabled(!model.isEnabled(.preparePrintFile))
             // The file is the current part's, so it is not offered beside another one.
-            if let file = state.printFile, state.previewing == nil { PrintHandoffPlace(file: file) }
+            if let file = model.printFileToSend { PrintHandoffPlace(model: model, file: file) }
         }
     }
 }

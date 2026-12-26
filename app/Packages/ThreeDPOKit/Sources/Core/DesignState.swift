@@ -96,7 +96,9 @@ public final class DesignState {
     // MARK: what is happening
 
     public var activity: Activity
-    /// The sliced file once Prepare Print File has run for the current part.
+    /// The sliced file of the current part, once it has been sliced as it is. Opening Bambu
+    /// Connect with it is a separate click that goes through a `LinkOpener`, and nothing in the app
+    /// sends a job to the printer.
     public var printFile: PrintFile?
 
     // MARK: how it is shown

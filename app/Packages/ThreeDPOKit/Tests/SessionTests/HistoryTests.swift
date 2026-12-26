@@ -58,10 +58,12 @@ import Testing
         #expect(bench.codeInWorkingFolder == bench.package.code, "the agent finds the code it would have to change")
         #expect(hole(bench) == .number(6))
         #expect(bench.undo.undoActionName == "Go Back to #1")
-        // What was measured then still holds, so nothing is sliced again.
+        // What was measured then still holds, and is shown at once. It is sliced again only for
+        // its print file.
         #expect(bench.state.sliceSummary == first.metrics?.slice)
         #expect(bench.state.sliceIsCurrent)
-        #expect(await bench.engine.calls.filter { $0 == "slice" }.count == slices)
+        #expect(await bench.engine.calls.filter { $0 == "slice" }.count == slices + 1)
+        #expect(bench.state.printFile != nil)
 
         // There is nothing before the first iteration to go back to.
         bench.session.goBack()

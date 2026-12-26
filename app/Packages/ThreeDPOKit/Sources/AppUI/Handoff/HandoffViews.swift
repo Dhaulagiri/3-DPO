@@ -41,15 +41,17 @@ struct FilamentRows: View {
 /// when it is pressed.
 struct HandoffRows: View {
     @Environment(\.look) private var look
+    let model: WindowModel
     let file: PrintFile
-    let setup: AppSetup
-    @State private var outcome: AppSetup.Outcome?
+    private var setup: AppSetup { model.setup }
+    /// A new file has not been sent anywhere yet.
+    private var outcome: AppSetup.Outcome? { model.handOff.flatMap { $0.file == file ? $0.outcome : nil } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label { Text("Print file ready") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(look.colours.passed) }
             if setup.canHandOff {
-                Button("Send to Bambu Connect") { outcome = setup.handOff(file) }
+                Button(Command.sendToBambuConnect.title) { model.sendToBambuConnect() }
                     .buttonStyle(.borderedProminent).tint(look.colours.ownFill)
                     .accessibilityHint(expectation)
                 Text(expectation).font(.caption).foregroundStyle(.secondary)
@@ -68,8 +70,6 @@ struct HandoffRows: View {
             }
         }
         .fixedSize(horizontal: false, vertical: true)
-        // A new file has not been sent anywhere yet.
-        .onChange(of: file) { outcome = nil }
     }
 
     private var expectation: String {
@@ -89,7 +89,7 @@ private struct OutcomeLine: View {
         case .recorded: Label("The link for “\(name)” was recorded, not sent. Bambu Connect was not opened.", systemImage: "record.circle").font(.callout)
         case .notOpened: Label("Bambu Connect could not be opened. Open it once yourself, then try again.", systemImage: "exclamationmark.triangle").font(.callout)
         case .notRecorded: Label("The link could not be recorded. Bambu Connect was not opened.", systemImage: "exclamationmark.triangle").font(.callout)
-        case .fileIsGone: Label("The print file is no longer there. Prepare it again.", systemImage: "exclamationmark.triangle").font(.callout)
+        case .fileIsGone: Label("The print file is no longer there. Close the design and open it again to make a new one.", systemImage: "exclamationmark.triangle").font(.callout)
         }
     }
 }
