@@ -1,0 +1,4 @@
+#!/bin/sh
+# The third argument is 1 when a branch or commit was checked out, 0 when only some files were.
+[ "$3" = 1 ] || exit 0
+exec "$(git rev-parse --show-toplevel)/.githooks/xcode-project"
