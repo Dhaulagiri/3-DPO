@@ -129,20 +129,21 @@ def _hex(colour) -> str | None:
     return None if colour is None else "#" + "".join(f"{round(c * 255):02X}" for c in tuple(colour)[:3])
 
 
-def assign(bodies, printing: Printing) -> tuple[list[dict], list[dict]]:
+def assign(bodies, printing: Printing, slots: dict[tuple[str, str | None], int] | None = None) -> tuple[list[dict], list[dict]]:
     """Which filament each body is printed in: the bodies and the filaments, as the worker replies
     with them. `bodies` is anything with a label and a colour. Bodies in the same filament and
     colour share a slot. A design in one filament has no bodies, and its filament has the colour
-    `[defaults]` gives it, if any."""
-    slots: dict[tuple[str, str | None], int] = {}
+    `[defaults]` gives it, if any. Given the `slots` that other objects on the bed are printed in,
+    it shares those and adds its own to them."""
+    slots = {} if slots is None else slots
     listed = []
     for body in bodies:
         choice = printing.choices.get(body.label, BodyChoice())
         colour = choice.colour or body.colour
         slot = slots.setdefault((choice.filament or printing.filament, colour), len(slots) + 1)
         listed.append({"label": body.label, "colour": colour, "design_colour": body.colour, "slot": slot})
-    if not slots:
-        slots[printing.filament, printing.colour] = 1
+    if not listed:
+        slots.setdefault((printing.filament, printing.colour), len(slots) + 1)
     return listed, [{"slot": slot, "name": name, "colour": colour} for (name, colour), slot in slots.items()]
 
 

@@ -9,19 +9,18 @@ import re
 import shutil
 import subprocess
 from dataclasses import asdict, dataclass, field, replace
-from functools import partial
 from pathlib import Path
 
 import numpy as np
 
 from . import copies as copying
 from . import headless
-from .bodies import Printing, SavedBody, assign
-from .config import Config, too_many_filaments
+from .bodies import FOLDER, Printing, SavedBody, assign
+from .config import BodyChoice, Config, too_many_filaments
 from .design import bed_size
 from .headless import TIMEOUT_SECONDS
 from .modelfile import ModelFileError, stl_triangles, weld
-from .presets import PresetError, PresetLibrary, apply_overrides, purge_into_infill, supports_in, use_supports
+from .presets import PresetError, PresetLibrary, apply_overrides, cannot_share, purge_into_infill, supports_in, use_supports
 from .quality import process_of
 
 # Failures that can come from the project a model is put in, or from where the model is in it: those
@@ -30,6 +29,7 @@ NOTHING_ON_THE_BED = -50
 OVER_THE_EDGE = -52
 PROJECT_FAILURES = {*headless.UNREAD, NOTHING_ON_THE_BED, OVER_THE_EDGE}
 IN_ONE_ANOTHERS_WAY = -101  # two objects, or an object and the prime tower
+PIECE_NAME = "piece.json"
 
 
 class SliceError(Exception):
@@ -66,6 +66,37 @@ class SliceResult:
     change_seconds: float = 0.0  # of `seconds`, spent on the changes and the prime tower
     bodies: list[dict] = field(default_factory=list)  # of a design in several colours, as `bodies.assign` has them
     copies: int = 1  # of the object on the bed; every figure is for all of them
+    others: list[dict] = field(default_factory=list)  # what is printed beside it: each one's name, copies, slot if it is in one filament, and bodies
+
+
+@dataclass
+class Piece:
+    """One object that a print file prints, by itself or beside others: a design, or one of the parts a
+    design too big for the bed is cut into. It is in one filament, with its STL as `model`, or in several,
+    with its `bodies`; `printing` says which filaments and colours, as a design's `printer.toml` does."""
+
+    name: str
+    model: Path | None = None
+    bodies: list[SavedBody] = field(default_factory=list)
+    printing: Printing = field(default_factory=Printing)
+    copies: int = 1
+
+    @classmethod
+    def read(cls, folder: Path, copies: int = 1) -> "Piece":
+        """What the app keeps of a design that is printed with another: `piece.json`, which names it and
+        what it is printed in, beside its `part.stl`, or its bodies as `bodies/1.stl` and so on."""
+        try:
+            kept = json.loads((folder / PIECE_NAME).read_text())
+            name, usual = str(kept["name"]), str(kept["filament"])
+            listed = [(str(body["label"]), body.get("colour"), str(body.get("filament") or usual)) for body in kept.get("bodies") or []]
+        except (OSError, ValueError, KeyError, TypeError) as problem:
+            raise SliceError(f"What is kept of a design added to this print cannot be read ({problem}). Remove it from the print and add it again.") from None
+        bodies = [SavedBody(label, colour, folder / FOLDER / f"{number}.stl") for number, (label, colour, _) in enumerate(listed, 1)]
+        choices = {label: BodyChoice(filament=filament) for label, _, filament in listed if filament != usual}
+        missing = [file for file in ([body.stl for body in bodies] or [folder / "part.stl"]) if not file.is_file()]
+        if missing:
+            raise SliceError(f"What is kept of “{name}” is incomplete. Remove it from the print and add it again.")
+        return cls(name, None if bodies else folder / "part.stl", bodies, Printing(usual, choices, colour=kept.get("colour")), copies)
 
 
 def slice_model(
@@ -79,15 +110,44 @@ def slice_model(
     auto_orient: bool = False,
     bodies: list[SavedBody] | None = None,
     copies: int = 1,
+    others: list[Piece] | None = None,
+    title: str | None = None,
 ) -> SliceResult:
     """Slice an STL for the printer, with the print quality in `config`, or with the `process` named here
     instead. If the design is in several colours, `bodies` is what its build saved of them; they are
     sliced instead of `model`, each in its own filament. With `copies` that many stand on the bed,
-    where `copies.lay_out` puts them, and all of them or none are sliced."""
+    where `copies.lay_out` puts them, and all of them or none are sliced. `others` are printed beside
+    it in the same file, as `slice_pieces` has it, and then `title` is what the design is called beside them."""
     if not 1 <= copies <= copying.MOST:
         raise SliceError(f"{copies} copies cannot be printed at once. It can be 1 to {copying.MOST}.")
-    if auto_orient and copies > 1:
-        raise SliceError("Several copies are printed the way up the object was modeled. Turn it in the design instead.")
+    first = Piece(title or name, model, bodies or [], Printing.of(config, filament=filament), copies)
+    return slice_pieces(config, [first, *(others or [])], out_dir, name, process, overrides, auto_orient)
+
+
+def slice_pieces(
+    config: Config,
+    pieces: list[Piece],
+    out_dir: Path,
+    name: str,
+    process: str | None = None,
+    overrides: dict[str, str] | None = None,
+    auto_orient: bool = False,
+) -> SliceResult:
+    """Slice these pieces into one print file called `name`, standing where `copies.lay_out_pieces` puts
+    them. The printer, the plate, the print quality and the supports are those in `config` for all of
+    them. Each piece keeps its own filaments and colours, and pieces in the same filament and colour
+    share a slot. All of them are sliced or none: more filaments than the printer can change between,
+    materials that cannot share a plate, and more than the bed has room for are each refused before
+    Bambu Studio starts. The result's `bodies` and `copies` are the first piece's, and `others` the rest."""
+    first, several = pieces[0], len(pieces) > 1
+    together = several or first.copies > 1
+    if not all(1 <= piece.copies <= copying.MOST for piece in pieces) or sum(piece.copies for piece in pieces) > copying.MOST:
+        raise SliceError(f"That is more than can be printed at once. Together it can be up to {copying.MOST} objects, and at least one of each.")
+    if auto_orient and together:
+        raise SliceError(
+            "Objects printed together are printed the way up they were modeled. Turn it in the design instead." if several
+            else "Several copies are printed the way up the object was modeled. Turn it in the design instead."
+        )
     if not config.slicer_binary.is_file():
         raise SliceError(f"Bambu Studio not found at {config.bambu_studio}.")
 
@@ -103,19 +163,29 @@ def slice_model(
         raise SliceError(str(problem)) from None
     presets["process"]["curr_bed_type"] = config.plate
     use_supports(presets["process"], config.supports)
-    printing = Printing.of(config, filament=filament)
-    listed, wanted = assign(bodies or [], printing)
-    if problem := too_many_filaments(len(wanted), printing.slots):  # the build checked this too, but printer.toml may have changed since
+
+    slots: dict[tuple[str, str | None], int] = {}
+    listed = [assign(piece.bodies, piece.printing, slots)[0] for piece in pieces]
+    # A piece in one filament is in the slot of that filament and colour.
+    whole = [bodies[0]["slot"] if bodies else slots[piece.printing.filament, piece.printing.colour] for piece, bodies in zip(pieces, listed)]
+    wanted = [{"slot": slot, "name": filament, "colour": colour} for (filament, colour), slot in slots.items()]
+    if not several and (problem := too_many_filaments(len(wanted), config.ams_slots)):  # the build checked this too, but printer.toml may have changed since
         raise SliceError(f"The design needs {problem}.")
-    if auto_orient and listed:
+    if auto_orient and listed[0]:
         raise SliceError("A design in several colors is printed the way up it was modeled. Turn it in the design instead.")
-    if len(wanted) > 1:
+    if several:
+        filaments, colours, renumbered = shared(library, config, slots)
+        listed = [[body | {"slot": renumbered[body["slot"]]} for body in bodies] for bodies in listed]
+        whole = [renumbered[slot] for slot in whole]
+    else:
+        filaments = [library.flatten("filament", library.resolve("filament", slot["name"], machine)) for slot in wanted]
+        colours = [slot["colour"] or headless.usual_colour(preset) for slot, preset in zip(wanted, filaments)]
+    if len(filaments) > 1:
         purge_into_infill(presets["process"])
-    filaments = [library.flatten("filament", library.resolve("filament", slot["name"], machine)) for slot in wanted]
     for preset in filaments:
         apply_overrides({"process": presets["process"], "filament": preset, "machine": presets["machine"]}, overrides or {})
-    colours = [slot["colour"] or headless.usual_colour(preset) for slot, preset in zip(wanted, filaments)]
-    if listed or printing.colour:
+    coloured = any(listed) or any(piece.printing.colour for piece in pieces) or len(filaments) > 1
+    if coloured:
         for preset, colour in zip(filaments, colours):
             preset["filament_colour"] = [colour]
 
@@ -123,29 +193,29 @@ def slice_model(
     preset_dir.mkdir(parents=True, exist_ok=True)
     settings = Settings(presets, filaments, colours, preset_dir)
 
-    out_dir, model = out_dir.absolute(), model.absolute()
+    out_dir = out_dir.absolute()
     output = out_dir / f"{name}.gcode.3mf"
     result_file = out_dir / "result.json"
     for stale in (output, result_file):
         stale.unlink(missing_ok=True)
     log = out_dir / headless.LOG_NAME
     try:
-        if copies > 1:
-            shapes = [(body["label"], saved.mesh(), body["slot"]) for body, saved in zip(listed, bodies or [])]
-            _run_copies(config, out_dir, output, name, model, shapes, copies, settings)
-        elif listed:
-            _run_bodies(config, out_dir, output, name, [(body["slot"], saved) for body, saved in zip(listed, bodies)], settings)
+        if together:
+            _run_placed(config, out_dir, output, [(piece, bodies, slot) for piece, bodies, slot in zip(pieces, listed, whole)], settings)
+        elif listed[0]:
+            _run_bodies(config, out_dir, output, name, [(body["slot"], saved) for body, saved in zip(listed[0], first.bodies)], settings)
         else:
-            _run(config, out_dir, output, model, settings, auto_orient)
+            _run(config, out_dir, output, first.model.absolute(), settings, auto_orient)
     except subprocess.TimeoutExpired:
         raise SliceError(f"The slicer did not finish within {TIMEOUT_SECONDS} seconds. See {log}.") from None
 
     if not result_file.is_file():
         raise SliceError(f"The slicer produced no result.{_sandbox_hint(log)} See {log}.")
     result = json.loads(result_file.read_text())
-    if copies > 1 and result.get("return_code") in (NOTHING_ON_THE_BED, OVER_THE_EDGE, IN_ONE_ANOTHERS_WAY):
-        raise SliceError(f"Bambu Studio could not print {copies} copies at once: they are in one another’s way on the bed. Print fewer. See {log}.")
-    if listed and result.get("return_code") == NOTHING_ON_THE_BED:
+    if together and result.get("return_code") in (NOTHING_ON_THE_BED, OVER_THE_EDGE, IN_ONE_ANOTHERS_WAY):
+        what = "these objects together" if several else f"{first.copies} copies at once"
+        raise SliceError(f"Bambu Studio could not print {what}: they are in one another’s way on the bed. Print fewer. See {log}.")
+    if listed[0] and result.get("return_code") == NOTHING_ON_THE_BED:
         raise SliceError(
             f"The part and the prime tower do not both fit on the {config.model}. Printing in several colors needs room beside the part"
             f" for the tower. Make the part smaller, or in one color. See {log}."
@@ -156,7 +226,7 @@ def slice_model(
     plate = result["sliced_plates"][0]
     header = _header(out_dir / "plate_1.gcode")
     names["filament"] = ", ".join(preset["name"] for preset in filaments)
-    used = filament_usage(plate, header, [preset["name"] for preset in filaments], colours if listed or printing.colour else None)
+    used = filament_usage(plate, header, [preset["name"] for preset in filaments], colours if coloured else None)
     sliced = SliceResult(
         file=output,
         seconds=plate["total_predication"],
@@ -167,18 +237,45 @@ def slice_model(
         process=names["process"],
         filament=names["filament"],
         plate=config.plate,
-        warning=" ".join(filter(None, [plate.get("warning_message", ""), _left_out(listed, used)])),
+        warning=" ".join(filter(None, [plate.get("warning_message", ""), _left_out([body for bodies in listed for body in bodies], used)])),
         quality=config.quality,
         supports=supports_in(presets["process"]),
         filaments=used,
         filament_changes=plate.get("filament_change_times", 0),
         wasted_grams=sum(f.wasted_grams for f in used),
         change_seconds=change_seconds(plate),
-        bodies=listed,
-        copies=copies,
+        bodies=listed[0],
+        copies=first.copies,
+        others=[{"name": piece.name, "copies": piece.copies, "slot": slot, "bodies": bodies} for piece, bodies, slot in zip(pieces[1:], listed[1:], whole[1:])],
     )
     (out_dir / "slice.json").write_text(json.dumps(asdict(sliced) | {"file": str(output)}, indent=2))
     return sliced
+
+
+def shared(library: PresetLibrary, config: Config, slots: dict[tuple[str, str | None], int]) -> tuple[list[dict], list[str], dict[int, int]]:
+    """The filaments that different objects on one bed are printed in together: their presets and
+    colours by slot, and which of those slots each of `slots` has become. Two designs can name one
+    filament and colour differently, one by its short name or by leaving the colour to the filament, and
+    those share a slot too. Raises `SliceError` if they cannot be printed together: a filament the
+    printer does not have, more of them than it can change between, or materials that cannot share a plate."""
+    try:
+        presets = [library.flatten("filament", library.resolve("filament", name, config.machine_preset)) for name, _ in slots]
+    except PresetError as problem:
+        raise SliceError(f"{problem} Something on the bed is to be printed in it. Choose another filament for it in its own design.") from None
+    same: dict[tuple[str, str], int] = {}
+    renumbered, kept = {}, []
+    for (preset, (_, colour)), slot in zip(zip(presets, slots), slots.values()):
+        colour = (colour or headless.usual_colour(preset)).upper()
+        if (preset["name"], colour) not in same:
+            same[preset["name"], colour] = len(same) + 1
+            kept.append((preset, colour))
+        renumbered[slot] = same[preset["name"], colour]
+    filaments, colours = [dict(preset) for preset, _ in kept], [colour for _, colour in kept]
+    if problem := too_many_filaments(len(filaments), config.ams_slots):
+        raise SliceError(f"Together, what is on the bed needs {problem}, or print them separately.")
+    if problem := cannot_share(config.bambu_studio, filaments):
+        raise SliceError(problem)
+    return filaments, colours, renumbered
 
 
 class Settings:
@@ -214,14 +311,16 @@ def _run_bodies(config: Config, out_dir: Path, output: Path, name: str, bodies: 
     try:
         solids = headless.solids_of([(body.label, body.mesh(), slot) for slot, body in bodies])
         middle = [side / 2 for side in bed_size(given.presets["machine"])[:2]]
-        write = partial(headless.write_project, config, name, solids, target=project, presets=given.presets, filaments=given.filaments, colours=given.colours)
-        write(places=[np.array([*middle, 0.0])])
+        def write(place: np.ndarray, tower: dict | None = None) -> None:
+            headless.write_project(config, [headless.Placed(name, solids, [place])], project, given.presets, given.filaments, given.colours, tower)
+
+        write(np.array([*middle, 0.0]))
         headless.run(config, out_dir, *settings, "--arrange", "1", "--export-stl", "--export-settings", str(chosen), str(project))
         found = next(placed.glob("*.stl"), None)
         if found is None:
             return  # and `result.json` says why
         (out_dir / "result.json").unlink(missing_ok=True)
-        write(places=[headless.middle_of(found)], tower=headless.tower_in(chosen))
+        write(headless.middle_of(found), headless.tower_in(chosen))
         headless.run(config, out_dir, *settings, "--arrange", "0", "--slice", "0", "--export-3mf", output.name, str(project))
         if output.is_file():
             headless.check_pictures(out_dir, project, output, plate=1)
@@ -232,32 +331,38 @@ def _run_bodies(config: Config, out_dir: Path, output: Path, name: str, bodies: 
         chosen.unlink(missing_ok=True)
 
 
-def _run_copies(
-    config: Config, out_dir: Path, output: Path, name: str, model: Path, bodies: list[tuple], count: int, given: Settings
-) -> None:
-    """Slice several copies of the object, standing where `copies.lay_out` puts them, which is where the
-    app shows them. If this fails nothing simpler is tried: Bambu Studio by itself would print one."""
+def _run_placed(config: Config, out_dir: Path, output: Path, pieces: list[tuple[Piece, list[dict], int]], given: Settings) -> None:
+    """Slice the pieces, each with the slots of its bodies or its own, standing where `copies.lay_out_pieces`
+    puts them, which is where the app shows them. If this fails nothing simpler is tried: Bambu Studio by
+    itself would print one."""
     process = given.presets["process"]
+    several = len(pieces) > 1
     if process.get("timelapse_type") == "1":
-        raise SliceError("A smooth timelapse can be made of one copy at a time. Print one, or turn the timelapse off.")
+        raise SliceError(f"A smooth timelapse can be made of one {'object' if several else 'copy'} at a time. Print one, or turn the timelapse off.")
     project = out_dir / "presets" / "model.3mf"
     headless.start_log(out_dir)
     try:
-        solids = headless.solids_of(bodies or [(model.name, weld(stl_triangles(model)), 1)])
-        corners = np.concatenate([solid.vertices for solid in solids])
-        room, size = copying.Room.of(given.presets["machine"]), np.ptp(corners, axis=0)
-        layout = copying.lay_out(room, size, count, len(given.filaments), supports_in(process))
-        if layout.fits < count:
-            raise SliceError(f"{copying.too_many(count, layout.fits)} Nothing was sliced. Print fewer, or make the object smaller.")
-        tower = {"wipe_tower_x": [f"{layout.tower[0]:g}"], "wipe_tower_y": [f"{layout.tower[1]:g}"]} if layout.tower else None
-        places = [np.array([*place, 0.0]) for place in layout.places]
-        headless.write_project(config, name, solids, places, project, given.presets, given.filaments, given.colours, tower)
+        objects = []
+        for piece, bodies, slot in pieces:
+            shapes = [(body["label"], saved.mesh(), body["slot"]) for body, saved in zip(bodies, piece.bodies)]
+            objects.append(headless.solids_of(shapes or [(piece.model.name, weld(stl_triangles(piece.model)), slot)]))
+        footprints = [copying.Footprint(tuple(np.ptp(np.concatenate([solid.vertices for solid in solids]), axis=0)), piece.copies) for solids, (piece, _, _) in zip(objects, pieces)]
+        standing = copying.lay_out_pieces(copying.Room.of(given.presets["machine"]), footprints, len(given.filaments), supports_in(process))
+        if any(standing.left_out):
+            problem = copying.does_not_fit([piece.name for piece, _, _ in pieces], footprints, standing.left_out) if several else copying.too_many(footprints[0].count, standing.fits)
+            raise SliceError(f"{problem} Nothing was sliced. Print fewer, or {'print them separately' if several else 'make the object smaller'}.")
+        tower = {"wipe_tower_x": [f"{standing.tower[0]:g}"], "wipe_tower_y": [f"{standing.tower[1]:g}"]} if standing.tower else None
+        placed = [
+            headless.Placed(piece.name, solids, [np.array([*place, 0.0]) for place in places])
+            for (piece, _, _), solids, places in zip(pieces, objects, standing.places)
+        ]
+        headless.write_project(config, placed, project, given.presets, given.filaments, given.colours, tower)
         settings = [*given.arguments(out_dir), "--orient", "0", "--arrange", "0", *filament_colours(given.colours)]
         headless.run(config, out_dir, *settings, "--slice", "0", "--export-3mf", output.name, str(project))
         if output.is_file():
             headless.check_pictures(out_dir, project, output, plate=1)
     except (headless.ShowsIcon, ModelFileError, OSError, ValueError) as problem:
-        raise SliceError(f"The copies could not be put into a project to slice: {problem}") from None
+        raise SliceError(f"The {'objects' if several else 'copies'} could not be put into a project to slice: {problem}") from None
 
 
 def filament_colours(colours: list[str]) -> list[str]:

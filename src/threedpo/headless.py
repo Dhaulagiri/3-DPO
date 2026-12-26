@@ -126,7 +126,7 @@ def project_around(config: Config, model: Path, placed: Path, target: Path, pres
         raise ShowsIcon(f"the model could not be read ({problem})") from None
     vertices = vertices - (place if turned else _middle(own))
     solid = Solid(model.name, vertices, faces, slot=1)
-    return write_project(config, model.name, [solid], [place], target, presets, [presets["filament"]], [usual_colour(presets["filament"])])
+    return write_project(config, [Placed(model.name, [solid], [place])], target, presets, [presets["filament"]], [usual_colour(presets["filament"])])
 
 
 @dataclass
@@ -137,6 +137,15 @@ class Solid:
     vertices: np.ndarray
     faces: np.ndarray
     slot: int  # the filament it is printed in, from 1
+
+
+@dataclass
+class Placed:
+    """One object in a project: its parts, and each place on the bed where one of it stands."""
+
+    name: str
+    solids: list[Solid]
+    places: Sequence[np.ndarray]
 
 
 def solids_of(bodies: list[tuple[str, tuple[np.ndarray, np.ndarray], int]]) -> list[Solid]:
@@ -160,23 +169,22 @@ def tower_in(settings: Path) -> dict[str, list[str]]:
 
 def write_project(
     config: Config,
-    name: str,
-    solids: list[Solid],
-    places: Sequence[np.ndarray],
+    objects: list[Placed],
     target: Path,
     presets: dict[str, dict],
     filaments: list[dict],
     colours: list[str],
     tower: dict[str, list[str]] | None = None,
 ) -> Path:
-    """Write a project with one object, standing at each of the `places` on the bed, and pictures of it
-    there. The solids are the object's parts, each in its own filament, which is how Bambu Studio itself
-    saves an object in several colours. `tower` is where the prime tower goes, as `tower_in` has it. The
-    tower itself and what is flushed at each change are left to Bambu Studio."""
+    """Write a project with these objects, each standing at each of its places on the bed, and pictures
+    of them there. An object's solids are its parts, each in its own filament, which is how Bambu Studio
+    itself saves an object in several colours. `tower` is where the prime tower goes, as `tower_in` has
+    it. The tower itself and what is flushed at each change are left to Bambu Studio."""
+    standing = [(placed, place) for placed in objects for place in placed.places]
     shapes = [
         pictures.Shape((solid.vertices + place)[solid.faces], colours[solid.slot - 1], number=number, slot=solid.slot)
-        for number, place in enumerate(places, 1)
-        for solid in solids
+        for number, (placed, place) in enumerate(standing, 1)
+        for solid in placed.solids
     ]
     images = pictures.draw(shapes, bed_size(presets["machine"])[:2])
     names = pictures.file_names(1)
@@ -184,8 +192,8 @@ def write_project(
     with zipfile.ZipFile(target, "w", zipfile.ZIP_STORED) as archive:
         archive.writestr("[Content_Types].xml", CONTENT_TYPES)
         archive.writestr("_rels/.rels", RELATIONSHIPS)
-        archive.writestr(MAIN_MODEL, _model_xml(_version(config), solids, places))
-        archive.writestr(MODEL_SETTINGS, _settings_xml(name, solids, names, len(places)))
+        archive.writestr(MAIN_MODEL, _model_xml(_version(config), objects))
+        archive.writestr(MODEL_SETTINGS, _settings_xml(objects, names))
         archive.writestr(PROJECT_SETTINGS, json.dumps(_project_settings(presets, filaments, colours) | (tower or {})))
         for key, name in names.items():
             archive.writestr(name, images[key])
@@ -247,20 +255,31 @@ RELATIONSHIPS = (
 )
 
 
-def _model_xml(version: str, solids: list[Solid], places: Sequence[np.ndarray]) -> str:
-    meshes = "".join(f'<object id="{number}" type="model">{_mesh_xml(solid)}</object>' for number, solid in enumerate(solids, 1))
-    components = "".join(f'<component objectid="{number}"/>' for number in range(1, len(solids) + 1))
-    whole = len(solids) + 1
-    items = "".join(
-        f'<item objectid="{whole}" transform="1 0 0 0 1 0 0 0 1 {x} {y} {z}" printable="1"/>' for x, y, z in (place.tolist() for place in places)
-    )
+def _numbered(objects: list[Placed]) -> list[tuple[int, Placed]]:
+    """Each object with the number of its first part in the project. Its other parts follow, and then
+    the object as a whole."""
+    first, found = 1, []
+    for placed in objects:
+        found.append((first, placed))
+        first += len(placed.solids) + 1
+    return found
+
+
+def _model_xml(version: str, objects: list[Placed]) -> str:
+    resources, items = [], []
+    for first, placed in _numbered(objects):
+        whole = first + len(placed.solids)
+        resources += [f'<object id="{number}" type="model">{_mesh_xml(solid)}</object>' for number, solid in enumerate(placed.solids, first)]
+        components = "".join(f'<component objectid="{number}"/>' for number in range(first, whole))
+        resources.append(f'<object id="{whole}" type="model"><components>{components}</components></object>')
+        items += [f'<item objectid="{whole}" transform="1 0 0 0 1 0 0 0 1 {x} {y} {z}" printable="1"/>' for x, y, z in (place.tolist() for place in placed.places)]
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" '
         'xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" '
         'xmlns:BambuStudio="http://schemas.bambulab.com/package/2021">'
         f'<metadata name="Application">BambuStudio-{version}</metadata><metadata name="BambuStudio:3mfVersion">1</metadata>'
-        f'<resources>{meshes}<object id="{whole}" type="model"><components>{components}</components></object></resources>'
-        f"<build>{items}</build></model>"
+        f"<resources>{''.join(resources)}</resources>"
+        f"<build>{''.join(items)}</build></model>"
     )
 
 
@@ -270,23 +289,28 @@ def _mesh_xml(solid: Solid) -> str:
     return f"<mesh><vertices>{corners}</vertices><triangles>{triangles}</triangles></mesh>"
 
 
-def _settings_xml(name: str, solids: list[Solid], names: dict[str, str], count: int) -> str:
+def _settings_xml(objects: list[Placed], names: dict[str, str]) -> str:
     def values(**pairs) -> str:
         return "".join(f'<metadata key="{key}" value={quoteattr(str(value))}/>' for key, value in pairs.items())
 
-    # A part without a filament of its own is in its object's.
-    parts = "".join(
-        f'<part id="{number}" subtype="normal_part">{values(name=solid.name, **({"extruder": solid.slot} if len(solids) > 1 else {}))}</part>'
-        for number, solid in enumerate(solids, 1)
-    )
-    whole = len(solids) + 1
-    # Each copy has the number its pictures give it, by which the printer can skip it.
-    copies = "".join(f"<model_instance>{values(object_id=whole, instance_id=i, identify_id=i + 1)}</model_instance>" for i in range(count))
+    described, standing, number = [], [], 0
+    for first, placed in _numbered(objects):
+        whole = first + len(placed.solids)
+        # A part without a filament of its own is in its object's.
+        parts = "".join(
+            f'<part id="{part}" subtype="normal_part">{values(name=solid.name, **({"extruder": solid.slot} if len(placed.solids) > 1 else {}))}</part>'
+            for part, solid in enumerate(placed.solids, first)
+        )
+        described.append(f'<object id="{whole}">{values(name=placed.name, extruder=placed.solids[0].slot)}{parts}</object>')
+        # Each one standing on the bed has the number its pictures give it, by which the printer can skip it.
+        for instance in range(len(placed.places)):
+            number += 1
+            standing.append(f"<model_instance>{values(object_id=whole, instance_id=instance, identify_id=number)}</model_instance>")
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n<config>'
-        f'<object id="{whole}">{values(name=name, extruder=solids[0].slot)}{parts}</object>'
+        f"{''.join(described)}"
         f'<plate>{values(plater_id=1, plater_name="", locked="false", **names)}'
-        f"{copies}</plate></config>"
+        f"{''.join(standing)}</plate></config>"
     )
 
 

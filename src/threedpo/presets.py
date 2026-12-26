@@ -105,3 +105,26 @@ def apply_overrides(presets: dict[str, dict], overrides: dict[str, str]) -> None
             raise PresetError(f"Unknown setting '{key}'.{hint}")
         current = owner[key]
         owner[key] = [value] * len(current) if isinstance(current, list) else value
+
+
+def cannot_share(bambu_studio: Path, filaments: list[dict]) -> str:
+    """Why these flattened filament presets cannot be printed on one plate, or "". It goes by the list
+    Bambu Studio itself refuses a plate by: materials that print hot, such as ABS, do not go with those
+    that print cool, such as PLA. Without that list nothing is said, and Bambu Studio decides."""
+    try:
+        known = json.loads((bambu_studio / "Contents/Resources/info/filament_info.json").read_text())
+        hot, cool = set(known["high_temp_filament"]), set(known["low_temp_filament"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+
+    def kind(preset: dict) -> str:
+        return str((preset.get("filament_type") or [""])[0])
+
+    hottest = next((preset for preset in filaments if kind(preset) in hot), None)
+    coolest = next((preset for preset in filaments if kind(preset) in cool), None)
+    if not hottest or not coolest:
+        return ""
+    return (
+        f"{hottest['name'].split(' @')[0]} and {coolest['name'].split(' @')[0]} cannot be printed on one plate: {kind(hottest)} prints much"
+        f" hotter than {kind(coolest)}. Print them separately, or choose materials that go together."
+    )
