@@ -116,7 +116,7 @@ def test_an_imported_mesh_and_what_is_done_to_it(tmp_path):
     with pytest.raises(mesh_edit.MeshEditError) as missing:
         mesh_edit.fit_to(design, 7, 0.2)
     said += [str(closed.value), str(missing.value)]
-    said += [mesh_edit.scale(design, longest_mm=50), mesh_edit.scale(design, factor=0.6), mesh_edit.add_base(design, 2, 1.5)]
+    said += [mesh_edit.scale(design, longest_mm=50), mesh_edit.scale(design, factor=0.6), mesh_edit.scale(design, side="z", length_mm=30), mesh_edit.add_base(design, 2, 1.5)]
     said += [mesh_edit.fit_to(design, 0, 0.3)]
 
     assert {text: unexplained(text) for text in said if unexplained(text)} == {}

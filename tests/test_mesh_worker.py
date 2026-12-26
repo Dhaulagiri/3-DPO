@@ -68,11 +68,16 @@ def test_import_then_every_operation(worker, folder):
     for op, fields, summary, size in [
         ("scale", {"factor": 1.5}, "Scaled to 150%.", [45, 45, 30]),
         ("scale", {"longest_mm": 60}, "Scaled to 60 mm on the longest side.", [60, 60, 40]),
+        ("scale", {"side": "z", "length_mm": 50}, "Resized to 75.00 x 75.00 x 50.00 mm.", [75, 75, 50]),
+        ("scale", {"factor": 0.8}, "Scaled to 80%.", [60, 60, 40]),
         ("add_base", {"thickness": 2.0, "margin": 0.0}, "Added a 2 mm base.", [60, 60, 42]),
     ]:
         reply = worker.ask(op, design=design, **fields)
         assert reply == {"id": reply["id"], "ok": True, "summary": summary, "changed": True}
         assert worker.ask("measure", design=design)["size"] == pytest.approx(size, abs=0.01)
+
+    reply = worker.ask("scale", design=design, side="x", length_mm=5000)
+    assert not reply["ok"] and reply["kind"] == "build" and "too big for the printer" in reply["error"]
 
     reply = worker.ask("fit_to", design=design, opening=0, clearance=0.3)
     assert reply["ok"] and reply["changed"] and "peg" in reply["summary"]

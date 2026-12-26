@@ -95,13 +95,13 @@ def bodies_of(part) -> list[Body]:
     def look(shape, wrapped, label: str, colour) -> None:
         label, colour = shape.label or label, shape._color or colour  # `color` would look above `part` too
         if any(_marked(inner) for inner in shape.descendants):
-            for inner, where in zip(shape.children, _inside(wrapped), strict=True):
+            for inner, where in zip(shape.children, inside(wrapped), strict=True):
                 look(inner, where, label, colour)
         else:
             found.append(Body(label or f"Body {len(found) + 1}", _hex(colour), Compound.cast(wrapped)))
 
     if getattr(part, "children", None) and any(_marked(shape) for shape in part.descendants):
-        for child, where in zip(part.children, _inside(part.wrapped), strict=True):
+        for child, where in zip(part.children, inside(part.wrapped), strict=True):
             look(child, where, "", part._color)
     if len(found) < 2:
         return []
@@ -111,7 +111,7 @@ def bodies_of(part) -> list[Body]:
     return found
 
 
-def _inside(wrapped) -> list:
+def inside(wrapped) -> list:
     """The kernel's own shapes in a compound, in the order of its children. A compound that was moved
     has them where they are now, and its children where they were before."""
     shapes, inside = TopoDS_Iterator(wrapped), []

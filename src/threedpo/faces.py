@@ -218,14 +218,16 @@ def parameter_faces(script: Path, part) -> list[dict]:
 
     Returns [{"parameter", "faces", "note"}] for the parameters that move at least one face. Counts
     are skipped because they change which faces exist, and so is a parameter that does not build
-    when nudged either way. This costs one rebuild per parameter.
+    when nudged either way. The one that resizes the whole part is skipped too, because it moves
+    every face and says nothing about any. This costs one rebuild per parameter.
     """
     from .design import run_design
+    from .resize import PERCENT
 
     base = part.faces()
     found = []
     for param in extract(script.read_text()):
-        if param.derived or param.internal or param.type not in ("int", "float") or param.kind == "count":
+        if param.derived or param.internal or param.type not in ("int", "float") or param.kind == "count" or param.name.startswith(PERCENT):
             continue
         for delta in _nudges(param):
             try:

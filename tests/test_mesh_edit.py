@@ -2,11 +2,13 @@ import ast
 import math
 import runpy
 
+import coloured_designs
 import model_files
 import pytest
 from build123d import Cylinder
 
-from threedpo import mesh_edit, meshdoc
+from threedpo import faces, mesh_edit, meshdoc
+from threedpo.design import build
 from threedpo.mesh_import import import_mesh
 
 
@@ -129,7 +131,7 @@ def test_steps_follow_each_other(knob):
     run(knob)
 
 
-@pytest.mark.parametrize("values", [{}, {"factor": 2, "longest_mm": 5}, {"factor": 0}, {"factor": -1}, {"factor": "2"}, {"longest_mm": math.nan}])
+@pytest.mark.parametrize("values", [{}, {"factor": 2, "longest_mm": 5}, {"factor": 0}, {"factor": -1}, {"factor": "2"}, {"longest_mm": math.nan}, {"side": "x"}, {"length_mm": 5}, {"side": "w", "length_mm": 5}, {"factor": 2, "side": "x", "length_mm": 5}, {"factor": 0.01}])
 def test_scale_refuses_nonsense(knob, values):
     code = knob.read_text()
 
@@ -185,7 +187,7 @@ def test_a_peg_is_no_longer_a_mesh_design(knob):
     mesh_edit.fit_to(knob, 0, 0.3)
 
     with pytest.raises(mesh_edit.MeshEditError, match="not a mesh") as refusal:
-        mesh_edit.scale(knob, factor=2)
+        mesh_edit.add_base(knob, 2)
     assert refusal.value.kind == "request"
 
 
@@ -227,6 +229,102 @@ def test_a_step_is_written_readably():
         "# --- model ---\npart = make(WALL)\n\n# Grow it.\npart = grow(part, GROW)\n\n"
         '# Must be.\nEXPECT = grown(\n    {\n        "size": (1, 2, 3),\n    },\n    GROW,\n)\n'
     )
+
+
+# ---------------------------------------------------------------- resizing by one side
+
+BED = (256, 256, 256)
+BRACKET = '''"""bracket"""
+
+from build123d import *
+
+# --- parameters (mm) ---
+LENGTH = 40  # 20..80
+WALL = 3  # 2..6
+
+width = LENGTH / 2
+EXPECT = {"size": (LENGTH, width, 10.08), "volume": (0.9 * LENGTH * width * 10, LENGTH * width * 10)}
+
+width = 5  # a name used again, for the hole
+with BuildPart() as part:
+    Box(LENGTH, 20, 10, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    Hole(width / 2)
+'''
+
+
+def write(tmp_path, source):
+    design = tmp_path / "designs" / "thing" / "part.py"
+    design.parent.mkdir(parents=True)
+    design.write_text(source)
+    return design
+
+
+def test_a_mesh_is_resized_by_one_side_and_again_in_the_same_step(knob):
+    assert mesh_edit.scale(knob, side="z", length_mm=30) == "Resized to 45.00 x 45.00 x 30.00 mm."
+    assert mesh_edit.scale(knob, side="x", length_mm=60) == "Resized to 60.00 x 60.00 x 40.00 mm."
+    assert mesh_edit.scale(knob, side="x", length_mm=60) is None
+
+    assert "SCALE_PERCENT = 200.0" in knob.read_text() and "SCALE_PERCENT_2" not in knob.read_text()
+    assert meshdoc.size(run(knob)) == pytest.approx((60, 60, 40), abs=0.01)
+
+
+def test_a_step_to_a_longest_side_is_resized_in_place(knob):
+    mesh_edit.scale(knob, longest_mm=50)
+    mesh_edit.scale(knob, factor=0.5)
+
+    assert "LONGEST_SIDE = 25.0" in knob.read_text() and "SCALE_PERCENT" not in knob.read_text()
+    assert max(meshdoc.size(run(knob))) == pytest.approx(25, abs=0.01)
+
+
+def test_a_cad_design_is_resized_with_its_checks_and_its_parameters(tmp_path):
+    design = write(tmp_path, BRACKET)
+    before, part = build(design, tmp_path / "out", BED)
+
+    assert mesh_edit.scale(design, side="x", length_mm=200) == "Resized to 200.00 x 100.00 x 50.00 mm."
+    after, resized = build(design, tmp_path / "out", BED)
+
+    assert after.size == pytest.approx((200, 100, 50), abs=0.01)
+    assert [(c.name, c.status) for c in after.checks] == [(c.name, c.status) for c in before.checks]
+    assert [faces.kind_of(f) for f in resized.faces()] == [faces.kind_of(f) for f in part.faces()]
+    moved = {row["parameter"] for row in faces.parameter_faces(design, resized)}
+    assert moved == {"LENGTH"}, "the step moves every face, and says nothing about one"
+
+    # The step is changed, and the parameters go on working underneath it.
+    mesh_edit.scale(design, factor=0.4)
+    tweak(design, "LENGTH = 40", "LENGTH = 50")
+    assert "RESIZE_PERCENT = 200.0" in design.read_text() and design.read_text().count("resize.scaled(") == 1
+    again, _ = build(design, tmp_path / "out", BED)
+    assert again.size == pytest.approx((100, 40, 20), abs=0.01)
+
+
+def test_a_step_that_other_code_follows_is_left_as_it_is(tmp_path):
+    design = write(tmp_path, BRACKET)
+    mesh_edit.scale(design, factor=2)
+    design.write_text(design.read_text() + "\npart = part + Pos(0, 0, 20) * Cylinder(4, 10, align=(Align.CENTER, Align.CENTER, Align.MIN))\n")
+    mesh_edit.scale(design, factor=2)
+
+    assert "RESIZE_PERCENT = 200.0" in design.read_text() and "RESIZE_PERCENT_2 = 200.0" in design.read_text()
+    result, _ = build(design, tmp_path / "out", BED)
+    assert result.size == pytest.approx((160, 80, 60), abs=0.05)
+
+
+@pytest.mark.parametrize("source", [coloured_designs.DOT, coloured_designs.NAME_TAG, coloured_designs.POST])
+def test_bodies_keep_their_labels_and_colours_when_resized(tmp_path, source):
+    design = write(tmp_path, source)
+    before, _ = build(design, tmp_path / "out", BED)
+    mesh_edit.scale(design, factor=1.5)
+    after, _ = build(design, tmp_path / "out", BED)
+
+    assert after.bodies == before.bodies and after.faces == before.faces and not after.failed
+    assert after.size == pytest.approx([1.5 * v for v in before.size], abs=0.01)
+
+
+def test_a_size_too_big_for_the_printer_is_refused_and_nothing_written(tmp_path):
+    design = write(tmp_path, BRACKET)
+
+    with pytest.raises(Exception, match="The part would be 300 x 150 x 75 mm, too big for the printer") as refusal:
+        mesh_edit.scale(design, side="x", length_mm=300, bed=BED)
+    assert refusal.value.kind == "build" and design.read_text() == BRACKET
 
 
 # ---------------------------------------------------------------- a design in several colours

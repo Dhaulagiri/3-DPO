@@ -376,7 +376,7 @@ The worker exits without replying. Closing its standard input does the same.
 Traces a picture, such as a logo, into outlines, and writes them beside the design's code as `<picture>.outline.json`, which the design reads with `threedpo.outlines.load`. `picture` is relative to the working folder and must be inside it. Give `width` or `height` in mm, not both. `threshold` (0 to 1), `invert` and `transparency` (`auto`, `shape` or `ignore`) may be left out; `threedpo.outlines.trace` says what they do.
 
 ```json
-{"id": 16, "op": "trace", "workdir": "/work", "name": "badge", "picture": "./attachments/logo.png", "width": 50}
+{"id": 17, "op": "trace", "workdir": "/work", "name": "badge", "picture": "./attachments/logo.png", "width": 50}
 ```
 
 A file of that name that says something else is not replaced: the outline gets a name of its own, such as `logo-2.outline.json`, because an earlier version of the design may read the first.
@@ -484,16 +484,21 @@ Measure a mesh design as it stands. Changes nothing.
 ```json
 {"id": 12, "op": "scale", "design": "/work/designs/knob/part.py", "factor": 1.5}
 {"id": 13, "op": "scale", "design": "/work/designs/knob/part.py", "longest_mm": 50}
+{"id": 14, "op": "scale", "design": "/work/designs/knob/part.py", "side": "x", "length_mm": 101.6}
 ```
 
-Give `factor` or `longest_mm`, not both.
+Give one of `factor`, `longest_mm`, or `side` (`x`, `y` or `z`) with its `length_mm`. Everything scales evenly, holes, walls and clearances included.
+
+Unlike the operations below it, this one works for every design, one made in CAD and one in several colors included. It measures the object as it is now and adds a step at the end of `part.py`, with the percentage as a parameter: `RESIZE_PERCENT` in a CAD design and `SCALE_PERCENT` in a mesh design, or `LONGEST_SIDE` for `longest_mm`. If the design already ends with such a step, that step's value is changed and no other is added. `EXPECT` follows it. `param_faces` leaves `RESIZE_PERCENT` out, because it moves every face.
+
+An object that would not fit the printer is refused with the `build` error under "An object too big for the printer", and nothing is written. One with no side of at least 1 mm is refused too.
 
 ### `add_base`
 
 A slab under the hull of the object's footprint, joined to it.
 
 ```json
-{"id": 14, "op": "add_base", "design": "/work/designs/knob/part.py", "thickness": 2.0, "margin": 0.0}
+{"id": 15, "op": "add_base", "design": "/work/designs/knob/part.py", "thickness": 2.0, "margin": 0.0}
 ```
 
 ### `fit_to`
@@ -501,7 +506,7 @@ A slab under the hull of the object's footprint, joined to it.
 A peg sized to one of the measured openings, less a clearance. `opening` is a position in the list that `measure` returned.
 
 ```json
-{"id": 15, "op": "fit_to", "design": "/work/designs/knob/part.py", "opening": 0, "clearance": 0.3}
+{"id": 16, "op": "fit_to", "design": "/work/designs/knob/part.py", "opening": 0, "clearance": 0.3}
 ```
 
 `scale`, `add_base` and `fit_to` all work the same way: they rewrite `part.py`, adding the change as code with its values in the parameters block, so that the change is part of the design's history like any other and can be tweaked afterwards. They do not build. Each replies with:

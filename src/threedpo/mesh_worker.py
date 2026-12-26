@@ -23,10 +23,13 @@ def register(ops: dict, bed: Callable[[Path], tuple[float, float, float] | None]
     def imported(request: dict) -> dict:
         return _import(request, bed(Path(request["workdir"])))
 
+    def scaled(request: dict) -> dict:
+        return _scale(request, bed(Path(request["design"]).parent))
+
     ops.update(
         import_mesh=_fields("source", "workdir", "name")(imported),
         measure=_fields("design")(_measure),
-        scale=_fields("design")(_scale),
+        scale=_fields("design")(scaled),
         add_base=_fields("design", "thickness")(_add_base),
         fit_to=_fields("design", "opening", "clearance")(_fit_to),
         slice_project=_fields("workdir", "name", "project")(op_slice_project),
@@ -71,8 +74,9 @@ def _measure(request: dict) -> dict:
     return mesh_edit.measure(mesh_edit.load_design(Path(request["design"])))
 
 
-def _scale(request: dict) -> dict:
-    summary = mesh_edit.scale(Path(request["design"]), request.get("factor"), request.get("longest_mm"))
+def _scale(request: dict, bed: tuple[float, float, float] | None) -> dict:
+    sizes = {field: request.get(field) for field in ("factor", "longest_mm", "side", "length_mm")}
+    summary = mesh_edit.scale(Path(request["design"]), **sizes, bed=bed)
     return {"summary": summary or "The part already has that size.", "changed": summary is not None}
 
 
