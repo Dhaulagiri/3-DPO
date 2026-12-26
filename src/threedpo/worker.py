@@ -49,7 +49,7 @@ from pathlib import Path
 
 import build123d
 
-from . import copies, faces, spots, viewport
+from . import copies, faces, fittest, spots, viewport
 from .bodies import Printing, assign, bodies_of, saved
 from .colourcost import colour_cost
 from .config import ConfigError, load_config
@@ -181,6 +181,21 @@ def op_apply(request: dict) -> dict:
     return {}
 
 
+def op_fit_test(request: dict) -> dict:
+    """The design's fit test piece. The design itself, and what `describe` refers to, stay as they were."""
+    workdir = Path(_need(request, "workdir"))
+    script = _script(workdir / "designs" / _need(request, "name") / "part.py")
+    around = request.get("around")
+    if around is not None and (type(around) not in (int, float) or not 0 <= around <= fittest.MOST_MM):
+        raise RequestError(f"`around` is a clearance from 0 to {fittest.MOST_MM:g} mm.")
+    bed, mesh_out = _printer(workdir)[0], Path(_need(request, "mesh_out"))
+    made = fittest.build(script, script.parent / "out", bed, load_config(workdir).supports, around, mesh_out)
+    return {
+        "parameter": made.parameter, "clearances": made.clearances, "how": made.how, "size": list(made.size),
+        "checks": [asdict(check) for check in made.checks], "preview": str(made.preview),
+    }
+
+
 # ---------------------------------------------------------------- pointing at geometry
 
 
@@ -241,7 +256,7 @@ def op_resolve(request: dict) -> dict:
 
 # The toolkit's modules that a part.py imports. An agent asks about them as it does about
 # build123d, instead of looking for their source with a shell command, which stops to ask the user.
-HELP_MODULES = ("meshdoc", "outlines", "sculpt")
+HELP_MODULES = ("fittest", "meshdoc", "outlines", "sculpt")
 
 
 def op_help(request: dict) -> dict:
@@ -302,9 +317,13 @@ def op_slice(request: dict) -> dict:
     started = time.perf_counter()
     workdir, name = Path(_need(request, "workdir")), _need(request, "name")
     out = workdir / "designs" / name / "out"
+    if request.get("fit_test"):
+        out, file_name = out / fittest.FOLDER, fittest.sliced_name(name)
+    else:
+        file_name = name
     if not (out / "part.stl").is_file():
         raise RequestError(f"Nothing to slice: there is no build of '{name}' yet.")
-    sliced = slice_model(load_config(workdir), out / "part.stl", out, name, bodies=saved(out), copies=_copies(request))
+    sliced = slice_model(load_config(workdir), out / "part.stl", out, file_name, bodies=saved(out), copies=_copies(request))
     filaments = [asdict(used) | {"name": used.name.split(" @")[0]} for used in sliced.filaments]
     return {
         "file": str(sliced.file), "seconds": sliced.seconds, "grams": sliced.grams, "metres": sliced.metres,
@@ -319,6 +338,7 @@ def op_slice(request: dict) -> dict:
 OPS: dict[str, Callable[[dict], dict]] = {
     "live": op_live, "full": op_full, "params": op_params, "apply": op_apply,
     "describe": op_describe, "resolve": op_resolve, "help": op_help, "place": op_place, "slice": op_slice, "trace": op_trace,
+    "fit_test": op_fit_test,
 }
 
 

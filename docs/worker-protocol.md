@@ -286,6 +286,27 @@ Write values into the code, each in place of its literal.
 
 The reply has no fields beyond `ok`.
 
+### `fit_test`
+
+Make the design's fit test piece: a small print that tries one fit of the design at five clearances, each numbered by raised dots. The design's folder has to have a `fit_test.py`, which the agent writes; `threedpo.fittest` says what is in it.
+
+```json
+{"id": 18, "op": "fit_test", "workdir": "/work", "name": "box", "around": 0.3, "mesh_out": "/work/.app/view-5.pkvm"}
+```
+
+`around` is the clearance in the middle, 0 to 10 mm, and the design's own if it is left out. Everything made goes to `out/fit-test/`. The design's code, its own outputs and what `describe` refers to stay as they are. Anything wrong with the script is a `build` error that names the line.
+
+| Reply field | |
+|---|---|
+| `parameter` | The design's parameter that is tried. Its name ends in `CLEARANCE`. |
+| `clearances` | In mm, tightest first. The piece with one dot has the first. |
+| `how` | A sentence for the user on how to try the pieces, from the script. |
+| `size` | `[x, y, z]` in mm. |
+| `checks` | As for `full`, without those that go by `EXPECT`. |
+| `preview` | Path of `out/fit-test/preview.png`. |
+
+`slice` with `"fit_test": true` slices it, as one filament with the design's own print settings, into `out/fit-test/<name>-fit-test.gcode.3mf`.
+
 ## Pointing at geometry
 
 Both operations refer to the last thing this worker built, by `live` or `full`.
