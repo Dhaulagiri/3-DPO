@@ -8,6 +8,7 @@ sides, at the same size.
 
 import struct
 import zlib
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 import numpy as np
@@ -16,6 +17,7 @@ SIDE = 512  # pixels, both ways
 LIGHT = np.array([-0.35, 0.45, 0.82]) / np.linalg.norm([-0.35, 0.45, 0.82])  # x right, y up, z to the viewer
 FROM_THE_FRONT_RIGHT = np.array([[1, 1, 0], [-1, 1, 2**0.5], [1, -1, 2**0.5]]) / np.array([[2**0.5], [2], [2]])
 FROM_ABOVE = np.eye(3)
+AT_ONCE = 500_000  # triangles, so that many copies of a dense object do not fill the memory
 FILLED = 0.76  # how much of the picture's width or height the plate's objects take up
 
 
@@ -43,17 +45,17 @@ def draw(shapes: list[Shape], bed: tuple[float, float]) -> dict[str, bytes]:
     """The four pictures as PNG files, by the setting that names them: the plate's objects from the
     front right, the same without shading, the whole plate from above, and that with each object in
     a colour that spells its number."""
-    corners = np.concatenate([shape.corners for shape in shapes]).astype(np.float64)
+    corners = np.concatenate([shape.corners for shape in shapes])
     owner = np.repeat(np.arange(len(shapes)), [len(shape.corners) for shape in shapes])
     colours = np.array([[int(shape.colour[i : i + 2], 16) for i in (1, 3, 5)] for shape in shapes])
     numbers = np.array([[shape.number >> shift & 255 for shift in (0, 8, 16)] for shape in shapes])
     # Bambu Studio marks the filament in the unshaded picture's transparency.
     slots = np.array([256 - shape.slot for shape in shapes])
 
-    seen = corners @ FROM_THE_FRONT_RIGHT.T
-    low, high = seen[:, :, :2].min(axis=(0, 1)), seen[:, :, :2].max(axis=(0, 1))
+    ends = [[seen[:, :, :2].min(axis=(0, 1)), seen[:, :, :2].max(axis=(0, 1))] for _, seen in _seen(corners, FROM_THE_FRONT_RIGHT)]
+    low, high = np.min(ends, axis=(0, 1)), np.max(ends, axis=(0, 1))
     pixel = max(high - low) / (FILLED * SIDE)
-    shape, light, covered = _look(seen, (low + high - SIDE * pixel) / 2, pixel)
+    shape, light, covered = _look(corners, FROM_THE_FRONT_RIGHT, (low + high - SIDE * pixel) / 2, pixel)
     shape = owner[shape]
     pictures = {
         "thumbnail_file": _png(_shaded(colours[shape], light), covered * 255),
@@ -62,7 +64,7 @@ def draw(shapes: list[Shape], bed: tuple[float, float]) -> dict[str, bytes]:
 
     # The whole plate, so that a place in the picture is a place on the bed.
     pixel = max(bed) / SIDE
-    shape, light, covered = _look(corners @ FROM_ABOVE.T, (np.array(bed) - SIDE * pixel) / 2, pixel)
+    shape, light, covered = _look(corners, FROM_ABOVE, (np.array(bed) - SIDE * pixel) / 2, pixel)
     shape = owner[shape]
     return pictures | {
         "top_file": _png(_shaded(colours[shape], light), covered * 255),
@@ -70,20 +72,33 @@ def draw(shapes: list[Shape], bed: tuple[float, float]) -> dict[str, bytes]:
     }
 
 
-def _look(seen: np.ndarray, low: np.ndarray, pixel: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def _seen(corners: np.ndarray, side: np.ndarray) -> Iterator[tuple[int, np.ndarray]]:
+    """The triangles as they lie seen from a side, some at a time, with the number of the first."""
+    for first in range(0, len(corners), AT_ONCE):
+        yield first, corners[first : first + AT_ONCE].astype(np.float64) @ side.T
+
+
+def _look(corners: np.ndarray, side: np.ndarray, low: np.ndarray, pixel: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """For each pixel the triangle in it, how brightly that is lit, and whether there is one."""
-    normals = np.cross(seen[:, 1] - seen[:, 0], seen[:, 2] - seen[:, 0])
-    normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
-    facing = np.flatnonzero(normals[:, 2] > 1e-6)
-    placed = seen[facing]
-    placed[:, :, :2] = (placed[:, :, :2] - low) / pixel
-    triangle, covered = _nearest(placed)
-    triangle = facing[triangle] if len(facing) else triangle
-    return triangle, 0.45 + 0.5 * np.clip(normals[triangle] @ LIGHT, 0, 1), covered
+    triangle, light, nearest = np.zeros((SIDE, SIDE), dtype=np.int64), np.zeros((SIDE, SIDE)), np.full((SIDE, SIDE), -np.inf)
+    for first, seen in _seen(corners, side):
+        normals = np.cross(seen[:, 1] - seen[:, 0], seen[:, 2] - seen[:, 0])
+        normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
+        facing = np.flatnonzero(normals[:, 2] > 1e-6)
+        if not len(facing):
+            continue
+        placed = seen[facing]
+        placed[:, :, :2] = (placed[:, :, :2] - low) / pixel
+        found, depth = _nearest(placed)
+        found = facing[found]
+        nearer = depth > nearest
+        nearest[nearer], triangle[nearer] = depth[nearer], found[nearer] + first
+        light[nearer] = 0.45 + 0.5 * np.clip(normals[found[nearer]] @ LIGHT, 0, 1)
+    return triangle, light, np.isfinite(nearest)
 
 
 def _nearest(placed: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """For each pixel the triangle nearest the viewer at its middle, and whether there is one.
+    """For each pixel the triangle nearest the viewer at its middle, and how near it is: -inf if there is none.
     `placed` has X and Y in pixels. A triangle is taken apart into the rows of pixels it crosses,
     and each row into its pixels, so the work is in proportion to what there is to see."""
     x, y, z = np.moveaxis(placed, 2, 0)
@@ -115,7 +130,7 @@ def _nearest(placed: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     np.maximum.at(best, cell, depth)
     seen = depth == best[cell]
     found[cell[seen]] = triangle[seen]
-    return found.reshape(SIDE, SIDE), np.isfinite(best).reshape(SIDE, SIDE)
+    return found.reshape(SIDE, SIDE), best.reshape(SIDE, SIDE)
 
 
 def _spread(start: np.ndarray, stop: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
