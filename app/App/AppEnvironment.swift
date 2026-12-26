@@ -70,10 +70,17 @@ struct AppEnvironment {
         setup.access = AgentAccessModel(environment.access)
         // Through whatever starts the agents, so that a launch with stand-ins asks no real one.
         setup.models = AgentModels(environment.models) { try await shared.session.agents.models(of: $0) }
+        // A launch for trying the app neither reads the person's own notes nor adds to them.
+        if isOrdinary { setup.printNotes = PrintNotes(file: printNotesFile) }
         if let bambu = environment.bambu { setup.bambu = BambuAccountModel(bambu) }
         guard let installer = environment.installer else { return }
         setup.installs = Installs(installer)
         Task { await installer.finishChecks() }
+    }
+
+    /// Beside Codex's folder, in the app's own.
+    private static var printNotesFile: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appending(path: AgentKind.codexHome).deletingLastPathComponent().appending(component: "Print notes.json")
     }
 
     private static func make() -> AppEnvironment {
@@ -173,7 +180,8 @@ struct AppEnvironment {
             picture: Pictures.preview,
             models: { models.all },
             effort: { models.effort },
-            filaments: { AppSetup.shared.bambu?.filaments })
+            filaments: { AppSetup.shared.bambu?.filaments },
+            printNotes: { AppSetup.shared.printNotes.relevant(to: $0) })
         let bambu = isRehearsal ? nil : BambuCloud(passes: BambuKeychain(), transport: URLSessionTransport(), userAgent: "3-DPO/\(version)")
         return AppEnvironment(session: session, links: realLinks(), isScripted: false, installer: installer, access: access, models: models, problem: problem, configuration: configuration, bambu: bambu)
     }

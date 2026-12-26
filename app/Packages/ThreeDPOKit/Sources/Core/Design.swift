@@ -371,6 +371,9 @@ public struct FilamentUsage: Codable, Hashable, Sendable {
     /// in a design saved before slices said so.
     public var wastedGrams: Double?
 
+    /// "Bambu PLA Basic" for "Bambu PLA Basic @BBL P2S".
+    public var shortName: String { name.firstRange(of: " @").map { String(name[..<$0.lowerBound]) } ?? name }
+
     public init(slot: Int, name: String, grams: Double, metres: Double, colour: String? = nil, wastedGrams: Double? = nil) {
         self.slot = slot
         self.name = name

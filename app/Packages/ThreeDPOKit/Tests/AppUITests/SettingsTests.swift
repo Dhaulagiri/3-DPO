@@ -123,6 +123,35 @@ import Testing
         #expect(Controls.words(in: await panel(model, .printer).window).contains("Bambu Studio, which was not found"))
     }
 
+    // MARK: Notes
+
+    @Test func aNoteIsChangedAndDeletedWhereTheyAreListed() async {
+        let setup = withNotes()
+        let panel = await panel(model(setup).0, .notes)
+        let words = Controls.words(in: panel.window)
+        #expect(words.contains("“Lid too tight”") && words.contains("Snack Box · ") && words.contains("Lid clearance 0.008 in"))
+        #expect(words.contains("It came out well. “One leg is a little rough”") && words.contains("They leave this Mac only in what Claude or Codex is told"))
+
+        #expect(Controls.press("Edit the Note on Doll Stool", in: panel.window))
+        await panel.settle()
+        #expect(Controls.press("It came out well", in: panel.window))
+        await panel.settle()
+        #expect(Controls.press("Save", in: panel.window))
+        await panel.settle()
+        #expect(setup.printNotes.notes.contains { $0.text == "One leg is a little rough" && !$0.cameOutWell })
+        #expect(Controls.press("Delete the Note on Doll Stool", in: panel.window))
+        await panel.settle()
+        #expect(setup.printNotes.notes.count == 2 && !Controls.words(in: panel.window).contains("Doll Stool"))
+    }
+
+    /// More of them than there is room for scroll, and the window stays a size that fits a screen.
+    @Test func manyNotesDoNotMakeTheWindowTaller() async {
+        let setup = withNotes()
+        let one = setup.printNotes.notes[0].print
+        for number in 0..<40 { setup.printNotes.keep(PrintNote(print: one, text: "Note \(number)")) }
+        #expect(await panel(model(setup).0, .notes).window.frame.height < 700)
+    }
+
     // MARK: what is missing
 
     /// Each program in turn hidden from the app: the tab that lists it says so, the first-run
@@ -346,7 +375,18 @@ import Testing
 
     enum Scene: String, CaseIterable {
         case settingsGeneral, settingsPrinter, settingsAgents, settingsSignIn, settingsTools, toolsMissing, setupNeeded, setupOptional
-        case setupAsking, setupInstalling, setupInstalled, setupFailed, settingsKeys, settingsModels
+        case setupAsking, setupInstalling, setupInstalled, setupFailed, settingsKeys, settingsModels, settingsNotes, settingsNotesNone
+    }
+
+    private func withNotes() -> AppSetup {
+        let setup = SetupFixtures.setup()
+        let day = Date(timeIntervalSince1970: 1_767_225_600 + 43_200)
+        let box = SentPrint(date: day, design: "Snack Box", printer: "Bambu Lab P2S", nozzle: "0.4", filament: "Bambu PLA Basic", clearances: ["LID_CLEARANCE": 0.2])
+        let stool = SentPrint(date: day, design: "Doll Stool", printer: "Bambu Lab P2S", nozzle: "0.4", filament: "Bambu PETG HF")
+        setup.printNotes.keep(PrintNote(date: day, print: box, text: "Lid too tight"))
+        setup.printNotes.keep(PrintNote(date: day + 86_400, print: stool, text: "One leg is a little rough", cameOutWell: true))
+        setup.printNotes.record(FitResult(.fits, clearance: 0.3), of: box, at: day + 172_800)
+        return setup
     }
 
     /// Claude Code with a model chosen, and Codex, whose list could not be loaded.
@@ -399,6 +439,8 @@ import Testing
         case .setupAsking, .setupInstalling, .setupInstalled, .setupFailed:
             await TestPanel(SetupWindowController(setup: installing(scene), tallest: 2000), dark: dark)
         case .settingsModels: await panel(model(await withModels()).0, .agents, dark: dark)
+        case .settingsNotes: await panel(model(withNotes()).0, .notes, dark: dark)
+        case .settingsNotesNone: await panel(model().0, .notes, dark: dark)
         case .settingsKeys: await panel(model(try withKeys()).0, .agents, dark: dark)
         }
         try await expectReference("\(scene.rawValue)-\(dark ? "dark" : "light")", settle: panel.settle, picture: panel.picture)

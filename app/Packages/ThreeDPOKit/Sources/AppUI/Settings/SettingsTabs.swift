@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The tabs of the Settings window, in order.
 enum SettingsTab: String, CaseIterable {
-    case general, printer, agents, tools
+    case general, printer, notes, agents, tools
 
     var title: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
 
@@ -11,24 +11,30 @@ enum SettingsTab: String, CaseIterable {
         switch self {
         case .general: "gearshape"
         case .printer: "printer"
+        case .notes: "note.text"
         case .agents: "text.bubble"
         case .tools: "wrench.and.screwdriver"
         }
     }
+
+    /// There can be more notes than a window is tall. Every other tab is as tall as what is in it.
+    @MainActor private func scrolls(_ model: SettingsModel) -> Bool { self == .notes && model.setup.printNotes.notes.count > 3 }
 
     @MainActor @ViewBuilder func view(_ model: SettingsModel) -> some View {
         Form {
             switch self {
             case .general: GeneralSettings(model: model)
             case .printer: PrinterSection(model: model)
+            case .notes: PrintNotesSettings(notes: model.setup.printNotes, units: model.units)
             case .agents: AgentSettings(setup: model.setup)
             case .tools: ToolSettings(setup: model.setup)
             }
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
-        .scrollDisabled(true)
-        .fixedSize(horizontal: false, vertical: true)
+        .scrollDisabled(!scrolls(model))
+        .fixedSize(horizontal: false, vertical: !scrolls(model))
+        .frame(height: scrolls(model) ? 520 : nil)
         .frame(width: 520)
     }
 }
