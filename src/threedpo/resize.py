@@ -1,17 +1,17 @@
-"""Resize a finished CAD design evenly. `mesh_edit.scale` writes this step at the end of a part.py:
+"""Resize a finished design evenly. `mesh_edit.scale` writes this step at the end of a part.py:
 
     from threedpo import resize
 
     part = resize.scaled(part, RESIZE_PERCENT / 100)
     EXPECT = resize.scaled_expect(EXPECT, RESIZE_PERCENT / 100)
 
-A design made from a model file has the same step in `meshdoc`.
+A design made from a model file has the same step from `meshdoc`, whose shapes this takes too.
 """
 
 from build123d import Color, Compound
 
 from .bodies import bodies_of, inside
-from .design import SIZE_TOLERANCE_MM
+from .design import SIZE_TOLERANCE_MM, is_mesh
 
 PERCENT = "RESIZE_PERCENT"  # the step's parameter, which moves every face
 ORIGIN = (0, 0, 0)
@@ -23,6 +23,10 @@ def scaled(shape, factor: float):
     if factor <= 0:
         raise ValueError("the size must be more than zero")
     shape = getattr(shape, "part", shape)  # a BuildPart context
+    if is_mesh(shape) or type(shape).__module__ == "threedpo.meshdoc":
+        from . import meshdoc  # not loaded for a CAD design
+
+        return meshdoc.scaled(shape, factor)
     bodies = bodies_of(shape)
     if not bodies:
         return shape.scale(factor, about=ORIGIN)

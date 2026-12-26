@@ -125,6 +125,8 @@ def scaled_expect(expect: dict, factor: float) -> dict:
     new = dict(expect)
     if "size" in new:
         new["size"] = tuple(v * factor for v in new["size"])
+    if "tolerance" in new:
+        new["tolerance"] *= max(factor, 1)
     if "volume" in new:
         new["volume"] = tuple(v * factor**3 for v in new["volume"])
     return new

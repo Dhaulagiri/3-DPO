@@ -15,7 +15,7 @@ extension SizeSide {
 }
 
 extension Parameter {
-    /// The step the toolkit writes to resize a CAD design: see `threedpo/resize.py`.
+    /// The step the toolkit writes to resize a design that was made here: see `threedpo/resize.py`.
     var resizesTheObject: Bool { name.hasPrefix("RESIZE_PERCENT") }
 }
 
@@ -29,8 +29,9 @@ extension WindowModel {
         return "The object can be resized once it builds"
     }
 
-    /// Whether there are parameters to change one dimension with.
-    var hasDimensions: Bool { !state.isPlainMesh && state.parameters.contains { !$0.resizesTheObject } }
+    /// Whether there are parameters to change one dimension with. Those of an imported model are of
+    /// what was done to it.
+    var hasDimensions: Bool { source == nil && state.parameters.contains { !$0.resizesTheObject } }
 }
 
 /// The title block with its cells as buttons.

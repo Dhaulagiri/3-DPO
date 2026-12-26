@@ -14,7 +14,6 @@ from pathlib import Path
 import numpy as np
 
 from . import resize
-from .design import is_mesh as is_mesh_design
 from .design import outer_size, refuse_if_too_big, run_design
 from .mesh_import import triangles
 from .meshdoc import Manifold, bounds, cylinder, is_mesh, size, tidy, whole
@@ -209,8 +208,7 @@ def scale(
     longest = None if longest_mm is None else _number(longest_mm, "longest_mm", above=0)
     length = None if length_mm is None else _number(length_mm, "length_mm", above=0)
 
-    part = _run(design)
-    now = outer_size(part)
+    now = outer_size(_run(design))
     if longest is not None:
         factor = longest / max(now)
     elif length is not None:
@@ -227,7 +225,7 @@ def scale(
         name, value, is_percent = step
         value = round(value * factor, 4) if is_percent else max(new)
         design.write_text(apply_overrides(design.read_text(), {name: value}))
-    elif not is_mesh_design(part):
+    elif "load_mesh" not in design.read_text():  # designed here, in CAD or as a sculpture
         _add_step(
             design,
             values=[(resize.PERCENT, round(factor * 100, 4), "% of the size the other lengths give")],

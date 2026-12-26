@@ -489,7 +489,7 @@ Measure a mesh design as it stands. Changes nothing.
 
 Give one of `factor`, `longest_mm`, or `side` (`x`, `y` or `z`) with its `length_mm`. Everything scales evenly, holes, walls and clearances included.
 
-Unlike the operations below it, this one works for every design, one made in CAD and one in several colors included. It measures the object as it is now and adds a step at the end of `part.py`, with the percentage as a parameter: `RESIZE_PERCENT` in a CAD design and `SCALE_PERCENT` in a mesh design, or `LONGEST_SIDE` for `longest_mm`. If the design already ends with such a step, that step's value is changed and no other is added. `EXPECT` follows it. `param_faces` leaves `RESIZE_PERCENT` out, because it moves every face.
+Unlike the operations below it, this one works for every design, CAD designs, sculptures and those in several colors included. It measures the object as it is now and adds a step at the end of `part.py`, with the percentage as a parameter: `RESIZE_PERCENT`, or in a design made from a model file `SCALE_PERCENT`, or `LONGEST_SIDE` for `longest_mm`. If the design already ends with such a step, that step's value is changed and no other is added. `EXPECT` follows it. `param_faces` leaves `RESIZE_PERCENT` out, because it moves every face.
 
 An object that would not fit the printer is refused with the `build` error under "An object too big for the printer", and nothing is written. One with no side of at least 1 mm is refused too.
 

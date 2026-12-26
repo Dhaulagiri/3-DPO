@@ -319,6 +319,29 @@ def test_bodies_keep_their_labels_and_colours_when_resized(tmp_path, source):
     assert after.size == pytest.approx([1.5 * v for v in before.size], abs=0.01)
 
 
+SCULPTURE = '''"""egg on a disc"""
+
+from threedpo import sculpt as s
+
+LENGTH = 40  # 20..80
+EXPECT = {"size": (LENGTH, 0.77 * LENGTH, 0.5 * LENGTH), "tolerance": 0.05 * LENGTH, "volume": (0.1 * LENGTH**3, 0.4 * LENGTH**3)}
+
+part = s.ball((0, 0, 4), (10, 8, 6)).mesh(length=LENGTH, detail=1)
+'''
+
+
+def test_a_sculpture_is_resized_as_a_cad_design_is_and_keeps_its_tolerance(tmp_path):
+    design = write(tmp_path, SCULPTURE)
+    before, _ = build(design, tmp_path / "out", BED)
+    mesh_edit.scale(design, side="x", length_mm=120)
+    after, _ = build(design, tmp_path / "out", BED)
+
+    assert "RESIZE_PERCENT = 300" in design.read_text() and "SCALE_PERCENT" not in design.read_text()
+    assert after.size == pytest.approx([3 * v for v in before.size], rel=0.001)
+    # The box was meant to be only about right, and still is.
+    assert [(c.name, c.status) for c in after.checks if c.name in ("size", "volume")] == [("size", "ok"), ("volume", "ok")]
+
+
 def test_a_size_too_big_for_the_printer_is_refused_and_nothing_written(tmp_path):
     design = write(tmp_path, BRACKET)
 
