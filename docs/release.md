@@ -1,6 +1,6 @@
 # The released app
 
-`scripts/release-build.sh` builds the app as it is released, with its own Python inside it, into `app/build/release/3-DPO.app`. The check never runs it. Notarization, the disk image and updates are not part of it yet.
+`scripts/release-build.sh` builds the app as it is released, with its own Python inside it, into `app/build/release/3-DPO.app`. `scripts/release-notarize.sh` then has Apple notarize it and puts it in a disk image. The check runs neither. Updates are not part of it yet.
 
 ## What is inside
 
@@ -16,6 +16,29 @@ A released app looks for Python only inside itself, unless `THREEDPO_PYTHON` or 
 ## Signing
 
 The argument is the identity: `scripts/release-build.sh "Developer ID Application: …"`. Everything is signed from the inside out with the hardened runtime. With an identity the interpreter gets no entitlement, because every library has the same team. Signed ad hoc there is no team, so the interpreter alone gets `com.apple.security.cs.disable-library-validation`; without it Python can load none of its packages, which was tried. Nothing needs an exception for generated code.
+
+The app is `io.github.dhaulagiri.3dpo`, after the GitHub account the repository is under, and its extensions and helpers are named under it. A design is the type `io.github.dhaulagiri.3dpo.design`. Changing either after a release would leave people's settings and files behind.
+
+### The certificate
+
+Only the Apple Developer account holder can make a Developer ID certificate. In Xcode, Settings › Accounts, choose the team, Manage Certificates, and from + choose Developer ID Application. It goes into the login keychain with its private key, and `security find-identity -v -p codesigning` lists it. Keep a copy of it with its key (exported as .p12) somewhere safe: Apple allows only a few, and an app signed with a lost one cannot be updated under the same signature. Its name, which the person's legal name is part of, can be read from any copy of the app.
+
+### Notarizing
+
+notarytool signs in with an app-specific password for the Apple account (made at account.apple.com, Sign-In and Security), saved once in the keychain under the name the script uses:
+
+```sh
+xcrun notarytool store-credentials "3-DPO notary" --apple-id <the account's email> --team-id <the team>
+```
+
+Then, for a release:
+
+```sh
+scripts/release-build.sh "Developer ID Application"
+scripts/release-notarize.sh
+```
+
+The app is notarized first and its ticket stapled to it, so a copy taken out of the disk image opens without asking Apple. Then the disk image is signed, notarized and stapled. It is `app/build/release/3-DPO-<version>.dmg`, with the version from `MARKETING_VERSION` in `app/project.yml`. If Apple refuses either, the script prints Apple's log of why.
 
 ## Programs the app installs for a person
 
