@@ -8,7 +8,7 @@ import json
 import re
 import shutil
 import subprocess
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from functools import partial
 from pathlib import Path
 
@@ -21,7 +21,8 @@ from .config import Config, too_many_filaments
 from .design import bed_size
 from .headless import TIMEOUT_SECONDS
 from .modelfile import ModelFileError, stl_triangles, weld
-from .presets import PresetLibrary, apply_overrides, purge_into_infill, supports_in, use_supports
+from .presets import PresetError, PresetLibrary, apply_overrides, purge_into_infill, supports_in, use_supports
+from .quality import process_of
 
 # Failures that can come from the project a model is put in, or from where the model is in it: those
 # from before slicing starts, and an object that is off the bed. The rest would fail in any case.
@@ -57,6 +58,7 @@ class SliceResult:
     filament: str
     plate: str
     warning: str
+    quality: str = "standard"  # "standard", "draft", "fine" or "strong"
     supports: str = "none"  # what it was sliced with, whoever chose it: "none", "tree" or "normal"
     filaments: list[FilamentUsage] = field(default_factory=list)
     filament_changes: int = 0  # while it prints
@@ -78,9 +80,10 @@ def slice_model(
     bodies: list[SavedBody] | None = None,
     copies: int = 1,
 ) -> SliceResult:
-    """Slice an STL for the printer. If the design is in several colours, `bodies` is what its build
-    saved of them; they are sliced instead of `model`, each in its own filament. With `copies` that many
-    stand on the bed, where `copies.lay_out` puts them, and all of them or none are sliced."""
+    """Slice an STL for the printer, with the print quality in `config`, or with the `process` named here
+    instead. If the design is in several colours, `bodies` is what its build saved of them; they are
+    sliced instead of `model`, each in its own filament. With `copies` that many stand on the bed,
+    where `copies.lay_out` puts them, and all of them or none are sliced."""
     if not 1 <= copies <= copying.MOST:
         raise SliceError(f"{copies} copies cannot be printed at once. It can be 1 to {copying.MOST}.")
     if auto_orient and copies > 1:
@@ -90,11 +93,14 @@ def slice_model(
 
     library = PresetLibrary(config.profiles_dir)
     machine = config.machine_preset
-    names = {
-        "machine": machine,
-        "process": library.resolve("process", process or config.process, machine),
-    }
-    presets = {kind: library.flatten(kind, preset) for kind, preset in names.items()}
+    if process:
+        config = replace(config, process=process, quality="standard")
+    names = {"machine": machine}
+    presets = {"machine": library.flatten("machine", machine)}
+    try:
+        names["process"], presets["process"] = process_of(library, config)
+    except PresetError as problem:
+        raise SliceError(str(problem)) from None
     presets["process"]["curr_bed_type"] = config.plate
     use_supports(presets["process"], config.supports)
     printing = Printing.of(config, filament=filament)
@@ -162,6 +168,7 @@ def slice_model(
         filament=names["filament"],
         plate=config.plate,
         warning=" ".join(filter(None, [plate.get("warning_message", ""), _left_out(listed, used)])),
+        quality=config.quality,
         supports=supports_in(presets["process"]),
         filaments=used,
         filament_changes=plate.get("filament_change_times", 0),

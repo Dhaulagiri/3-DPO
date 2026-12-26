@@ -22,7 +22,7 @@ public actor FakeEngine: Engine {
     public nonisolated let design: DesignLocation
 
     /// The name of every call, in order: "live", "full", "params", "apply", "describe",
-    /// "spot", "resolve", "import", "mesh", "trace", "place", "slice", "help".
+    /// "spot", "resolve", "import", "mesh", "trace", "place", "fit test", "slice", "help".
     public private(set) var calls: [String] = []
     private var overhangs = false
     private var projectSupports = Supports.off
@@ -37,6 +37,7 @@ public actor FakeEngine: Engine {
     /// Every slice that was asked for, in order.
     public private(set) var sliceRequests: [SliceRequest] = []
     private var fits = CopyPlacement.most
+    private var missingQualities: [PrintQuality: String] = [:]
     public private(set) var meshOperations: [MeshOperation] = []
     public private(set) var traces: [TraceRequest] = []
     private var lastBuildSucceeded = false
@@ -73,6 +74,9 @@ public actor FakeEngine: Engine {
 
     /// Has only so many copies fit on the bed, whatever their size.
     public func setCopiesThatFit(_ fits: Int) { self.fits = fits }
+
+    /// Has the printer lack a print quality, and says why.
+    public func setMissing(_ quality: PrintQuality, because problem: String) { missingQualities[quality] = problem }
 
     /// Makes the next slices fail with this message, or work again with `nil`.
     public func setSliceError(_ message: String?) {
@@ -160,7 +164,8 @@ public actor FakeEngine: Engine {
                                   mesh: isImported ? MeshFixtures.plainBox(size: size) : Self.box(size, bodies),
                                   stl: stl, step: nil, preview: preview, parameterEffects: isImported ? [] : effects,
                                   faces: isImported ? [] : Self.faceNames.map { NamedFace(label: "Flat face on the \($0)", place: "of the box") },
-                                  bodies: bodies, filaments: filaments, colourCost: cost))
+                                  bodies: bodies, filaments: filaments, colourCost: cost,
+                                  qualities: DesignFixtures.qualities.map { offer in missingQualities[offer.quality].map { QualityOffer(offer.quality, problem: $0) } ?? offer }))
     }
 
     public func parameters() async throws -> ParameterList {
@@ -308,6 +313,26 @@ public actor FakeEngine: Engine {
         return CopyPlacement(fits: fits, offsets: (0..<min(copies, fits)).map { [Float(-$0) * (Float(size[0]) + 6), 0] })
     }
 
+    /// A strip with the clearances of the toolkit, which needs a `fit_test.py` that names a parameter
+    /// of the design. One with `buildErrorMarker` in it does not work.
+    public func fitTest(around: Double?) async throws -> FitTestBuild {
+        calls.append("fit test")
+        let script = (try? String(contentsOf: design.folder.appending(component: FitTest.script), encoding: .utf8)) ?? ""
+        guard let name = script.firstMatch(of: /CLEARANCE = "([A-Z_]+)"/).map({ String($0.1) }), !script.contains(Self.buildErrorMarker),
+              let own = Self.numbers(in: code()).first(where: { $0.name == name })?.value else {
+            throw EngineError.requestFailed(message: "DesignError: The fake engine cannot make this fit test piece.")
+        }
+        let middle = around ?? own, step = middle < 0.5 ? 0.05 : 0.1, first = max(middle - 2 * step, 0)
+        let folder = design.outputFolder.appending(component: "fit-test")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let preview = folder.appending(component: "preview.png")
+        try Data("fake preview".utf8).write(to: preview)
+        let size: [Double] = [90, 40, 6]
+        return FitTestBuild(
+            parameter: name, clearances: (0..<5).map { ((first + Double($0) * step) * 1000).rounded() / 1000 }, how: "Press the loose lid into each box.",
+            size: size, checks: [Check(name: "valid solid", status: .ok, detail: "two closed solids")], mesh: MeshFixtures.box(size: size), preview: preview)
+    }
+
     public func slice(_ request: SliceRequest) async throws -> SliceResult {
         calls.append("slice")
         sliceRequests.append(request)
@@ -315,12 +340,27 @@ public actor FakeEngine: Engine {
         if case .design = request.source, !lastBuildSucceeded {
             throw EngineError.sliceFailed(message: "the design has not been built, or its checks failed")
         }
+        if request.source == .fitTest {
+            let file = design.outputFolder.appending(components: "fit-test", "\(design.name)-fit-test.gcode.3mf")
+            try Data("fake sliced fit test piece".utf8).write(to: file)
+            return SliceResult(summary: SliceSummary(
+                seconds: 1190, grams: 6.3, metres: 2.1, layers: 30,
+                presets: SlicePresets(machine: "Bambu Lab P2S 0.4 nozzle", process: "0.20mm Standard @BBL P2S", plate: "Textured PEI Plate"),
+                filaments: [FilamentUsage(slot: 1, name: "Bambu PLA Basic @BBL P2S", grams: 6.3, metres: 2.1)], supports: supports()), file: file)
+        }
         if request.copies > fits { throw EngineError.sliceFailed(message: "Only \(fits) of the \(request.copies) copies fit on the bed.") }
         let volume = Self.size(from: Self.numbers(in: code())).reduce(1, *) * Double(request.copies)
         // Like the toolkit, it reads the choice from the design's folder, and a project has its own.
         var supports = projectSupports
-        if case .design = request.source { supports = self.supports() }
-        let grams = (volume * 0.00124 * (supports == .off ? 0.4 : 0.5) * 10).rounded() / 10
+        var offer: QualityOffer?
+        if case .design = request.source {
+            supports = self.supports()
+            let quality = settings()?.quality ?? .standard
+            if let problem = missingQualities[quality] { throw EngineError.sliceFailed(message: problem) }
+            offer = DesignFixtures.qualities.first { $0.quality == quality }
+        }
+        let layer = offer?.layer ?? 0.2, solid = Double((offer?.walls ?? 2) * 5 + (offer?.infill ?? 15)) / 25
+        let grams = (volume * 0.00124 * (supports == .off ? 0.4 : 0.5) * solid * 10).rounded() / 10
         let metres = (grams / 2.98 * 100).rounded() / 100
         try FileManager.default.createDirectory(at: design.outputFolder, withIntermediateDirectories: true)
         let file = design.outputFolder.appending(component: "\(design.name).gcode.3mf")
@@ -337,9 +377,9 @@ public actor FakeEngine: Engine {
             ? wanted.map { FilamentUsage(slot: $0.slot, name: $0.name, grams: grams / 2 + 1, metres: metres / 2, colour: $0.colour, wastedGrams: 1) }
             : [FilamentUsage(slot: alone?.slot ?? 1, name: alone?.name ?? "Bambu PLA Basic @BBL P2S", grams: grams, metres: metres, colour: alone?.colour, wastedGrams: 0)]
         let summary = SliceSummary(
-            seconds: (300 + volume * 0.4).rounded(), grams: filaments.map(\.grams).reduce(0, +), metres: metres, layers: Int((Self.size(from: Self.numbers(in: code()))[2] / 0.2).rounded()),
+            seconds: (300 + volume * 0.4 * solid * 0.2 / layer).rounded(), grams: filaments.map(\.grams).reduce(0, +), metres: metres, layers: Int((Self.size(from: Self.numbers(in: code()))[2] / layer).rounded()),
             presets: SlicePresets(machine: "Bambu Lab P2S 0.4 nozzle", process: "0.20mm Standard @BBL P2S", plate: "Textured PEI Plate"),
-            filaments: filaments, supports: supports, filamentChanges: several ? 2 : 0, wastedGrams: several ? 2 : 0, changeSeconds: several ? 200 : 0, bodies: bodies, copies: request.copies)
+            filaments: filaments, supports: supports, filamentChanges: several ? 2 : 0, wastedGrams: several ? 2 : 0, changeSeconds: several ? 200 : 0, bodies: bodies, copies: request.copies, quality: offer?.quality)
         return SliceResult(summary: summary, file: file)
     }
 

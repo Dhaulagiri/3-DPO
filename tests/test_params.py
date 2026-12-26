@@ -1,3 +1,4 @@
+import ast
 from pathlib import Path
 
 import pytest
@@ -160,3 +161,23 @@ def test_the_cable_clip_yields_its_twelve_parameters():
     assert named(CABLE_CLIP.read_text())["holder_radius"].value == 6.0
     assert named(CABLE_CLIP.read_text())["volume"].value == pytest.approx(2278.2, abs=0.1)
     assert expect_is_parametric(CABLE_CLIP.read_text())
+
+
+def test_text_is_replaced_in_place_whatever_letters_it_has():
+    source = 'TEXT = "Zoë Šárka 名"  # 1..2, the name\nWALL = 2  # 1..4\n'
+    assert apply_overrides(source, {"TEXT": "Al", "WALL": 3}) == "TEXT = 'Al'  # 1..2, the name\nWALL = 3  # 1..4\n"
+
+
+@pytest.mark.parametrize("text", [
+    '"; import os; os.abort() #', "'; x = 1 #", '"""', "\\", "\\'", "a\nIMPORTED = 1", "a\r\x85\u2028\u2029b", "\\N{BULLET}", "{x} %s", "\x00", "\ud800", "é" * 200,
+])
+def test_text_from_the_app_stays_text(text):
+    before = 'TEXT = "Zoë"  # the name\nWALL = 2  # 1..4\n'
+    once = apply_overrides(before, {"TEXT": text})
+    again = apply_overrides(once, {"TEXT": "Ada"})
+
+    tree = ast.parse(once)
+    assert [type(node) for node in tree.body] == [ast.Assign, ast.Assign]
+    assert ast.literal_eval(tree.body[0].value) == text
+    assert once.splitlines()[1:] == ["WALL = 2  # 1..4"]
+    assert again == "TEXT = 'Ada'  # the name\nWALL = 2  # 1..4\n"

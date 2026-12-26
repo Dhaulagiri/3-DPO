@@ -225,6 +225,7 @@ The toolkit's own build: STEP, STL, every check, the viewport mesh, and on reque
 | `faces`, `viewport_triangles` | Counts for the viewport mesh. |
 | `param_faces` | The map from each parameter to the faces it moves, described below. |
 | `face_list` | Every face in words, described below. |
+| `qualities` | The choices of print quality for the printer, described below. |
 | `seconds` | Timings by step, with `total`. |
 
 A design in bodies also leaves `out/bodies/`, which `slice` reads: each body as an STL, and `bodies.json` with their labels and colors.
@@ -246,6 +247,12 @@ Face numbers are positions in this build's `part.faces()` and mean nothing after
 ```
 
 For a mesh design the list is empty.
+
+`qualities` has one entry each for `draft`, `standard`, `fine` and `strong`, in that order: the preset it is sliced with, the height of a layer in mm, and the walls and infill set on top. `standard` is the process in `printer.toml`, as it is. Not every printer has a preset for every choice. `problem` then says why, and is `""` otherwise:
+
+```json
+[{"name": "strong", "process": "0.20mm Standard @BBL P2S", "layer": 0.2, "walls": 5, "infill": 30, "problem": ""}]
+```
 
 ### `params`
 
@@ -287,6 +294,27 @@ Write values into the code, each in place of its literal.
 ```
 
 The reply has no fields beyond `ok`.
+
+### `fit_test`
+
+Make the design's fit test piece: a small print that tries one fit of the design at five clearances, each numbered by raised dots. The design's folder has to have a `fit_test.py`, which the agent writes; `threedpo.fittest` says what is in it.
+
+```json
+{"id": 18, "op": "fit_test", "workdir": "/work", "name": "box", "around": 0.3, "mesh_out": "/work/.app/view-5.pkvm"}
+```
+
+`around` is the clearance in the middle, 0 to 10 mm, and the design's own if it is left out. Everything made goes to `out/fit-test/`. The design's code, its own outputs and what `describe` refers to stay as they are. Anything wrong with the script is a `build` error that names the line.
+
+| Reply field | |
+|---|---|
+| `parameter` | The design's parameter that is tried. Its name ends in `CLEARANCE`. |
+| `clearances` | In mm, tightest first. The piece with one dot has the first. |
+| `how` | A sentence for the user on how to try the pieces, from the script. |
+| `size` | `[x, y, z]` in mm. |
+| `checks` | As for `full`, without those that go by `EXPECT`. |
+| `preview` | Path of `out/fit-test/preview.png`. |
+
+`slice` with `"fit_test": true` slices it, as one filament with the design's own print settings, into `out/fit-test/<name>-fit-test.gcode.3mf`.
 
 ## Pointing at geometry
 
@@ -390,7 +418,7 @@ A file of that name that says something else is not replaced: the outline gets a
 | `width`, `height`, `area` | In mm and mm². |
 | `pieces`, `holes` | How many separate pieces, and how many holes in them. |
 
-A picture that cannot be read, has more than 50,000,000 pixels, or has nothing to trace is a `request` error whose message says which.
+A picture that cannot be read, has more than 50,000,000 pixels, or has nothing to trace is a `request` error whose message says which. An SVG is traced by its own shapes; one with something that has no exact outline, such as text, is refused in the same way, and the message says what it is and what to do.
 
 ## Slicing
 
@@ -405,6 +433,8 @@ To slice the design's last full build with the process, the filament and the sup
 ```
 
 `supports` under `[defaults]` in that file is `none`, `tree` or `normal`, and `none` if it is left out. `full` reads it too: with supports on, its `overhangs` check is `ok`.
+
+`quality` under `[defaults]` is `standard`, `draft`, `fine` or `strong`, and `standard` if it is left out. Anything but `standard` replaces `process`, and `live` and `full` count the layers for what the colors cost by it. One that the printer has no preset for is a `slice` error that says so. A `project` keeps its designer's settings whatever `quality` says.
 
 A design in more than one filament is sliced with Bambu Studio's `flush_into_infill` on, so that part of what is purged becomes the object's infill. The amount purged at each change is Bambu Studio's own. A design in one filament is sliced without the setting, and a project keeps its designer's choice.
 
@@ -427,6 +457,7 @@ To slice a 3MF project as its designer set it up, changing only the machine:
 | `copies` | How many of the object the file prints. |
 | `machine`, `process`, `plate` | The preset names used. |
 | `warning` | The slicer's warning, or `""`. |
+| `quality` | The print quality it was sliced with. Left out for a project. |
 | `supports` | What it was sliced with: `none`, `tree` or `normal`. For a project that is its designer's choice. |
 | `filaments` | `[{"slot", "name", "grams", "metres", "colour", "wasted_grams"}]`, one per filament used. `colour` is `#RRGGBB` or `null`. |
 | `filament_changes` | How many times the printer changes filament during the print, 0 for one filament. |

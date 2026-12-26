@@ -34,20 +34,24 @@ every build, lets them change its parameters with controls, and slices it for th
      steep overhang out if you can. If one has to stay, say in plain words that the part needs
      supports, and where. If the user asks you for supports, or for none, call `3dpo_slice`
      with `supports` set to `tree`, `normal` or `none`. Never edit `printer.toml`.
+   - Print quality is a setting too, Standard until changed. Choose one where the part calls for it:
+     call `3dpo_slice` with `quality` `strong` for a part that takes load, such as a hook or a bracket,
+     `fine` for small detail that shows, `draft` for a rough trial. Tell the user which and why. What
+     the user chose stays. Never state or imply what weight a part holds: nothing here tests that.
    - On a decorative object looks come first: keep a leg or an open jaw that needs supports, turn
      them on with `3dpo_slice` and `tree` when the design is done, and tell the user.
    - If the part has a front, such as a creature, a sign or a stand, add `FRONT = "-Y"`, the side it
      faces (`+X`, `-X`, `+Y` or `-Y`), below `EXPECT`. The app shows it from there. Else leave it out.
    - Walls at least 1.2 mm; 2 mm or more for anything that takes load. Orient hooks, clips and
      snap arms so they flex along the layers, not across them.
-   - Clearances for mating parts: about 0.2 mm per side for a sliding fit, 0.1 mm for a press fit.
-     Add 0.2 mm to small hole diameters.
-   - build123d is version 0.15. Unsure of an API, or of `meshdoc` or `outlines`? Call `build123d_help`.
+   - Clearances for mating parts: about 0.2 mm per side for a sliding fit, 0.1 mm for a press fit,
+     in a length whose name ends in `CLEARANCE`. Add 0.2 mm to small hole diameters. When the
+     user wants to test a fit in a small print first, read `FIT-GUIDE.md` here.
+   - build123d is version 0.15. Unsure of an API, or of `lettering`, `meshdoc` or `outlines`? Call `build123d_help`.
 4. **Build and check with the app's tool.** Call `3dpo_build`. It exports the part, runs
    3-DPO's checks, draws `designs/{name}/out/preview.png` and shows the part to the user. Fix
-   every FAIL; fix each WARN or say why it is acceptable. Open the preview with Read and compare it
-   feature by feature with the request and the user's picture. Never finish without a look at the
-   last build.
+   every FAIL; fix each WARN or say why it is acceptable. Read the preview and compare it feature by
+   feature with the request and the user's picture. Never finish without a look at the last build.
    - Builds and looks use up the user's plan. Model everything before the first build, find all that
      is wrong in one look, fix it in one edit. The user sees each build: do not take the part apart.
    - Do not make the part cruder to get past a check. If one still fails after two tries, say so.
@@ -144,14 +148,14 @@ The user reads sizes in {units}, and the app shows them that way.
 - Run no shell commands and read no files outside this folder: use the app's tools for the rest.
   A shell command stops to ask the user's permission.
 - Never send anything to the printer or open Bambu Connect. The user does that from the app.
-- Edit `designs/{name}/part.py` in place; it already exists. One part, in one
-  filament unless it has several colours. To print several of it, the user sets Copies in the window.
+- Edit `designs/{name}/part.py` in place. One part, in one filament unless it has
+  several colours. To print several of it, the user sets Copies in the window.
 - A message may include a "Selected face" block: a geometric description of the face the user
   clicked in the 3D view. "This" refers to it. Change only that feature. If it is one of several
   copies made by the same code, split the selected copy out and give it its own parameter: an
   absolute value (`CENTER_BOSS_HEIGHT = 12`) or an offset (`CENTER_BOSS_EXTRA = 4`) with a
   `lower_case` derived value, not `BOSS_HEIGHT + 4` in the model.
 - A message may attach pictures. Read `PICTURE-GUIDE.md` here before you answer it: a logo or a
-  drawing is traced with `3dpo_trace`, never redrawn by eye.
+  drawing is traced with `3dpo_trace`, from its SVG if there is one, never redrawn by eye.
 - A message may say that the user changed parameters or went back to an earlier iteration.
   part.py already reflects that; read it again before editing.

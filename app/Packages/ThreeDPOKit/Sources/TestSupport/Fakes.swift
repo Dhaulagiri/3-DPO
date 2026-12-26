@@ -27,6 +27,7 @@ public final class RecordingDesignActions: DesignActions {
         case answer(permission: String, PermissionAnswer)
         case selectAgent(AgentKind)
         case selectModel(String?)
+        case openStarter(StarterDesign.ID)
         case setParameter(String, ParameterValue)
         case selectFace(FacePick?)
         case goBack
@@ -39,12 +40,14 @@ public final class RecordingDesignActions: DesignActions {
         case chooseProjectSettings(ProjectSettings)
         case choosePlate(Int)
         case setSupports(Supports)
+        case setQuality(PrintQuality)
         case setBody(String, BodyChoice)
         case setPartColour(String?)
         case setProjectSlot(Int, BodyChoice)
         case setCopies(Int)
         case pasteCopy
         case readLayers
+        case makeFitTest(around: Double?)
     }
 
     public private(set) var calls: [Call] = []
@@ -56,6 +59,7 @@ public final class RecordingDesignActions: DesignActions {
     public func answer(permission id: String, with answer: PermissionAnswer) { calls.append(.answer(permission: id, answer)) }
     public func selectAgent(_ agent: AgentKind) { calls.append(.selectAgent(agent)) }
     public func selectModel(_ model: String?) { calls.append(.selectModel(model)) }
+    public func openStarter(_ id: StarterDesign.ID) { calls.append(.openStarter(id)) }
     public func setParameter(_ name: String, to value: ParameterValue) { calls.append(.setParameter(name, value)) }
     public func selectFace(_ pick: FacePick?) { calls.append(.selectFace(pick)) }
     public func goBack() { calls.append(.goBack) }
@@ -67,6 +71,7 @@ public final class RecordingDesignActions: DesignActions {
     public func changeModel(_ operation: MeshOperation) { calls.append(.changeModel(operation)) }
     public func chooseProjectSettings(_ settings: ProjectSettings) { calls.append(.chooseProjectSettings(settings)) }
     public func choosePlate(_ plate: Int) { calls.append(.choosePlate(plate)) }
+    public func setQuality(_ quality: PrintQuality) { calls.append(.setQuality(quality)) }
     public func setSupports(_ supports: Supports) { calls.append(.setSupports(supports)) }
     public func setBody(_ label: String, to choice: BodyChoice) { calls.append(.setBody(label, choice)) }
     public func setPartColour(_ colour: String?) { calls.append(.setPartColour(colour)) }
@@ -74,6 +79,7 @@ public final class RecordingDesignActions: DesignActions {
     public func setCopies(_ count: Int) { calls.append(.setCopies(count)) }
     public func pasteCopy() { calls.append(.pasteCopy) }
     public func readLayers() { calls.append(.readLayers) }
+    public func makeFitTest(around: Double?) { calls.append(.makeFitTest(around: around)) }
 }
 
 /// Finds the recordings and other files under `Sources/TestSupport/Fixtures`.

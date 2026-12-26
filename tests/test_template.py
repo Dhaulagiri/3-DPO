@@ -1,3 +1,4 @@
+import base64
 import json
 import re
 import subprocess
@@ -6,10 +7,10 @@ import sys
 import pytest
 from PIL import Image, ImageDraw
 
-from threedpo import outlines
+from threedpo import outlines, starters
 from threedpo.design import build, run_design
 from threedpo.params import expect_is_parametric, extract
-from threedpo.template import PART_TEMPLATE, app_instructions, color_guide, picture_guide, sculpt_guide
+from threedpo.template import PART_TEMPLATE, app_instructions, color_guide, fit_guide, picture_guide, sculpt_guide
 
 BED = (256, 256, 256)
 
@@ -52,6 +53,13 @@ def test_the_apps_instructions_name_the_design_and_the_apps_tools():
     assert all(tool in text for tool in ("3dpo_measure", "3dpo_scale", "3dpo_add_base", "3dpo_fit_to"))
     assert "Never edit `printer.toml`" in text and "part needs\n     supports" in text
     assert "the part is unsliced or that print time is missing" in text
+
+
+def test_the_apps_instructions_say_when_to_choose_a_print_quality():
+    text = " ".join(app_instructions("tray").split())
+
+    assert "`quality` `strong` for a part that takes load" in text and "Tell the user which and why" in text
+    assert "What the user chose stays" in text and "Never state or imply what weight a part holds" in text
 
 
 def test_the_apps_instructions_say_which_units_the_user_reads():
@@ -110,7 +118,7 @@ def test_the_apps_instructions_say_when_to_read_the_guide_to_colours():
     assert text.count("`COLOR-GUIDE.md`") == 1 and "in more than one colour, read `COLOR-GUIDE.md`" in text
     assert "`colour changes`" in text and "offer a cheaper layout" in text
     assert "its height sets the cost, not its size" in text
-    assert len(text.splitlines()) <= 157, "what does not fit belongs in the guide"
+    assert len(text.splitlines()) <= 161, "what does not fit belongs in the guide"
 
 
 def test_the_app_can_ask_for_its_templates_as_json():
@@ -119,8 +127,12 @@ def test_the_app_can_ask_for_its_templates_as_json():
 
     assert templates["part"] == PART_TEMPLATE.format(name="tray")
     assert templates["instructions"] == {"imperial": app_instructions("tray"), "metric": app_instructions("tray", "metric")}
-    assert templates["guides"] == {"COLOR-GUIDE.md": color_guide(), "PICTURE-GUIDE.md": picture_guide(), "SCULPT-GUIDE.md": sculpt_guide()}
+    assert templates["guides"] == {"COLOR-GUIDE.md": color_guide(), "FIT-GUIDE.md": fit_guide(), "PICTURE-GUIDE.md": picture_guide(), "SCULPT-GUIDE.md": sculpt_guide()}
     assert "[printer]" in templates["printer"]
+    assert [starter["id"] for starter in templates["starters"]] == list(starters.NAMES)
+    for starter in templates["starters"]:
+        assert starter["name"] and starter["code"] == starters.script(starter["id"]).read_text()
+        assert base64.b64decode(starter["picture"]) == starters.picture(starter["id"]).read_bytes()
 
 
 def test_the_apps_instructions_send_an_agent_with_a_picture_to_its_guide():

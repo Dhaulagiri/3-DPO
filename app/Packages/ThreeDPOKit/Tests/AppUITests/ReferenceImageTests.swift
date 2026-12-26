@@ -30,6 +30,7 @@ import Testing
         case supports, supportsMetric, supportsCheck, supportsConversation
         case facesListed
         case copies, copiesTooMany
+        case quality, qualityMissing
         case modelChosen, modelRejected
         case colors, colorsEstimate, colorsCostly, colorsFace, colorsPrinter
         case pinPlacing, pinNotes, pinsFull, pinsEarlier, pinImported
@@ -166,7 +167,7 @@ import Testing
                 await TestWindow(state, layout: WindowLayout(sidebarShown: sidebar, segment: segment), dark: dark)
             }
             switch self {
-            case .empty: return await window(DesignFixtures.empty())
+            case .empty: return await window(StarterTests.empty())
             case .conversation: return await window(DesignFixtures.tray())
             case .design: return await window(DesignFixtures.tray(), .design)
             case .designEnd:
@@ -214,7 +215,7 @@ import Testing
             case .doesNotBuild: return await window(DesignFixtures.trayValueDoesNotBuild(), .design)
             case .importedModel: return await window(DesignFixtures.importedMesh())
             case .pointSelected: return await window(Self.importedMeshWithPoint(), .design)
-            case .metricEmpty: return await window(Self.metric(DesignFixtures.empty()))
+            case .metricEmpty: return await window(Self.metric(StarterTests.empty()))
             case .metricDesign: return await window(Self.metric(DesignFixtures.tray()), sidebar: true, .design)
             case .metricSelection: return await window(Self.metric(Self.importedMeshWithPoint()), .design)
             case .toolkitWords: return await window(Self.trayInTheToolkitsWords())
@@ -250,6 +251,8 @@ import Testing
                 return window
             case .copies: return await window(CopiesTests.fourTrays(), .design)
             case .copiesTooMany: return await window(CopiesTests.tooManyTrays(), .design)
+            case .quality: return await window(QualityTests.strongTray(), .design)
+            case .qualityMissing: return await window(QualityTests.trayWithoutDraft(), .design)
             case .facesListed:
                 let window = await window(DesignFixtures.trayWithFaces(), .design)
                 window.model.layout.openSections = ["faces": true]
@@ -340,7 +343,7 @@ import Testing
     @Test(arguments: SmallScene.allCases, [false, true])
     func theSmallestWindowMatchesItsReference(scene: SmallScene, dark: Bool) async throws {
         let state = switch scene {
-        case .smallEmpty: DesignFixtures.empty()
+        case .smallEmpty: StarterTests.empty()
         case .smallColors: DesignFixtures.postNotSliced()
         case .smallColorsFace: DesignFixtures.nameTagWithSelection()
         case .smallPins: PinScenes.block()

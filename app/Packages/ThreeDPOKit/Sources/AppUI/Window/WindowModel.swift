@@ -21,6 +21,13 @@ final class WindowModel {
     /// What came of the last Send to Bambu Connect, for the print file it was pressed for.
     var handOff: (file: PrintFile, outcome: AppSetup.Outcome)?
 
+    /// The note on the last print that is being written, and whether it is one more than there is.
+    /// See `Handoff/PrintNoteRows.swift`.
+    var printNote = ""
+    var writesAnotherPrintNote = false
+    /// The answer about the last fit test piece is being changed. See `Handoff/FitTestRows.swift`.
+    var answersFitTestAgain = false
+
     /// What the window looks like.
     let look: Look
 
@@ -177,7 +184,11 @@ final class WindowModel {
     /// Whether it prints is decided there.
     func sendToBambuConnect() {
         guard let file = printFileToSend, setup.canHandOff else { return }
-        handOff = (file, setup.handOff(file))
+        let outcome = setup.handOff(file)
+        handOff = (file, outcome)
+        guard outcome == .opened, let print = SentPrint(file.summary, of: state) else { return }
+        setup.printNotes.sent(print, of: state.designID)
+        writesAnotherPrintNote = false
     }
 
     /// The oldest permission request still waiting for an answer.
@@ -189,6 +200,20 @@ final class WindowModel {
     }
 
     // MARK: the part
+
+    /// Whether the ready-made designs are on offer: there is no part, and nothing on its way to one
+    /// or in the way of one.
+    var offersStarters: Bool {
+        !state.starters.isEmpty && !state.hasPart && !state.isTurnRunning && state.buildError == nil && setup.whyNothingBuilds == nil
+            && ![.building, .waitingForUser].contains(state.activity.phase)
+    }
+
+    /// Opens a ready-made design and shows the controls it can be changed with.
+    func open(_ starter: StarterDesign) {
+        guard offersStarters else { return }
+        show(.design)
+        actions.openStarter(starter.id)
+    }
 
     /// The selected face or point in a few words. A face can go when the part changes; the
     /// selection stays to say what was pointed at, and nothing about it is sent.
@@ -288,6 +313,26 @@ final class WindowModel {
         fittedDiagonal = now
         // Once the view has the part this is about.
         Task { viewport.fit() }
+    }
+
+    /// The print qualities the design's printer does not have, with why. Standard is the process chosen
+    /// in Settings, and what is wrong with that the slice says.
+    var missingQualities: [QualityOffer] { state.qualities.filter { !$0.problem.isEmpty && $0.quality != .standard } }
+
+    /// What can be chosen, and what is chosen now even if the printer does not have it.
+    var offeredQualities: [PrintQuality] {
+        let missing = missingQualities.map(\.quality)
+        return PrintQuality.allCases.filter { $0 == state.printer?.quality || !missing.contains($0) }
+    }
+
+    func setQuality(_ quality: PrintQuality) {
+        if quality != state.printer?.quality, !state.parametersLocked { actions.setQuality(quality) }
+    }
+
+    /// Why the print quality chosen cannot be had, such as after the design was given another printer.
+    var qualityProblem: String? {
+        guard !state.supportsAreTheDesigners, let quality = state.printer?.quality, let problem = state.offer(of: quality)?.problem, !problem.isEmpty else { return nil }
+        return problem
     }
 
     /// How many are printed at once. What is typed past the most that can be asked for is that many.

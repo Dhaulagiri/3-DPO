@@ -187,6 +187,21 @@ public actor WorkerEngine: Engine {
         return TraceResult(file: reply.file, summary: reply.summary)
     }
 
+    // MARK: fit test pieces
+
+    public func fitTest(around: Double?) async throws -> FitTestBuild {
+        do {
+            let (reply, mesh) = try await building { file in
+                var fields = designFields(["mesh_out": .string(file.path)])
+                fields["around"] = around.map(JSONValue.number)
+                return try await builder.request(.fitTest, fields, limit: configuration.timeLimits.build, as: FitTestReply.self)
+            }
+            return reply.value.build(mesh: mesh, folder: design.outputFolder.appending(component: "fit-test"))
+        } catch {
+            throw try engineError(error)
+        }
+    }
+
     // MARK: slicing, help, the end
 
     public func place(copies: Int, size: [Double], filaments: Int) async throws -> CopyPlacement {
@@ -195,7 +210,7 @@ public actor WorkerEngine: Engine {
         return CopyPlacement(fits: reply.fits, offsets: reply.offsets.compactMap { $0.count == 2 ? SIMD2($0[0], $0[1]) : nil })
     }
 
-    /// Slices `out/part.stl` as it is on disk, or a project. Finish the full build first: a build
+    /// Slices `out/part.stl` as it is on disk, a project, or the fit test piece. Finish the full build first: a build
     /// that runs meanwhile rewrites the file being sliced.
     public func slice(_ request: SliceRequest) async throws -> SliceResult {
         var fields = designFields([:])
@@ -207,6 +222,7 @@ public actor WorkerEngine: Engine {
             fields["colours"] = .object(
                 Dictionary(uniqueKeysWithValues: request.colourForSlot.map { (String($0.key), .string($0.value)) }))
         }
+        if request.source == .fitTest { fields["fit_test"] = true }
         if request.copies > 1 { fields["copies"] = .number(Double(request.copies)) }
         do {
             return try await slicer.request(.slice, fields, limit: configuration.timeLimits.slice, as: SliceReply.self).value.result

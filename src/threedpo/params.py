@@ -153,8 +153,9 @@ def apply_overrides(source: str, overrides: dict[str, object]) -> str:
         edits.append((editable[name].span, _format(name, value, editable[name].type)))
     # Apply from the end of the file so earlier spans stay valid.
     for (first_line, first_col, last_line, last_col), text in sorted(edits, reverse=True):
-        before = lines[first_line - 1][:first_col]
-        after = lines[last_line - 1][last_col:]
+        # A column counts the bytes of the line, not its characters, of which "ë" is one with two bytes.
+        before = lines[first_line - 1].encode()[:first_col].decode()
+        after = lines[last_line - 1].encode()[last_col:].decode()
         lines[first_line - 1 : last_line] = [before + text + after]
     return "".join(lines)
 

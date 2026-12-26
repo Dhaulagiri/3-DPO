@@ -29,3 +29,17 @@ struct PrintHandoffPlace: View {
     let file: PrintFile
     var body: some View { HandoffRows(model: model, file: file) }
 }
+
+/// `Handoff/`: a small print that tries the design's fit, and what the user says of it. It is in the
+/// Print section, below the design's own file, while the design has a clearance.
+struct FitTestPlace: View {
+    let model: WindowModel
+    var body: some View { if model.showsFitTest { FitTestRows(model: model) } }
+}
+
+/// `Handoff/`: how the last print that was sent came out, in the user's words. It is the last row of
+/// the Print section, from when the design was first sent to Bambu Connect.
+struct PrintNotePlace: View {
+    let model: WindowModel
+    var body: some View { if let print = model.sentPrint { PrintNoteRows(model: model, print: print) } }
+}

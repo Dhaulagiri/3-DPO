@@ -16,6 +16,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 import coloured_designs
+import fitted_designs
 import model_files
 import pytest
 from conftest import REAL_STUDIO, set_mode
@@ -573,6 +574,29 @@ def test_the_supports_in_printer_toml_are_built_for_and_sliced_with(session, pro
     assert (process["enable_support"], process["support_type"]) == ("1", "tree(auto)")
 
 
+def test_the_quality_in_printer_toml_is_offered_built_for_and_sliced_with(session, project, fake_studio):
+    presets = fake_studio / "Contents/Resources/profiles/BBL/process"
+    preset = json.loads((presets / "process.json").read_text()) | {"name": "0.12mm High Quality @Test", "layer_height": "0.12"}
+    (presets / "fine.json").write_text(json.dumps(preset))
+    write_design(project, "dot", coloured_designs.DOT)
+    before = full(session, project, "dot")
+    offers = {offer["name"]: offer for offer in before["qualities"]}
+    assert list(offers) == ["draft", "standard", "fine", "strong"]
+    assert offers["fine"] == {"name": "fine", "process": "0.12mm High Quality @Test", "layer": 0.12, "walls": 2, "infill": 15, "problem": ""}
+    assert "no preset with thicker layers" in offers["draft"]["problem"]
+
+    settings = project / "printer.toml"
+    settings.write_text(settings.read_text().replace("[defaults]", '[defaults]\nquality = "fine"'))
+    after = full(session, project, "dot")
+
+    assert after["colour_cost"]["changes"] > before["colour_cost"]["changes"], "thinner layers are more layers in two colors"
+    assert session.ask("slice", workdir=str(project), name="dot")["quality"] == "fine"
+    settings.write_text(settings.read_text().replace('"fine"', '"draft"'))
+    assert full(session, project, "dot")["ok"]
+    refused = session.ask("slice", workdir=str(project), name="dot")
+    assert refused["kind"] == "slice" and "Draft is not available" in refused["error"]
+
+
 @pytest.mark.parametrize("designers, status", [({"enable_support": "1", "support_type": "tree(auto)"}, "ok"), ({"enable_support": "0"}, "warn")])
 def test_a_project_on_its_designers_settings_is_checked_with_the_designers_supports(session, project, designers, status):
     write_design(project, "shelf", "from build123d import *\npart = Pos(0, 0, 5) * Box(5, 5, 10) + Pos(0, 0, 12) * Box(40, 40, 4)\n")
@@ -622,6 +646,27 @@ def test_a_mesh_design_in_several_colours_is_built_described_and_sliced_by_its_b
     assert eyes["body"] == built["bodies"][1] and "It belongs to the body “eyes”, printed in #000000." in eyes["text"]
     assert whole["body"] == built["bodies"][0]
     assert sliced["ok"] and [filament["colour"] for filament in sliced["filaments"]] == ["#6FA36B", "#000000"]
+
+
+def test_a_fit_test_piece_is_made_and_sliced_beside_the_design(session, project):
+    folder = fitted_designs.write(project).parent
+    assert full(session, project, "box")["failed"] is False
+    before = (folder / "out" / "part.stl").read_bytes()
+    faces = session.ask("describe", face=0)["text"]
+
+    made = session.ask("fit_test", workdir=str(project), name="box", around=0.3, mesh_out=str(project / "fit.pkvm"))
+    assert made["ok"], made.get("error")
+    assert made["parameter"] == "LID_CLEARANCE" and made["clearances"] == [0.2, 0.25, 0.3, 0.35, 0.4]
+    assert made["how"] == "Press the loose box onto each lid." and Path(made["preview"]).is_file()
+    assert {check["status"] for check in made["checks"]} == {"ok"} and pkvm.read(project / "fit.pkvm")
+    sliced = session.ask("slice", workdir=str(project), name="box", fit_test=True)
+    assert Path(sliced["file"]) == folder / "out" / "fit-test" / "box-fit-test.gcode.3mf"
+
+    assert (folder / "out" / "part.stl").read_bytes() == before and session.ask("describe", face=0)["text"] == faces
+    assert session.ask("fit_test", workdir=str(project), name="box", around=-1, mesh_out="x")["kind"] == "request"
+    (folder / "fit_test.py").unlink()
+    missing = session.ask("fit_test", workdir=str(project), name="box", mesh_out="x")
+    assert missing["kind"] == "build" and "There is no fit_test.py" in missing["error"]
 
 
 def test_slice_before_a_build_is_a_request_error(session, clip):

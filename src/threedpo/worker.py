@@ -49,15 +49,16 @@ from pathlib import Path
 
 import build123d
 
-from . import copies, faces, spots, viewport
+from . import copies, faces, fittest, spots, viewport
 from .bodies import Printing, assign, bodies_of, saved
 from .colourcost import colour_cost
 from .config import ConfigError, load_config
 from .design import bed_size, build, is_mesh, outer_size, refuse_if_too_big, run_design
 from .front import front_of
 from .params import apply_overrides, as_json, expect_is_parametric, extract
-from .presets import PresetError, PresetLibrary, layer_height
+from .presets import PresetError, PresetLibrary
 from .project_slice import designers_supports
+from .quality import Offer, layer_height, offers
 from .render import render
 from .slicer import SliceError, slice_model
 from .outlines import save, trace
@@ -126,7 +127,7 @@ def op_full(request: dict) -> dict:
     folder = workdir / "designs" / _need(request, "name")
     script = _script(folder / "part.py")
     mesh_out = Path(_need(request, "mesh_out"))
-    config, (bed, layer, _) = load_config(workdir), _printer(workdir)
+    config, (bed, layer, _, qualities) = load_config(workdir), _printer(workdir)
     # A project sliced as its designer set it up is printed with the designer's supports.
     project = request.get("project")
     supports = designers_supports(Path(project)) if project else config.supports
@@ -165,7 +166,7 @@ def op_full(request: dict) -> dict:
         "stl": str(result.stl), "step": str(result.step) if result.step else None, "preview": str(preview) if preview else None,
         "bodies": result.bodies, "filaments": result.filaments, "colour_cost": result.colour_cost, "front": result.front,
         "faces": result.faces, "viewport_triangles": result.viewport_triangles, "param_faces": param_faces,
-        "face_list": face_list, "seconds": seconds,
+        "face_list": face_list, "qualities": [asdict(offer) for offer in qualities], "seconds": seconds,
     }
 
 
@@ -179,6 +180,21 @@ def op_apply(request: dict) -> dict:
     _need(request, "overrides")
     script.write_text(apply_overrides(script.read_text(), _overrides(request)))
     return {}
+
+
+def op_fit_test(request: dict) -> dict:
+    """The design's fit test piece. The design itself, and what `describe` refers to, stay as they were."""
+    workdir = Path(_need(request, "workdir"))
+    script = _script(workdir / "designs" / _need(request, "name") / "part.py")
+    around = request.get("around")
+    if around is not None and (type(around) not in (int, float) or not 0 <= around <= fittest.MOST_MM):
+        raise RequestError(f"`around` is a clearance from 0 to {fittest.MOST_MM:g} mm.")
+    bed, mesh_out = _printer(workdir)[0], Path(_need(request, "mesh_out"))
+    made = fittest.build(script, script.parent / "out", bed, load_config(workdir).supports, around, mesh_out)
+    return {
+        "parameter": made.parameter, "clearances": made.clearances, "how": made.how, "size": list(made.size),
+        "checks": [asdict(check) for check in made.checks], "preview": str(made.preview),
+    }
 
 
 # ---------------------------------------------------------------- pointing at geometry
@@ -241,7 +257,7 @@ def op_resolve(request: dict) -> dict:
 
 # The toolkit's modules that a part.py imports. An agent asks about them as it does about
 # build123d, instead of looking for their source with a shell command, which stops to ask the user.
-HELP_MODULES = ("meshdoc", "outlines", "sculpt")
+HELP_MODULES = ("fittest", "lettering", "meshdoc", "outlines", "sculpt")
 
 
 def op_help(request: dict) -> dict:
@@ -302,14 +318,18 @@ def op_slice(request: dict) -> dict:
     started = time.perf_counter()
     workdir, name = Path(_need(request, "workdir")), _need(request, "name")
     out = workdir / "designs" / name / "out"
+    if request.get("fit_test"):
+        out, file_name = out / fittest.FOLDER, fittest.sliced_name(name)
+    else:
+        file_name = name
     if not (out / "part.stl").is_file():
         raise RequestError(f"Nothing to slice: there is no build of '{name}' yet.")
-    sliced = slice_model(load_config(workdir), out / "part.stl", out, name, bodies=saved(out), copies=_copies(request))
+    sliced = slice_model(load_config(workdir), out / "part.stl", out, file_name, bodies=saved(out), copies=_copies(request))
     filaments = [asdict(used) | {"name": used.name.split(" @")[0]} for used in sliced.filaments]
     return {
         "file": str(sliced.file), "seconds": sliced.seconds, "grams": sliced.grams, "metres": sliced.metres,
         "layers": sliced.layers, "machine": sliced.machine, "process": sliced.process, "plate": sliced.plate,
-        "warning": sliced.warning, "supports": sliced.supports, "filaments": filaments,
+        "warning": sliced.warning, "quality": sliced.quality, "supports": sliced.supports, "filaments": filaments,
         "filament_changes": sliced.filament_changes, "wasted_grams": sliced.wasted_grams,
         "change_seconds": sliced.change_seconds, "bodies": sliced.bodies, "copies": sliced.copies,
         "wall_seconds": time.perf_counter() - started,
@@ -319,6 +339,7 @@ def op_slice(request: dict) -> dict:
 OPS: dict[str, Callable[[dict], dict]] = {
     "live": op_live, "full": op_full, "params": op_params, "apply": op_apply,
     "describe": op_describe, "resolve": op_resolve, "help": op_help, "place": op_place, "slice": op_slice, "trace": op_trace,
+    "fit_test": op_fit_test,
 }
 
 
@@ -360,8 +381,8 @@ def _last():
 _printers: dict = {}
 
 
-def _printer(workdir: Path) -> tuple[tuple[float, float, float], float, copies.Room]:
-    """The printer's build volume, the height of a layer and where on its bed objects can stand, read
+def _printer(workdir: Path) -> tuple[tuple[float, float, float], float, copies.Room, list[Offer]]:
+    """The printer's build volume, the height of a layer, where on its bed objects can stand and the choices of print quality, read
     again only when printer.toml changes."""
     config = load_config(workdir)
     key = (config.root, (config.root / "printer.toml").stat().st_mtime_ns)
@@ -369,7 +390,7 @@ def _printer(workdir: Path) -> tuple[tuple[float, float, float], float, copies.R
         _printers.clear()
         library = PresetLibrary(config.profiles_dir)
         machine = library.flatten("machine", config.machine_preset)
-        _printers[key] = bed_size(machine), layer_height(library, config), copies.Room.of(machine)
+        _printers[key] = bed_size(machine), layer_height(library, config), copies.Room.of(machine), offers(library, config)
     return _printers[key]
 
 

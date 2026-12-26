@@ -31,6 +31,8 @@ public struct SessionEnvironment: Sendable {
     /// The filaments in the user's printer, asked for before each prompt. `nil` where there is no
     /// Bambu account.
     public var filaments: @MainActor @Sendable () -> LoadedFilaments?
+    /// The user's notes on earlier prints from a printer, asked for before each prompt.
+    public var printNotes: @MainActor @Sendable (PrinterSettings) -> [PrintNote]
     /// The time of day, which turns are timed by.
     public var now: @Sendable () -> Date
 
@@ -47,6 +49,7 @@ public struct SessionEnvironment: Sendable {
         tweakPause: Duration = .milliseconds(900),
         designName: String = "part",
         filaments: @escaping @MainActor @Sendable () -> LoadedFilaments? = { nil },
+        printNotes: @escaping @MainActor @Sendable (PrinterSettings) -> [PrintNote] = { _ in [] },
         now: @escaping @Sendable () -> Date = { .now }
     ) {
         self.agents = agents
@@ -61,6 +64,7 @@ public struct SessionEnvironment: Sendable {
         self.tweakPause = tweakPause
         self.designName = designName
         self.filaments = filaments
+        self.printNotes = printNotes
         self.now = now
     }
 }
@@ -77,11 +81,16 @@ public struct DesignTemplate: Sendable, Equatable {
     /// Guides beside the instructions, by file name, such as the one to designing in several
     /// colours. An agent reads one when the instructions say it needs it.
     public var guides: [String: String]
+    /// The ready-made designs a new window offers.
+    public var starters: [StarterDesign]
 
-    public init(code: String, printerSettings: String, instructions: [DisplayUnits: String], guides: [String: String] = [:]) {
+    public init(
+        code: String, printerSettings: String, instructions: [DisplayUnits: String], guides: [String: String] = [:], starters: [StarterDesign] = []
+    ) {
         self.code = code
         self.printerSettings = printerSettings
         self.instructions = instructions
         self.guides = guides
+        self.starters = starters
     }
 }

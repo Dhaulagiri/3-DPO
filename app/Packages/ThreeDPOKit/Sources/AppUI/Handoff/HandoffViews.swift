@@ -79,7 +79,7 @@ struct HandoffRows: View {
     }
 }
 
-private struct OutcomeLine: View {
+struct OutcomeLine: View {
     let outcome: AppSetup.Outcome
     let name: String
 
@@ -97,7 +97,4 @@ private struct OutcomeLine: View {
 extension FilamentUsage {
     /// "20.1 g". Grams in both systems, as `SliceSummary.gramsText`.
     var gramsText: String { String(format: "%.1f g", grams) }
-
-    /// "Bambu PLA Basic" for "Bambu PLA Basic @BBL P2S".
-    var shortName: String { name.firstRange(of: " @").map { String(name[..<$0.lowerBound]) } ?? name }
 }

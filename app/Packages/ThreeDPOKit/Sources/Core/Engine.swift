@@ -67,6 +67,11 @@ public protocol Engine: Sendable {
     /// the same places. `filaments` is how many it is printed in: more than one takes a prime tower.
     func place(copies: Int, size: [Double], filaments: Int) async throws -> CopyPlacement
 
+    /// Makes the fit test piece that the design's `fit_test.py` describes, checks it and writes it to
+    /// `out/fit-test/`. The design's own files stay as they are. A script that does not work is an
+    /// `EngineError.requestFailed` with its reason.
+    func fitTest(around: Double?) async throws -> FitTestBuild
+
     func slice(_ request: SliceRequest) async throws -> SliceResult
 
     /// What a sliced file prints, layer by layer. It holds up neither a build nor a slice, and
@@ -184,11 +189,13 @@ public struct BuildReport: Sendable {
     public var filaments: [ProjectFilament]
     /// What the colours will cost. `nil` for one filament.
     public var colourCost: ColourCost?
+    /// What each print quality comes to on the design's printer.
+    public var qualities: [QualityOffer]
 
     public init(
         size: [Double], volume: Double, triangles: Int, checks: [Check], mesh: ViewportMesh, stl: URL,
         step: URL? = nil, preview: URL? = nil, parameterEffects: [ParameterEffect] = [], faces: [NamedFace] = [],
-        bodies: [DesignBody] = [], filaments: [ProjectFilament] = [], colourCost: ColourCost? = nil
+        bodies: [DesignBody] = [], filaments: [ProjectFilament] = [], colourCost: ColourCost? = nil, qualities: [QualityOffer] = []
     ) {
         self.size = size
         self.volume = volume
@@ -203,6 +210,7 @@ public struct BuildReport: Sendable {
         self.bodies = bodies
         self.filaments = filaments
         self.colourCost = colourCost
+        self.qualities = qualities
     }
 
     public var checksFailed: Bool { checks.contains { $0.status == .fail } }
@@ -476,6 +484,30 @@ public struct CircularOpening: Codable, Hashable, Sendable {
     }
 }
 
+// MARK: fit test pieces
+
+public struct FitTestBuild: Sendable {
+    /// See `FitTest`.
+    public var parameter: String
+    public var clearances: [Double]
+    public var how: String
+    public var size: [Double]
+    public var checks: [Check]
+    public var mesh: ViewportMesh
+    /// `out/fit-test/preview.png`.
+    public var preview: URL?
+
+    public init(parameter: String, clearances: [Double], how: String, size: [Double], checks: [Check], mesh: ViewportMesh, preview: URL? = nil) {
+        self.parameter = parameter
+        self.clearances = clearances
+        self.how = how
+        self.size = size
+        self.checks = checks
+        self.mesh = mesh
+        self.preview = preview
+    }
+}
+
 // MARK: slicing
 
 public struct SliceRequest: Hashable, Sendable {
@@ -484,6 +516,8 @@ public struct SliceRequest: Hashable, Sendable {
         case design
         /// A 3MF project as its designer set it up, changing only the machine.
         case project(URL)
+        /// The design's last fit test piece, into a print file of its own.
+        case fitTest
     }
 
     public var source: Source

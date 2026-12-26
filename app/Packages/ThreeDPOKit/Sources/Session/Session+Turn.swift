@@ -12,6 +12,8 @@ struct RunningAgent {
     /// It has no memory of this design: a conversation that is starting, not one picked up
     /// again. Its first prompt says what it cannot know.
     var isNew: Bool
+    /// The notes on past prints it was last given. See `Session+PrintNotes`.
+    var printNotesTold: [PrintNote] = []
 }
 
 /// The turn in progress.
@@ -124,9 +126,11 @@ extension Session {
             guard !isCalledOff else { throw CancellationError() }
             tellAgentFilaments()
             let notes = record.notesForAgent
-            let message = compose(text, selection: selection, pins: pinText, attachments: folder.attach(prompt.attachments), notes: notes, to: agent, planFirst: turn.planFirst)
+            let pastPrints = printer.map(environment.printNotes) ?? []
+            let message = compose(text, selection: selection, pins: pinText, attachments: folder.attach(prompt.attachments), notes: notes, pastPrints: pastPrints, to: agent, planFirst: turn.planFirst)
             try await agent.session.send(message)
             self.agent?.isNew = false
+            self.agent?.printNotesTold = pastPrints
             record.notesForAgent.removeAll { notes.contains($0) }
             if self.turn?.stopAsked == true { await agent.session.cancel() }
         } catch {
@@ -219,7 +223,8 @@ extension Session {
     }
 
     private func compose(
-        _ text: String, selection: FaceReference?, pins: String?, attachments: [String], notes: [String], to agent: RunningAgent, planFirst: Bool
+        _ text: String, selection: FaceReference?, pins: String?, attachments: [AttachedFile], notes: [String], pastPrints: [PrintNote],
+        to agent: RunningAgent, planFirst: Bool
     ) -> String {
         var parts = [text]
         if let selection {
@@ -232,6 +237,7 @@ extension Session {
             notes.insert("This design already has a part. Read \(folder.design.script.path.replacing(folder.url.path + "/", with: "")) as it is now before you change anything.", at: 0)
         }
         if !notes.isEmpty { parts.append("Since your last turn, in the app: " + notes.joined(separator: " ")) }
+        if let pastPrints = AgentText.printNotes(pastPrints, told: agent.printNotesTold) { parts.append(pastPrints) }
         if planFirst {
             parts.append("Plan first: say what you would do and how, and change nothing yet. Do not edit the design or call the build tool until the user tells you to go ahead.")
         }
@@ -366,6 +372,7 @@ extension Session {
     /// the code becomes one iteration; one that only asked or answered a question becomes none.
     private func finishTurn(_ turn: Turn, _ status: TurnStatus) async {
         keepOutlines(ticket: turn.ticket)
+        keepFitTestScript(ticket: turn.ticket)
         let code = folder.code() ?? package.code
         var changed = code != package.code
         if changed, turn.ticket.isCurrent {

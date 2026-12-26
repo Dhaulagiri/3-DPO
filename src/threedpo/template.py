@@ -2,6 +2,8 @@ import json
 import sys
 from pathlib import Path
 
+from . import starters
+
 PART_TEMPLATE = '''"""{name}: describe what the part is for and how it is used."""
 
 from build123d import *
@@ -60,13 +62,18 @@ def sculpt_guide() -> str:
     return (Path(__file__).parent / "templates" / "SCULPT-GUIDE.md").read_text()
 
 
+def fit_guide() -> str:
+    """The FIT-GUIDE.md the app puts beside it, for a small print that tries a fit before the design is printed."""
+    return (Path(__file__).parent / "templates" / "FIT-GUIDE.md").read_text()
+
+
 def guides() -> dict[str, str]:
     """Each guide the app puts in the working folder, by its file name."""
-    return {"COLOR-GUIDE.md": color_guide(), "PICTURE-GUIDE.md": picture_guide(), "SCULPT-GUIDE.md": sculpt_guide()}
+    return {"COLOR-GUIDE.md": color_guide(), "FIT-GUIDE.md": fit_guide(), "PICTURE-GUIDE.md": picture_guide(), "SCULPT-GUIDE.md": sculpt_guide()}
 
 
 def app_templates(name: str) -> dict:
-    """What the app needs to set up a design's working folder.
+    """What the app needs to set up a design's working folder, and the ready-made designs it offers.
 
     `printer` is this repository's printer.toml, which describes the user's printer until the app
     has settings of its own. It is None when the toolkit is not running from its repository.
@@ -76,6 +83,7 @@ def app_templates(name: str) -> dict:
         "part": PART_TEMPLATE.format(name=name),
         "instructions": {units: app_instructions(name, units) for units in UNITS},
         "guides": guides(),
+        "starters": starters.as_json(),
         "printer": printer.read_text() if printer.is_file() else None,
     }
 

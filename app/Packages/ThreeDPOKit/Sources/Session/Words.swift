@@ -31,6 +31,7 @@ enum Words {
         case AgentTools.qualifiedName(AgentTools.scale): return ("Scaling the model", "Scaled the model")
         case AgentTools.qualifiedName(AgentTools.addBase): return ("Adding a base", "Added a base")
         case AgentTools.qualifiedName(AgentTools.fitTo): return ("Making a peg for an opening", "Made a peg for an opening")
+        case AgentTools.qualifiedName(AgentTools.fitTest): return ("Making the fit test piece", "Made the fit test piece")
         case AgentTools.qualifiedName(AgentTools.trace):
             let picture = text("picture").map { ($0 as NSString).lastPathComponent } ?? "the picture"
             return ("Tracing \(picture)", "Traced \(picture)")
@@ -172,6 +173,10 @@ enum Words {
         case .off: "\(agent.displayName) turned supports off for this design."
         case .tree, .normal: "\(agent.displayName) turned on \(supports.rawValue) supports for this design."
         }
+    }
+
+    static func quality(_ quality: PrintQuality, by agent: AgentKind) -> String {
+        "\(agent.displayName) set Print Quality to \(quality.title) for this design."
     }
 
     /// What the user has to know about a project's print settings before it is sliced, if anything.
@@ -328,6 +333,7 @@ enum AgentText {
         var lines = [
             "sliced for \(summary.presets.machine), \(summary.presets.plate)",
             "  process:  \(summary.presets.process)",
+            "  quality:  \(summary.quality?.rawValue ?? "as the designer set it")",
             "  supports: \((summary.supports ?? .off).rawValue)",
             "  time:     \(summary.timeText)",
             "  copies:   \(summary.copies ?? 1)",
@@ -396,6 +402,12 @@ enum AgentText {
     /// The app lays the copies out, and an agent that adds them to the code would print them twice.
     static func copies(_ count: Int) -> String {
         "\(copiesPrefix) \(count == 1 ? "1 copy" : "\(count) copies, which the app lays out on the bed") of the design. The code stays one object, so do not add copies to it."
+    }
+
+    static let qualityPrefix = "The print quality of the design is now"
+
+    static func quality(_ choice: QualityChoice) -> String {
+        "\(qualityPrefix) \(choice.quality.title)" + (choice.isTheUsers ? ", which the user chose. Leave it unless they ask you for another." : ".")
     }
 
     static let movedPrefix = "The user moved the design through its history:"

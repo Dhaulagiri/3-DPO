@@ -79,4 +79,5 @@ public enum WorkerOperation: String, Sendable, CaseIterable {
     case addBase = "add_base"
     case fitTo = "fit_to"
     case trace
+    case fitTest = "fit_test"
 }

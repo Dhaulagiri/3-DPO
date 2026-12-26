@@ -88,13 +88,29 @@ uv run 3dpo slice <name> --filament "Bambu PETG HF" --process "0.16mm Standard"
 uv run 3dpo slice <name> --set sparse_infill_density=30% --set wall_loops=3
 uv run 3dpo slice <name> --set enable_support=1
 uv run 3dpo slice <name> --copies 4
+uv run 3dpo slice <name> --quality strong
 ```
+
+`--quality` is `draft`, `standard`, `fine` or `strong`. Standard is the process in `printer.toml`. With a 0.4 mm nozzle, Draft prints 0.24 mm layers with 10% infill and is quicker, Fine prints 0.12 mm layers and takes much longer, and Strong prints 5 walls and 30% infill. Other nozzles get layers that suit them, and if the printer has no preset for a choice the command says so. Use the one the user asks for. Otherwise choose Strong for an object that takes load, such as a hook or a bracket, or Fine where small details or shallow curves show, and tell the user which you chose and why. Strong is stronger than Standard, but never state or imply how much weight an object holds.
 
 If the user wants several of the same object, pass `--copies` and leave the design as one object: do not repeat it in `part.py`. The time and the filament are then for all of them. If they do not all fit on the bed, nothing is sliced and the message says how many do.
 
 The printer, nozzle, build plate and default filament come from `printer.toml`. `uv run 3dpo presets` lists the filaments and processes available. `--set` overrides any slicer setting by its Bambu Studio key; an unknown key gets suggestions. The default filament is whatever `printer.toml` names, so if the user mentions a different material, pass `--filament`.
 
 For a design in several colours the slicer also reports each filament's use, the number of changes, and how much of the filament is wasted on them. Tell the user the waste. Such a design is sliced with `flush_into_infill` on: part of what is purged goes into the object's infill. That saves little, so it does not replace a layout with few changes. If the walls are transparent and the mixed colours inside would show, turn it off with `--set flush_into_infill=0`.
+
+### Try a fit first
+
+When parts must fit, such as a lid on its box or a peg in a hole, offer a fit test piece before a long print: a small print with the same fit at five clearances. Give the design a parameter whose name ends in `CLEARANCE`, the gap on each side in mm, and write `designs/<name>/fit_test.py` as `src/threedpo/templates/FIT-GUIDE.md` shows. Where that guide names a tool of the app, use these commands:
+
+```
+uv run 3dpo fit-test <name>              # builds, checks and slices it; the design stays as it is
+uv run 3dpo fit-test <name> --around 0.4 # another range, for when all were too tight or too loose
+uv run 3dpo send <name> --fit-test       # only when the user asks to print it
+uv run 3dpo fit-test <name> --fits 3     # the piece with 3 dots fitted: sets the design's clearance to it
+```
+
+Look at `out/fit-test/preview.png`, and tell the user the clearance of each number of dots, the print time, and that another filament or color may fit differently. Ask how it fitted only after they say it has printed. After `--fits`, build and slice the design again.
 
 ## 6. Show the user, then hand off
 
@@ -120,7 +136,11 @@ Look at each picture the user gives you before anything else: open it with the R
 uv run 3dpo trace <name> <picture> --width 50      # or --height
 ```
 
-This writes `designs/<name>/<picture>.outline.json` beside `part.py` and says how many pieces and holes it found. After that the design no longer needs the picture. If the count is not what the picture shows, because it took the background, lost a thin line or kept specks, run it again with `--invert` or another `--threshold` (0 black to 1 white). Read the outline in `part.py`:
+This writes `designs/<name>/<picture>.outline.json` beside `part.py` and says how many pieces and holes it found. After that the design no longer needs the picture. If the count is not what the picture shows, because it took the background, lost a thin line or kept specks, run it again with `--invert` or another `--threshold` (0 black to 1 white).
+
+If the user has the logo as an SVG, trace the SVG: its own outlines are exact. Overlapping shapes are joined and white on top cuts; `--threshold` cuts lighter colours too, and `--transparency shape` takes everything drawn. Read the whole line it prints, which says what was left out or joined. If it refuses the SVG, because of text or an embedded picture for example, tell the user what it said, and trace a PNG of it if they have one.
+
+Read the outline in `part.py`:
 
 ```python
 from build123d import *
@@ -167,4 +187,4 @@ The first build in a sandbox takes about ten seconds longer than later ones, whi
 
 - One object per design, in as many filaments as the AMS has slots. An imported mesh is in one.
 - Nothing in several colours has been printed yet, or sent through Bambu Connect.
-- Dimensional accuracy is unproven until an object is printed and measured. For anything that must fit, suggest a quick test print of the mating feature first.
+- Dimensional accuracy is unproven until an object is printed and measured. For anything that must fit, suggest a fit test piece first.

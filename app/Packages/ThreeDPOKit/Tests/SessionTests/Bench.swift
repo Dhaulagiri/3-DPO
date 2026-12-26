@@ -38,17 +38,18 @@ final class Bench {
     /// A new design. `fixtures` and `scripts` are the agent sessions it may start, in order.
     convenience init(
         _ fixtures: String..., scripts: [ScriptedSession] = [], units: DisplayUnits = .imperial, faces: Bool = false,
-        pace: Duration = .zero, picture: Bool = false, filaments: LoadedFilaments? = nil
+        pace: Duration = .zero, picture: Bool = false, filaments: LoadedFilaments? = nil,
+        printNotes: PrintNotes = PrintNotes()
     ) throws {
         let folder = try Fixtures.temporaryFolder("session")
         let launcher = ScriptedAgentLauncher(try fixtures.map(Fixtures.scriptedSession) + scripts, pace: pace)
-        try self.init(folder: folder, launcher: launcher, units: units, faces: faces, picture: picture, filaments: filaments, package: nil, record: nil)
+        try self.init(folder: folder, launcher: launcher, units: units, faces: faces, picture: picture, filaments: filaments, printNotes: printNotes, package: nil, record: nil)
     }
 
     /// - Parameter agents: What the session asks for its agents, when that is not `launcher` itself.
     init(
         folder: URL, launcher: ScriptedAgentLauncher, agents: (any AgentLauncher)? = nil, units: DisplayUnits = .imperial,
-        faces: Bool = false, picture: Bool = false, filaments: LoadedFilaments? = nil, package: DesignPackage?, record: SessionRecord?,
+        faces: Bool = false, picture: Bool = false, filaments: LoadedFilaments? = nil, printNotes: PrintNotes = PrintNotes(), package: DesignPackage?, record: SessionRecord?,
         effort: @escaping @Sendable () -> AgentEffort? = { nil }, now: @escaping @Sendable () -> Date = { .now }
     ) throws {
         self.folder = folder
@@ -58,6 +59,7 @@ final class Bench {
         var environment = Self.environment(in: folder, agents: agents ?? launcher, engines: engines, units: units, picture: picture, filaments: filaments)
         environment.now = now
         environment.effort = effort
+        environment.printNotes = { printNotes.relevant(to: $0) }
         self.environment = environment
         undo = UndoManager()
         session = Session(package: package ?? Session.newDesign(in: environment), record: record, undoManager: undo, environment: environment)
@@ -281,6 +283,7 @@ actor FaceEngine: Engine {
     func place(copies: Int, size: [Double], filaments: Int) async throws -> CopyPlacement {
         try await fake.place(copies: copies, size: size, filaments: filaments)
     }
+    func fitTest(around: Double?) async throws -> FitTestBuild { try await fake.fitTest(around: around) }
     func slice(_ request: SliceRequest) async throws -> SliceResult { try await fake.slice(request) }
     func layers(of printFile: URL) async throws -> PrintLayers { try await fake.layers(of: printFile) }
     func help(for name: String) async throws -> String { try await fake.help(for: name) }

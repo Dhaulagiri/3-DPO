@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The tabs of the Settings window, in order.
 enum SettingsTab: String, CaseIterable {
-    case general, printer, agents, tools
+    case general, printer, notes, agents, tools
 
     var title: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
 
@@ -11,24 +11,30 @@ enum SettingsTab: String, CaseIterable {
         switch self {
         case .general: "gearshape"
         case .printer: "printer"
+        case .notes: "note.text"
         case .agents: "text.bubble"
         case .tools: "wrench.and.screwdriver"
         }
     }
+
+    /// There can be more notes than a window is tall. Every other tab is as tall as what is in it.
+    @MainActor private func scrolls(_ model: SettingsModel) -> Bool { self == .notes && model.setup.printNotes.notes.count > 3 }
 
     @MainActor @ViewBuilder func view(_ model: SettingsModel) -> some View {
         Form {
             switch self {
             case .general: GeneralSettings(model: model)
             case .printer: PrinterSection(model: model)
+            case .notes: PrintNotesSettings(notes: model.setup.printNotes, units: model.units)
             case .agents: AgentSettings(setup: model.setup)
             case .tools: ToolSettings(setup: model.setup)
             }
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
-        .scrollDisabled(true)
-        .fixedSize(horizontal: false, vertical: true)
+        .scrollDisabled(!scrolls(model))
+        .fixedSize(horizontal: false, vertical: !scrolls(model))
+        .frame(height: scrolls(model) ? 520 : nil)
         .frame(width: 520)
     }
 }
@@ -76,6 +82,9 @@ private struct PrinterSection: View {
                     VStack(alignment: .leading, spacing: 6) {
                         if printer.isBusy { Note("An agent is working on this design. Its printer can be changed when it has finished.") }
                         if model.catalogue == nil { Note("The other choices come from Bambu Studio, which was not found or could not be read.") }
+                        if settings.quality != .standard {
+                            Note("This design’s Print Quality is \(settings.quality.title), which has a process of its own. The one above is used when it is Standard, which you can choose under Print in the Design tab.")
+                        }
                         Note("Saved with this design, which is sliced again when you change something here. Other designs keep their own printer.")
                     }
                 }

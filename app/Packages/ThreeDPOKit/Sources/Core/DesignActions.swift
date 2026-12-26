@@ -21,6 +21,8 @@ public protocol DesignActions: AnyObject {
 
     // MARK: the part
 
+    /// Opens one of `DesignState.starters` in a design that has no part, as its first iteration.
+    func openStarter(_ id: StarterDesign.ID)
     /// Sets a parameter. The part rebuilds live, and after a short pause the change becomes one
     /// iteration. Ignored while `DesignState.parametersLocked` is true.
     func setParameter(_ name: String, to value: ParameterValue)
@@ -60,6 +62,10 @@ public protocol DesignActions: AnyObject {
     /// the design; not an iteration or an undo step. Ignored during a turn, and while an imported
     /// project is printed with its designer's settings.
     func setSupports(_ supports: Supports)
+    /// Chooses the print quality, and builds and slices the design again. Saved with the design; one undo
+    /// step and not an iteration. Ignored while `parametersLocked` is true, for a quality the printer
+    /// does not have, and while an imported project is printed with its designer's settings.
+    func setQuality(_ quality: PrintQuality)
     /// Chooses the colour and the filament of one body of a design in several colours, by its label,
     /// and builds and slices it again. An empty choice leaves both to the design. Saved with the
     /// design; one undo step and not an iteration. Ignored while `parametersLocked` is true.
@@ -83,6 +89,12 @@ public protocol DesignActions: AnyObject {
     /// Reads the layers of the print file into `DesignState.layers`, unless they are there or on their
     /// way. Does nothing while there is no print file.
     func readLayers()
+    /// Makes a small print that tries the design's clearance `DesignState.fitTestParameter` at five
+    /// steps, and slices it, beside the design and without an agent. The result is in
+    /// `DesignState.fitTest`; no iteration and no undo step. Ignored while `parametersLocked` is true,
+    /// and until an agent has written the design's `fit_test.py`.
+    /// - Parameter around: The clearance in the middle, in millimetres. `nil` is the design's own.
+    func makeFitTest(around: Double?)
 }
 
 /// What the prompt field sends.
