@@ -655,7 +655,7 @@ def test_a_project_slice_goes_to_the_mesh_modules_handler_when_there_is_one(monk
 def test_the_mesh_module_registers_its_operations_at_start_up(monkeypatch):
     module = types.ModuleType("threedpo.mesh_worker")
     module.__spec__ = importlib.machinery.ModuleSpec("threedpo.mesh_worker", None)
-    module.register = lambda ops: ops.update(measure=lambda request: {"bodies": 1})
+    module.register = lambda ops, bed: ops.update(measure=lambda request: {"bodies": 1})
     monkeypatch.setitem(sys.modules, "threedpo.mesh_worker", module)
     monkeypatch.setattr(worker, "OPS", dict(worker.OPS))
 
