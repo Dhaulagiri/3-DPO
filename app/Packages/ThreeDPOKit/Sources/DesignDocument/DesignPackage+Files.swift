@@ -89,6 +89,10 @@ extension DesignPackage {
         // A document from before designs could be printed together has none.
         if root.child(PackageLayout.addedIndex) != nil {
             added = try decode([AddedDesign].self, data(PackageLayout.addedIndex), from: PackageLayout.addedIndex)
+            // The document can be someone else's, and what is made of the list relies on this.
+            guard Set(added.map(\.id)).count == added.count, added.allSatisfy(\.isPrintable) else {
+                throw DesignPackageError.damaged(file: PackageLayout.addedIndex)
+            }
             for design in added { addedData[design.id] = try files(in: PackageLayout.added(design.id)) }
         }
         tree = root

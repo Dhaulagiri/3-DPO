@@ -325,6 +325,23 @@ import TestSupport
         #expect(throws: DesignPackageError.damaged(file: path)) { try self.open(url) }
     }
 
+    /// A document can come from anyone. A list that the app would never write is not worked with.
+    @Test func aListOfAddedDesignsThatCannotBeRightIsReported() throws {
+        editor.agentTurn("clip", code: clip)
+        let url = try save(), lid = AddedDesign(name: "Lid", size: [30, 30, 2], filaments: [])
+        let index = url.appending(path: PackageLayout.addedIndex)
+        try FileManager.default.createDirectory(at: index.deletingLastPathComponent(), withIntermediateDirectories: true)
+        func write(_ designs: [AddedDesign]) throws { try JSONEncoder().encode(designs).write(to: index) }
+        try write([lid])
+        #expect(try self.open(url).added == [lid])
+        var none = lid, tooMany = lid, flat = lid
+        (none.count, tooMany.count, flat.size) = (0, .max, [30])
+        for wrong in [[lid, lid], [none], [tooMany], [flat]] {
+            try write(wrong)
+            #expect(throws: DesignPackageError.damaged(file: PackageLayout.addedIndex)) { try self.open(url) }
+        }
+    }
+
     /// The next save would otherwise write the history without what could not be read.
     @Test func aHistoryFolderThatCannotBeReadIsReported() throws {
         editor.agentTurn("clip", code: clip)

@@ -52,6 +52,11 @@ public struct AddedDesign: Codable, Hashable, Identifiable, Sendable {
         return filaments.first?.colour
     }
 
+    /// Whether its count and its size are ones that a design added in the app can have.
+    public var isPrintable: Bool {
+        (1...CopyPlacement.most).contains(count) && size.count == 3 && size.allSatisfy { $0.isFinite && $0 >= 0 }
+    }
+
     /// "Lid", or "3 of Lid".
     public var countText: String { count == 1 ? name : "\(count) of \(name)" }
 
