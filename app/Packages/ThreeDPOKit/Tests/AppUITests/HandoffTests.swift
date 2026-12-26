@@ -12,11 +12,12 @@ import Testing
 @MainActor @Suite(.serialized) struct HandoffTests {
     private func withShared<Result>(_ setup: AppSetup, _ body: () async throws -> Result) async rethrows -> Result {
         let shared = AppSetup.shared
-        let before = (shared.report, shared.links, shared.linksAreRecorded, shared.usesTools)
+        let before = (shared.report, shared.links, shared.linksAreRecorded, shared.usesTools, shared.printNotes)
+        shared.printNotes = setup.printNotes
         (shared.report, shared.links, shared.linksAreRecorded) = (setup.report, setup.links, setup.linksAreRecorded)
         // What is missing here must not reach the part area of a window in another test.
         shared.usesTools = false
-        defer { (shared.report, shared.links, shared.linksAreRecorded, shared.usesTools) = before }
+        defer { (shared.report, shared.links, shared.linksAreRecorded, shared.usesTools, shared.printNotes) = before }
         return try await body()
     }
 
@@ -160,6 +161,62 @@ import Testing
         }
     }
 
+    // MARK: notes on the print
+
+    @Test func aPrintThatWasSentCanBeNoted() async throws {
+        let (state, folder) = try SetupFixtures.printReady(named: "Tray")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let setup = SetupFixtures.setup()
+        await withShared(setup) {
+            let window = await TestWindow(state, layout: WindowLayout(segment: .design))
+            #expect(!Controls.words(in: window.window).contains("Note on the print you sent"), "it has not been sent")
+            #expect(Controls.press("Send to Bambu Connect", in: window.window))
+            await window.settle()
+            #expect(Controls.words(in: window.window).contains("Once it has printed, you can note how it came out."))
+            #expect(!window.model.canAddPrintNote)
+            window.model.addPrintNote()
+            #expect(setup.printNotes.notes.isEmpty, "there is nothing in it")
+
+            window.model.printNote = "lid too tight"
+            await window.settle()
+            #expect(Controls.press("Add Note", in: window.window))
+            await window.settle()
+            #expect(setup.printNotes.notes.map(\.text) == ["lid too tight"] && setup.printNotes.notes.first?.print.design == "Tray")
+            #expect(window.model.printNote.isEmpty && Controls.words(in: window.window).contains("“lid too tight”"))
+
+            #expect(Controls.press("Add Another Note", in: window.window))
+            await window.settle()
+            #expect(Controls.press("It Came Out Well", in: window.window))
+            await window.settle()
+            #expect(setup.printNotes.notes.count == 2 && setup.printNotes.notes.first?.cameOutWell == true)
+        }
+    }
+
+    @Test func thePlaceForANoteIsThereWhenTheDesignIsOpenedAgain() async throws {
+        let (state, folder) = try SetupFixtures.printReady()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let setup = SetupFixtures.setup()
+        setup.printNotes.sent(try #require(SentPrint(state.printFile!.summary, of: state)), of: state.designID)
+        state.printFile = nil
+        await withShared(setup) {
+            let window = await TestWindow(state, layout: WindowLayout(segment: .design))
+            #expect(Controls.words(in: window.window).contains("Note on the print you sent"))
+        }
+    }
+
+    @Test(arguments: [true, false])
+    func whatWasNotSentCannotBeNoted(recorded: Bool) async throws {
+        let (state, folder) = try SetupFixtures.printReady()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let links = FakeLinkOpener()
+        links.succeeds = recorded
+        await withShared(SetupFixtures.setup(links: links, recorded: recorded)) {
+            let window = await TestWindow(state)
+            window.model.sendToBambuConnect()
+            #expect(links.opened.count == 1 && window.model.sentPrint == nil)
+        }
+    }
+
     // MARK: the figures
 
     @Test func aPrintInTwoColoursHasALineForEach() async throws {
@@ -177,7 +234,7 @@ import Testing
 
     // MARK: pictures
 
-    enum Scene: String, CaseIterable { case printSummary, handoff, handoffRecorded, connectMissing }
+    enum Scene: String, CaseIterable { case printSummary, handoff, handoffNoted, handoffRecorded, connectMissing }
 
     @Test(arguments: Scene.allCases, [false, true])
     func matchesItsReference(scene: Scene, dark: Bool) async throws {
@@ -188,9 +245,13 @@ import Testing
         let setup = SetupFixtures.setup(missing: scene == .connectMissing ? [.bambuConnect] : [], recorded: scene == .handoffRecorded)
         try await withShared(setup) {
             let window = await TestWindow(state, layout: WindowLayout(segment: .design), dark: dark)
-            if scene == .handoff || scene == .handoffRecorded {
+            if [.handoff, .handoffNoted, .handoffRecorded].contains(scene) {
                 #expect(Controls.press("Send to Bambu Connect", in: window.window))
                 await window.settle()
+            }
+            if scene == .handoffNoted {
+                window.model.printNote = "The lid was too tight"
+                window.model.addPrintNote()
             }
             try await expectReference("\(scene.rawValue)-\(dark ? "dark" : "light")", settle: window.settle, picture: window.picture)
         }
