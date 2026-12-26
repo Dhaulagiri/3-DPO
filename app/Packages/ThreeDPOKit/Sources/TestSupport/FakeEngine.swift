@@ -311,11 +311,16 @@ public actor FakeEngine: Engine {
         let file = design.outputFolder.appending(component: "\(design.name).gcode.3mf")
         try Data("fake sliced file".utf8).write(to: file)
         // What two colours cost: grams of each wasted at every change of filament.
-        let (bodies, wanted) = if case .design = request.source { colours() } else { ([DesignBody](), [ProjectFilament]()) }
-        let several = wanted.count > 1
+        // A project uses every slot it has, in the colour and the filament asked for or else its own.
+        let (bodies, wanted) = if case .design = request.source { colours() } else {
+            ([DesignBody](), (importDetails.project?.filaments ?? []).map {
+                ProjectFilament(slot: $0.slot, name: request.filamentForSlot[$0.slot] ?? $0.name, colour: request.colourForSlot[$0.slot] ?? $0.colour)
+            })
+        }
+        let several = wanted.count > 1, alone = request.source == .design ? nil : wanted.first
         let filaments = several
             ? wanted.map { FilamentUsage(slot: $0.slot, name: $0.name, grams: grams / 2 + 1, metres: metres / 2, colour: $0.colour, wastedGrams: 1) }
-            : [FilamentUsage(slot: 1, name: "Bambu PLA Basic @BBL P2S", grams: grams, metres: metres, wastedGrams: 0)]
+            : [FilamentUsage(slot: alone?.slot ?? 1, name: alone?.name ?? "Bambu PLA Basic @BBL P2S", grams: grams, metres: metres, colour: alone?.colour, wastedGrams: 0)]
         let summary = SliceSummary(
             seconds: (300 + volume * 0.4).rounded(), grams: filaments.map(\.grams).reduce(0, +), metres: metres, layers: Int((Self.size(from: Self.numbers(in: code()))[2] / 0.2).rounded()),
             presets: SlicePresets(machine: "Bambu Lab P2S 0.4 nozzle", process: "0.20mm Standard @BBL P2S", plate: "Textured PEI Plate"),

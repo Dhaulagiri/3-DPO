@@ -2,13 +2,22 @@ import Core
 import SwiftUI
 
 /// What each piece of a part in several colours is printed in, and what the colours cost. A part in
-/// one colour has no such section.
+/// one colour has no such section. An imported project printed with its designer's settings has
+/// one with each of its filaments, in one or several.
 struct ColorsSection: View {
     let model: WindowModel
 
     var body: some View {
-        let pieces = model.pieces
-        if pieces.count > 1 {
+        let pieces = model.pieces, slots = model.state.projectSlots
+        if model.state.supportsAreTheDesigners, model.state.previewing == nil, !slots.isEmpty {
+            FoldingSection(model: model, id: "colors", title: "Colors", summary: slots.count == 1 ? "1 filament" : "\(slots.count) filaments") {
+                Text("The filaments the designer chose. Changing one keeps the designer’s painted areas, supports and settings.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if let cost = model.colourCost { ColorCostRows(model: model, cost: cost) }
+                ForEach(slots) { SlotRow(model: model, slot: $0) }
+            }
+            .onAppear { model.setup.readCatalogue() }
+        } else if pieces.count > 1 {
             FoldingSection(model: model, id: "colors", title: "Colors", summary: "\(pieces.count) pieces") {
                 if let cost = model.colourCost { ColorCostRows(model: model, cost: cost) }
                 ForEach(pieces) { PieceRow(model: model, piece: $0) }
@@ -76,6 +85,32 @@ private struct PieceRow: View {
     }
 }
 
+/// A filament of a project printed with its designer's settings, in the colour and the filament the
+/// user chose for it, or the designer's.
+private struct SlotRow: View {
+    let model: WindowModel
+    let slot: ProjectSlot
+
+    var body: some View {
+        let piece = slot.asPiece
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 8) {
+                Swatch(hex: slot.colour)
+                Text(piece.name)
+                Spacer(minLength: 8)
+            }
+            ColorMenu(piece: piece) { model.set(slot, colour: $0) }
+            if let printer = model.state.printer {
+                FilamentMenu(piece: piece, usual: slot.designersFilament, usualWords: "as designed", filaments: model.setup.filaments(for: printer)) {
+                    model.set(slot, filament: $0)
+                }
+            }
+        }
+        .padding(.vertical, 1)
+        .disabled(model.state.parametersLocked)
+    }
+}
+
 /// The colours filament comes in, by name, and a well for any other.
 private struct ColorMenu: View {
     let piece: Piece
@@ -112,6 +147,7 @@ private struct ColorMenu: View {
 private struct FilamentMenu: View {
     let piece: Piece
     let usual: String
+    var usualWords = "the usual one"
     let filaments: [String]
     let choose: (String?) -> Void
 
@@ -120,7 +156,7 @@ private struct FilamentMenu: View {
             Text("Filament").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
             Spacer(minLength: 8)
             Picker("Filament of \(piece.name)", selection: Binding { piece.filament ?? "" } set: { choose($0.isEmpty ? nil : $0) }) {
-                Text("\(usual), the usual one").tag("")
+                Text("\(usual), \(usualWords)").tag("")
                 ForEach(names, id: \.self) { Text($0).tag($0) }
             }
             .labelsHidden().controlSize(.small)

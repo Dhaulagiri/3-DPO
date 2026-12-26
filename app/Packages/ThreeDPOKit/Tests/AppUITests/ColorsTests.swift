@@ -154,3 +154,91 @@ import Testing
         #expect(names.first?.hasSuffix(", on Tag") == true && names[69] == "Flat face facing up, on Rim")
     }
 }
+
+/// An imported project printed with its designer's settings: its filaments are listed under Colors,
+/// where each can take another colour or filament, and a swatch colours a project in one filament.
+@MainActor @Suite(.serialized) struct DesignersFilamentsTests {
+    private static let red = ProjectSlot(slot: 1, filament: "Bambu PLA Basic @BBL X1C", designColour: "#FF0000")
+    private static let blue = ProjectSlot(slot: 2, filament: "Bambu PLA Matte @BBL X1C", designColour: "#0000FF")
+
+    private func window(_ slots: [ProjectSlot], choice: ProjectSettings = .designers) async -> TestWindow {
+        let state = DesignFixtures.importedMesh()
+        state.projectPrint = ProjectPrint(layerCommands: 0, choice: choice)
+        state.projectSlots = choice == .designers ? slots : []
+        let window = await TestWindow(state, layout: WindowLayout(segment: .design))
+        let setup = SetupFixtures.setup()
+        setup.bambu = BambuAccountModel(FakeBambuAccount())
+        window.model.setup = setup
+        await window.settle()
+        return window
+    }
+
+    private func said(_ window: TestWindow) -> [String] { window.accessibleElements().map(\.name) }
+
+    @Test func eachOfTheDesignersFilamentsHasARowWithItsColour() async {
+        let window = await window([Self.red, Self.blue])
+        let said = said(window)
+        #expect(said.contains("Colors") && said.contains("Filament 1") && said.contains("Filament 2"))
+        #expect(said.contains { $0.hasPrefix("Other color for Filament 2") })
+        #expect(window.model.pieces.isEmpty)
+        #expect(Self.blue.asPiece.colourName == "Blue" && Self.blue.designersFilament == "Bambu PLA Matte")
+    }
+
+    @Test func aProjectInOneFilamentHasTheSectionToo() async {
+        let window = await window([Self.red])
+        #expect(said(window).contains { $0.hasPrefix("Other color for Filament 1") })
+    }
+
+    @Test func aChosenColourOrFilamentGoesToTheSlot() async {
+        let window = await window([Self.red, Self.blue])
+        let model = window.model
+        model.set(Self.blue, colour: "#0000FF")
+        #expect(window.actions.calls.isEmpty, "it is that colour already")
+        model.set(Self.blue, colour: "#2358C9")
+        model.set(Self.blue, filament: "Bambu PETG HF")
+        #expect(window.actions.calls == [.setProjectSlot(2, BodyChoice(colour: "#2358C9")), .setProjectSlot(2, BodyChoice(filament: "Bambu PETG HF"))])
+
+        // The designer's colour again is no choice at all.
+        var chosen = Self.blue
+        chosen.choice = BodyChoice(colour: "#2358C9")
+        model.set(chosen, colour: "#0000FF")
+        #expect(window.actions.calls.last == .setProjectSlot(2, BodyChoice()))
+    }
+
+    @Test func aSwatchColoursAProjectInOneFilamentAndTheViewShowsIt() async {
+        let window = await window([Self.red])
+        let model = window.model
+        #expect(model.colourTarget == .slot(Self.red))
+        #expect(model.bodyColours == ["#FF0000"])
+        model.give(FakeBambuAccount.filaments[2])
+        #expect(window.actions.calls == [.setProjectSlot(1, BodyChoice(colour: "#2F5FD0"))])
+        #expect(model.filamentNotes(model.loadedFilaments) == ["The part is red, which is not loaded in your printer. Load it before you print."])
+
+        var chosen = Self.red
+        chosen.choice = BodyChoice(colour: "#2F5FD0")
+        window.state.projectSlots = [chosen]
+        await window.settle()
+        #expect(model.bodyColours == ["#2F5FD0"] && model.filamentNotes(model.loadedFilaments).isEmpty)
+        // A spool of another material brings a filament of it, which the designer's PLA is not.
+        model.setup.catalogue = SetupFixtures.catalogue
+        model.give(FakeBambuAccount.filaments[3])
+        guard case .setProjectSlot(1, let choice) = window.actions.calls.last else { return #expect(Bool(false), "the slot was not changed") }
+        #expect(choice.colour == "#E8566E" && (choice.filament == nil || choice.filament!.contains("PETG")))
+    }
+
+    @Test func inSeveralFilamentsTheSwatchesPointToTheColorsSection() async {
+        let window = await window([Self.red, Self.blue])
+        #expect(window.model.colourTarget == nil && window.model.bodyColours == nil)
+        #expect(window.model.noColourTargetReason == "This project has several filaments. Choose the color of each under Colors.")
+        window.model.give(FakeBambuAccount.filaments[0])
+        #expect(window.actions.calls.isEmpty)
+        #expect(window.model.filamentNotes(window.model.loadedFilaments)
+            == ["Filament 1 (red) and Filament 2 (blue) are in colors not loaded in your printer. Load them before you print."])
+    }
+
+    @Test func withThreeDPOsOwnSettingsNothingChanges() async {
+        let window = await window([Self.red], choice: .apps)
+        #expect(window.model.colourTarget == .whole(nil))
+        #expect(!said(window).contains("Filament 1"))
+    }
+}

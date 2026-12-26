@@ -71,6 +71,9 @@ public final class Session: DesignActions {
     // A body's colour or filament that is not yet saved. See Session+Colours.
     var colourChange: ColourChange?
     var colourTimer: Task<Void, Never>?
+    /// The filament slots of the imported project that its last slice used, for the part of that
+    /// code. See Session+Files.
+    var slotsSliced: (hash: String, slots: Set<Int>)?
 
     // The clicked face. See Session+Selection.
     /// Counts clicks, so that an answer about an earlier click is dropped.

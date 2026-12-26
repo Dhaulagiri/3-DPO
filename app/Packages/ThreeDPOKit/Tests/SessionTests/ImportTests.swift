@@ -145,6 +145,69 @@ import Testing
         #expect(again.state.projectPrint?.choice == .designers)
     }
 
+    // MARK: the designer's filaments
+
+    private static let twoFilaments = ProjectInfo(
+        plates: [ProjectPlate(index: 1, objects: 1)],
+        filaments: [ProjectFilament(slot: 1, name: "Generated PLA", colour: "#FF0000"), ProjectFilament(slot: 2, name: "Generated PLA Matte", colour: "#0000FF")])
+
+    @Test func aDesignersFilamentInAnotherColourIsSlicedSoAndSavedWithTheDesign() async throws {
+        let bench = try await bench(project: Self.twoFilaments)
+        #expect(bench.state.projectSlots == [
+            ProjectSlot(slot: 1, filament: "Generated PLA", designColour: "#FF0000"), ProjectSlot(slot: 2, filament: "Generated PLA Matte", designColour: "#0000FF"),
+        ])
+        bench.session.setProjectSlot(2, to: BodyChoice(colour: "#00FF00"))
+        #expect(bench.state.projectSlots.last?.colour == "#00FF00" && !bench.state.sliceIsCurrent, "the window follows at once")
+        try await bench.settle()
+        let request = try #require(await bench.engine.sliceRequests.last)
+        guard case .project = request.source else { return #expect(Bool(false), "the shape was sliced, not the project") }
+        #expect(request.colourForSlot == [2: "#00FF00"] && request.filamentForSlot.isEmpty)
+        #expect(bench.state.sliceIsCurrent && bench.state.sliceSummary?.filaments.map(\.colour) == ["#FF0000", "#00FF00"])
+        #expect(bench.state.printFile != nil)
+        #expect(await bench.engine.calls.filter { $0 == "full" }.count == 1, "only the slice is made again")
+
+        bench.session.setProjectSlot(1, to: BodyChoice(filament: "Bambu PETG HF"))
+        try await bench.settle()
+        #expect(await bench.engine.sliceRequests.last?.filamentForSlot == [1: "Bambu PETG HF"])
+
+        // Each choice is a step of its own.
+        try await bench.undoOnce()
+        #expect(bench.state.projectSlots.first?.choice == BodyChoice())
+        #expect(await bench.engine.sliceRequests.last?.filamentForSlot == [:])
+        try await bench.undoOnce()
+        #expect(bench.state.projectSlots.last?.colour == "#0000FF")
+        #expect(await bench.engine.sliceRequests.last?.colourForSlot == [:])
+        try await bench.redoOnce()
+        #expect(bench.state.projectSlots.last?.colour == "#00FF00" && bench.state.sliceIsCurrent)
+
+        // The choice is the document's.
+        let reopened = try await bench.reopened()
+        try await reopened.settle()
+        #expect(reopened.session.record.projectSlots == [2: BodyChoice(colour: "#00FF00")])
+        #expect(await reopened.engine.sliceRequests.last?.colourForSlot == [2: "#00FF00"])
+    }
+
+    @Test func withTheAppsSettingsTheDesignersFilamentsAreNotOffered() async throws {
+        let bench = try await bench(project: Self.twoFilaments)
+        bench.session.setProjectSlot(2, to: BodyChoice(colour: "#00FF00"))
+        try await bench.settle()
+        bench.session.chooseProjectSettings(.apps)
+        try await bench.settle()
+        #expect(bench.state.projectSlots.isEmpty)
+        #expect(await bench.engine.sliceRequests.last == SliceRequest())
+        let slices = await bench.engine.sliceRequests.count
+        bench.session.setProjectSlot(1, to: BodyChoice(colour: "#00FF00"))
+        try await bench.settle()
+        #expect(bench.session.record.projectSlots == [2: BodyChoice(colour: "#00FF00")])
+        #expect(await bench.engine.sliceRequests.count == slices, "it is ignored")
+
+        // Back with the designer's, the choice is as it was.
+        bench.session.chooseProjectSettings(.designers)
+        try await bench.settle()
+        #expect(bench.state.projectSlots.last?.colour == "#00FF00")
+        #expect(await bench.engine.sliceRequests.last?.colourForSlot == [2: "#00FF00"])
+    }
+
     @Test func aChangedProjectIsSlicedWithTheAppsSettings() async throws {
         let bench = try await bench(project: Self.project(commands: 1))
         bench.session.changeModel(.addBase(thickness: 2, margin: 0))

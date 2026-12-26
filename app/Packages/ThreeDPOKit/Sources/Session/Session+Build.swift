@@ -143,11 +143,11 @@ extension Session {
             } catch {
                 outcome = .failure(error)
             }
-            self?.sliceEnded(outcome, of: hash, stopped: Task.isCancelled || self?.sliceGeneration != generation)
+            self?.sliceEnded(outcome, of: hash, from: request.source, stopped: Task.isCancelled || self?.sliceGeneration != generation)
         }
     }
 
-    private func sliceEnded(_ outcome: Result<SliceResult, any Error>, of hash: String, stopped: Bool) {
+    private func sliceEnded(_ outcome: Result<SliceResult, any Error>, of hash: String, from source: SliceRequest.Source, stopped: Bool) {
         slicing = nil
         switch outcome {
         case .success(var result) where !stopped && built?.hash == hash:
@@ -163,6 +163,10 @@ extension Session {
             state.sliceSummary = result.summary
             state.sliceIsCurrent = true
             attach(result.summary, to: hash)
+            if case .project = source {
+                slotsSliced = (hash, Set(result.summary.filaments.map(\.slot)))
+                showProjectPrint()
+            }
         case .failure(let error) where !stopped && !(error is CancellationError):
             sliceFailed(error.localizedDescription)
         default:

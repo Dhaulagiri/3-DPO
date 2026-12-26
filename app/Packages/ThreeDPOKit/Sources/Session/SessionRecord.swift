@@ -25,6 +25,9 @@ public struct SessionRecord: Codable, Equatable, Sendable {
     public var planIsWaiting: Bool
     /// Whose print settings the user chose for an imported project. `nil` if they have not.
     public var projectSettings: ProjectSettings?
+    /// What the user chose for each filament slot of an imported project, by slot, for when it is
+    /// printed with its designer's settings.
+    public var projectSlots: [Int: BodyChoice]
     /// How the window was arranged. The window's own type lives in AppUI, which this module
     /// may not import, so it is kept as the JSON the app target made of it.
     public var window: JSONValue?
@@ -33,7 +36,8 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         workingFolder: UUID = UUID(), designName: String, agent: AgentKind = .claude,
         agentSessions: [AgentKind: String] = [:],
         models: [AgentKind: String] = [:], sessionModels: [AgentKind: String] = [:], tweaked: Bool = false, notesForAgent: [String] = [],
-        planIsWaiting: Bool = false, projectSettings: ProjectSettings? = nil, window: JSONValue? = nil
+        planIsWaiting: Bool = false, projectSettings: ProjectSettings? = nil, projectSlots: [Int: BodyChoice] = [:],
+        window: JSONValue? = nil
     ) {
         self.workingFolder = workingFolder
         self.designName = designName
@@ -45,11 +49,12 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         self.notesForAgent = notesForAgent
         self.planIsWaiting = planIsWaiting
         self.projectSettings = projectSettings
+        self.projectSlots = projectSlots
         self.window = window
     }
 
     private enum CodingKeys: String, CodingKey {
-        case workingFolder, designName, agent, agentSessions, models, sessionModels, tweaked, notesForAgent, planIsWaiting, projectSettings, window
+        case workingFolder, designName, agent, agentSessions, models, sessionModels, tweaked, notesForAgent, planIsWaiting, projectSettings, projectSlots, window
     }
 
     public init(from decoder: Decoder) throws {
@@ -70,6 +75,9 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         notesForAgent = try container.decodeIfPresent([String].self, forKey: .notesForAgent) ?? []
         planIsWaiting = try container.decodeIfPresent(Bool.self, forKey: .planIsWaiting) ?? false
         projectSettings = try container.decodeIfPresent(ProjectSettings.self, forKey: .projectSettings)
+        // Not in documents from before the slots could be changed. Choices that cannot be read are
+        // lost, and not the rest of the record with them.
+        projectSlots = (try? container.decodeIfPresent([Int: BodyChoice].self, forKey: .projectSlots)) ?? [:]
         window = try container.decodeIfPresent(JSONValue.self, forKey: .window)
     }
 
@@ -88,6 +96,7 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         try container.encode(notesForAgent, forKey: .notesForAgent)
         try container.encode(planIsWaiting, forKey: .planIsWaiting)
         try container.encodeIfPresent(projectSettings, forKey: .projectSettings)
+        if !projectSlots.isEmpty { try container.encode(projectSlots, forKey: .projectSlots) }
         try container.encodeIfPresent(window, forKey: .window)
     }
 }

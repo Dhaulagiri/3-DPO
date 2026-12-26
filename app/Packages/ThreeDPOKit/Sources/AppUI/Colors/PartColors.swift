@@ -91,7 +91,7 @@ extension WindowModel {
     /// What each body on screen is drawn in, where that is not what its mesh was built with. `nil`
     /// leaves it to the mesh. A part in one piece is drawn in the colour chosen for it, if any.
     var bodyColours: [String?]? {
-        if state.previewing == nil, state.mesh?.bodies.isEmpty == true, state.bodies.isEmpty, let colour = state.printer?.colour { return [colour] }
+        if state.previewing == nil, state.mesh?.bodies.isEmpty == true, state.bodies.isEmpty, let colour = wholePartColour { return [colour] }
         guard state.previewing == nil, let bodies = state.mesh?.bodies, !bodies.isEmpty, !state.bodies.isEmpty else { return nil }
         let colours = Dictionary(pieces.map { ($0.label, $0.colour) }, uniquingKeysWith: { first, _ in first })
         return bodies.enumerated().map { index, body in
@@ -99,6 +99,14 @@ extension WindowModel {
             guard state.printer?.bodies[body.label]?.colour == nil, state.bodies.count == bodies.count else { return colours[body.label] ?? body.colour }
             return state.bodies[index].designColour
         }
+    }
+
+    /// What a part in one piece is printed in, if that is one colour and not left to the filament:
+    /// the colour chosen for it, or for a project printed with its designer's settings in one of
+    /// its filaments, that filament's.
+    var wholePartColour: String? {
+        guard state.supportsAreTheDesigners else { return state.printer?.colour }
+        return state.projectSlots.count == 1 ? state.projectSlots[0].colour : nil
     }
 
     /// Chooses what a piece is printed in. What is the design's own is left to the design.
@@ -114,6 +122,24 @@ extension WindowModel {
     func choose(_ piece: Piece, _ choice: BodyChoice) {
         guard !state.parametersLocked, choice != state.printer?.bodies[piece.label] ?? BodyChoice() else { return }
         actions.setBody(piece.label, to: choice)
+    }
+
+    // MARK: the filaments of a project
+
+    /// Chooses the colour of a filament of a project printed with its designer's settings. The
+    /// designer's own colour is left to the designer.
+    func set(_ slot: ProjectSlot, colour: String?) {
+        guard colour != slot.colour || colour == nil else { return }
+        choose(slot, BodyChoice(colour: colour == slot.designColour ? nil : colour, filament: slot.choice.filament))
+    }
+
+    func set(_ slot: ProjectSlot, filament: String?) {
+        choose(slot, BodyChoice(colour: slot.choice.colour, filament: filament))
+    }
+
+    func choose(_ slot: ProjectSlot, _ choice: BodyChoice) {
+        guard !state.parametersLocked, choice != slot.choice else { return }
+        actions.setProjectSlot(slot.slot, to: choice)
     }
 
     // MARK: what the colours cost
@@ -172,4 +198,13 @@ extension WindowModel {
         }
         return lines.joined(separator: "\n")
     }
+}
+
+extension ProjectSlot {
+    /// "Filament 2", as the designer's slicer counts them.
+    var name: String { "Filament \(slot)" }
+    /// The designer's filament without the printer it was set up for: "Bambu PLA Basic".
+    var designersFilament: String { filament.components(separatedBy: " @").first ?? filament }
+    /// The same, for the controls and the words a piece has.
+    var asPiece: Piece { Piece(label: name, colour: colour, designColour: designColour, filament: choice.filament) }
 }

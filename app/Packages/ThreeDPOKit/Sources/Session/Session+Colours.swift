@@ -2,11 +2,16 @@ import Core
 import DesignDocument
 import Foundation
 
-/// A choice for one body that is not yet saved, and what was chosen before it.
+/// A choice for one body, or for one filament slot of an imported project, that is not yet saved,
+/// and what was chosen before it.
 struct ColourChange {
+    /// The body's label, or "filament 2" for a slot.
     var label: String
     var isColour: Bool
     var before: [String: BodyChoice]
+    /// Set for a slot of a project, with the choices of every slot before.
+    var slot: Int?
+    var slotsBefore: [Int: BodyChoice] = [:]
 }
 
 // The colours and filaments of a design in several colours. A choice is kept in the design's own
@@ -27,6 +32,12 @@ extension Session {
         settings.bodies[label] = choice == BodyChoice() ? nil : choice
         state.printer = settings
         outdateSlice()
+        waitForColours()
+    }
+
+    /// A colour panel sends a colour for every point the pointer passes, so the choice is saved once
+    /// it has been still for a moment.
+    private func waitForColours() {
         colourTimer?.cancel()
         colourTimer = Task { [weak self, pause = environment.tweakPause] in
             try? await Task.sleep(for: pause)
@@ -34,13 +45,33 @@ extension Session {
         }
     }
 
+    /// The window shows the choice at once, and the project is sliced again once it has been still
+    /// for a moment. Only the slot's colour and filament change; what is painted in it, the
+    /// supports and every other setting stay the designer's.
+    public func setProjectSlot(_ slot: Int, to choice: BodyChoice) {
+        guard !state.parametersLocked, !isClosed, state.supportsAreTheDesigners, state.projectSlots.contains(where: { $0.slot == slot }) else { return }
+        let now = record.projectSlots[slot] ?? BodyChoice()
+        guard choice != now else { return }
+        let isColour = choice.colour != now.colour
+        if colourChange.map({ $0.slot != slot || $0.isColour != isColour }) ?? true { commitTweakNow() }
+        if colourChange == nil {
+            colourChange = ColourChange(label: "filament \(slot)", isColour: isColour, before: [:], slot: slot, slotsBefore: record.projectSlots)
+        }
+        record.projectSlots[slot] = choice == BodyChoice() ? nil : choice
+        showProjectPrint()
+        outdateSlice()
+        waitForColours()
+    }
+
     // MARK: saving it
 
     /// Saves a choice that is waiting, as one undo step.
     func commitColoursNow() {
-        guard let change = colourChange, let settings = state.printer else { return }
+        guard let change = colourChange else { return }
         colourTimer?.cancel()
         (colourTimer, colourChange) = (nil, nil)
+        if change.slot != nil { return commitSlots(change) }
+        guard let settings = state.printer else { return }
         guard settings.bodies != change.before else {
             // Back at what it was. A slice it stopped is made again.
             showFigures()
@@ -58,6 +89,36 @@ extension Session {
         endPreview()
         adopt(settings)
         tellAgentColours()
+    }
+
+    private func commitSlots(_ change: ColourChange) {
+        let slots = record.projectSlots
+        guard slots != change.slotsBefore else {
+            showFigures()
+            return startSlice()
+        }
+        sliceAgain()
+        recordChoice(Words.colourAction(change), from: change.slotsBefore, to: slots) { [weak self] in self?.putBack(slots: $0) }
+    }
+
+    /// The slots before or after an undone choice.
+    private func putBack(slots: [Int: BodyChoice]) {
+        guard record.projectSlots != slots else { return }
+        record.projectSlots = slots
+        endPreview()
+        showProjectPrint()
+        outdateSlice()
+        sliceAgain()
+    }
+
+    /// The project is sliced again as it is. Its checks do not ask about colours, so it is not built.
+    private func sliceAgain() {
+        work.add { [self] _ in
+            await prepare()
+            await stopSlicing()
+            sliced = nil
+            startSlice()
+        }
     }
 
     private func tellAgentColours() {

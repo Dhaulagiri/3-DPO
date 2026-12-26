@@ -7,9 +7,10 @@ public enum Supports: String, Codable, Hashable, Sendable, CaseIterable {
     case tree, normal
 }
 
-/// What the user chose for one body of a design in several colours. What is `nil` is left to the
-/// design and to the default filament.
-public struct BodyChoice: Hashable, Sendable {
+/// What the user chose for one body of a design in several colours, or for one filament slot of an
+/// imported project. What is `nil` is left to the design and to the default filament, or to the
+/// project's designer.
+public struct BodyChoice: Codable, Hashable, Sendable {
     /// `#RRGGBB`.
     public var colour: String?
     /// The filament preset, as the default filament is written.

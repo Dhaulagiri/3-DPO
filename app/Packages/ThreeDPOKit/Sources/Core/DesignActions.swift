@@ -67,6 +67,11 @@ public protocol DesignActions: AnyObject {
     /// `nil`, and slices it again. Saved with the design; one undo step and not an iteration. Ignored
     /// while `parametersLocked` is true.
     func setPartColour(_ colour: String?)
+    /// Chooses the colour and the filament of one filament slot of an imported project printed with
+    /// its designer's settings, and slices it again. An empty choice leaves both to the designer.
+    /// Saved with the design; one undo step and not an iteration. Ignored while `parametersLocked`
+    /// is true, and while the project is printed with 3-DPO's own settings.
+    func setProjectSlot(_ slot: Int, to choice: BodyChoice)
 }
 
 /// What the prompt field sends.

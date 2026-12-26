@@ -88,6 +88,9 @@ public final class DesignState {
     public var projectPrint: ProjectPrint?
     /// Set for an imported project with more than one plate: the part is one of them.
     public var plateChoice: PlateChoice?
+    /// The filament slots the part is printed in while it is an imported project printed with its
+    /// designer's settings, with what the user chose for each. Empty otherwise.
+    public var projectSlots: [ProjectSlot] = []
     /// The last measurement of an imported model. `nil` once the part has changed since.
     public var measurement: MeshMeasurement?
 

@@ -261,8 +261,20 @@ extension Session {
 
     func showProjectPrint() {
         showPlates()
-        let print = untouchedProject.map { ProjectPrint(layerCommands: $0.layerCommands, choice: projectChoice) }
+        let project = untouchedProject
+        let print = project.map { ProjectPrint(layerCommands: $0.layerCommands, choice: projectChoice) }
         if state.projectPrint != print { state.projectPrint = print }
+        let slots = print?.choice == .designers ? project.map(slots(of:)) ?? [] : []
+        if state.projectSlots != slots { state.projectSlots = slots }
+    }
+
+    /// The project's filament slots that the part is printed in, as its last slice found them, and
+    /// all of them before it has been sliced.
+    private func slots(of project: ProjectInfo) -> [ProjectSlot] {
+        let used = slotsSliced.flatMap { $0.hash == built?.hash ? $0.slots : nil }
+        return project.filaments.filter { used?.contains($0.slot) ?? true }.map {
+            ProjectSlot(slot: $0.slot, filament: $0.name, designColour: $0.colour, choice: record.projectSlots[$0.slot] ?? BodyChoice())
+        }
     }
 
     /// Nothing is sliced while this is so.
@@ -299,6 +311,12 @@ extension Session {
     /// design's folder is where the agent and the design's code can change it.
     func sliceRequest() throws -> SliceRequest {
         guard state.projectPrint?.choice == .designers, let project = package.sourceFile(ImportedFiles.project) else { return SliceRequest() }
-        return SliceRequest(source: .project(try folder.keep(project: project)), plate: plate)
+        // Only for slots the project has, and colours the toolkit takes.
+        let slots = Set(printableProject?.filaments.map(\.slot) ?? [])
+        let chosen = record.projectSlots.filter { slots.contains($0.key) }
+        return SliceRequest(
+            source: .project(try folder.keep(project: project)), plate: plate,
+            filamentForSlot: chosen.compactMapValues(\.filament),
+            colourForSlot: chosen.compactMapValues { $0.colour?.wholeMatch(of: /#[0-9A-F]{6}/) != nil ? $0.colour : nil })
     }
 }

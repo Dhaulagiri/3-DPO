@@ -550,6 +550,30 @@ public struct ProjectPrint: Hashable, Sendable {
     }
 }
 
+/// A filament slot of an imported project printed with its designer's settings, as the user can
+/// change it: in another colour, or with another of their filaments. What is painted in the slot,
+/// and every other setting, stays the designer's.
+public struct ProjectSlot: Hashable, Sendable, Identifiable {
+    /// Counted from 1, as the slicer counts filaments.
+    public var slot: Int
+    /// The designer's filament preset, as the project names it.
+    public var filament: String
+    /// The designer's colour, `#RRGGBB`, if the project gives one.
+    public var designColour: String?
+    public var choice: BodyChoice
+
+    public init(slot: Int, filament: String, designColour: String? = nil, choice: BodyChoice = BodyChoice()) {
+        self.slot = slot
+        self.filament = filament
+        self.designColour = designColour
+        self.choice = choice
+    }
+
+    public var id: Int { slot }
+    /// What it is printed in.
+    public var colour: String? { choice.colour ?? designColour }
+}
+
 /// The plates of an imported project, and which of them the part is.
 public struct PlateChoice: Hashable, Sendable {
     public var plates: [ProjectPlate]

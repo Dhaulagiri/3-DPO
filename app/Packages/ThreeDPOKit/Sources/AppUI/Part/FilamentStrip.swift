@@ -81,16 +81,18 @@ private struct FilamentCell: View {
     }
 }
 
-/// What a swatch colours when it is pressed: the selected piece, or a part in one piece.
+/// What a swatch colours when it is pressed: the selected piece, a part in one piece, or the only
+/// filament of a project printed with its designer's settings.
 enum ColourTarget: Equatable {
     case piece(Piece)
     /// With the colour chosen for it, if any.
     case whole(String?)
+    case slot(ProjectSlot)
 
     var name: String {
         switch self {
         case .piece(let piece): piece.name
-        case .whole: "the part"
+        case .whole, .slot: "the part"
         }
     }
 
@@ -98,6 +100,7 @@ enum ColourTarget: Equatable {
         switch self {
         case .piece(let piece): piece.colour
         case .whole(let colour): colour
+        case .slot(let slot): slot.colour
         }
     }
 }
@@ -107,11 +110,13 @@ extension WindowModel {
     var loadedFilaments: LoadedFilaments { setup.bambu?.filaments ?? .standard(BambuAccountModel.signedOutReason) }
 
     /// The piece the selected face is on, or a part in one piece whether it is selected or not.
-    /// Nothing while the part on screen is an earlier one or the design is busy, and nothing for an
-    /// imported project printed in its designer's filaments.
+    /// Nothing while the part on screen is an earlier one or the design is busy. An imported project
+    /// printed with its designer's settings is coloured whole if it is printed in one of its
+    /// filaments; which filament a point of it is in is not known.
     var colourTarget: ColourTarget? {
         guard state.previewing == nil, !state.parametersLocked, state.hasPart, let printer = state.printer else { return nil }
-        if state.bodies.isEmpty { return state.supportsAreTheDesigners ? nil : .whole(printer.colour) }
+        if state.supportsAreTheDesigners { return state.projectSlots.count == 1 ? .slot(state.projectSlots[0]) : nil }
+        if state.bodies.isEmpty { return .whole(printer.colour) }
         guard let selection = state.selection, let piece = piece(of: selection) else { return nil }
         return .piece(piece)
     }
@@ -120,7 +125,7 @@ extension WindowModel {
     var noColourTargetReason: String {
         if state.previewing != nil { return "Go back to the current iteration to change its colors" }
         if state.parametersLocked { return "The colors can be changed when the agent has finished" }
-        if state.bodies.isEmpty { return "This part is printed in its designer’s filaments" }
+        if state.supportsAreTheDesigners { return "This project has several filaments. Choose the color of each under Colors." }
         return "Click a piece of the part first, then a color"
     }
 
@@ -128,21 +133,28 @@ extension WindowModel {
     /// the design's usual one is not.
     func give(_ filament: LoadedFilament) {
         guard let target = colourTarget, let colour = filament.colour, !filament.isEmpty else { return }
-        guard case .piece(let piece) = target else {
+        switch target {
+        case .whole:
             guard colour != target.colour else { return }
             actions.setPartColour(colour)
-            return say("The part is \(ColorName.of(colour).lowercased()) now")
+        case .slot(let slot):
+            let preset = preset(for: filament, usual: slot.choice.filament ?? slot.filament) ?? slot.choice.filament
+            let choice = BodyChoice(colour: colour == slot.designColour ? nil : colour, filament: preset)
+            guard choice != slot.choice else { return }
+            choose(slot, choice)
+        case .piece(let piece):
+            let preset = preset(for: filament) ?? piece.filament
+            guard colour != piece.colour || preset != piece.filament else { return }
+            choose(piece, BodyChoice(colour: colour == piece.designColour ? nil : colour, filament: preset))
         }
-        let preset = preset(for: filament) ?? piece.filament
-        guard colour != piece.colour || preset != piece.filament else { return }
-        choose(piece, BodyChoice(colour: colour == piece.designColour ? nil : colour, filament: preset))
-        say("\(piece.name) is \(ColorName.of(colour).lowercased()) now")
+        say("\(target.name.prefix(1).uppercased() + target.name.dropFirst()) is \(ColorName.of(colour).lowercased()) now")
     }
 
-    /// A preset of the filament's material, where the design's usual filament is of another: "Generic
-    /// PETG" for a spool of PETG in a design for PLA. `nil` keeps the usual one.
-    func preset(for filament: LoadedFilament) -> String? {
-        guard let material = filament.material, let printer = state.printer, !printer.filament.localizedCaseInsensitiveContains(material) else { return nil }
+    /// A preset of the filament's material, where the usual filament is of another: "Generic PETG"
+    /// for a spool of PETG in a design for PLA. `nil` keeps the usual one, which is the design's
+    /// unless another is given.
+    func preset(for filament: LoadedFilament, usual: String? = nil) -> String? {
+        guard let material = filament.material, let printer = state.printer, !(usual ?? printer.filament).localizedCaseInsensitiveContains(material) else { return nil }
         let names = setup.filaments(for: printer)
         return names.first { $0 == "Bambu \(material) Basic" } ?? names.first { $0 == "Generic \(material)" } ?? names.first { $0.hasPrefix("Generic \(material)") }
     }
@@ -155,10 +167,11 @@ extension WindowModel {
             return []
         }
         guard state.previewing == nil else { return [] }
-        if state.bodies.isEmpty, let colour = state.printer?.colour, !loaded.isLoaded(colour) {
+        let slots = state.supportsAreTheDesigners ? state.projectSlots : []
+        if slots.count <= 1, state.bodies.isEmpty, let colour = wholePartColour, !loaded.isLoaded(colour) {
             return ["The part is \(ColorName.of(colour).lowercased()), which is not loaded in your printer. Load it before you print."]
         }
-        let missing = pieces.filter { $0.colour != nil && !loaded.isLoaded($0.colour) }
+        let missing = (slots.count > 1 ? slots.map(\.asPiece) : pieces).filter { $0.colour != nil && !loaded.isLoaded($0.colour) }
         guard !missing.isEmpty else { return [] }
         let names = missing.map { "\($0.name) (\($0.colourName.lowercased()))" }.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
         return ["\(names) \(missing.count == 1 ? "is in a color" : "are in colors") not loaded in your printer. Load \(missing.count == 1 ? "it" : "them") before you print."]
