@@ -54,6 +54,8 @@ import Testing
         ("ValueError: gp_Dir() - input vector has zero norm", "The design’s code did not make a part."),
         ("DesignError: The design made no solid.", "The design made no solid."),
         ("ValueError: the wall is thicker than the tray is tall", "The wall is thicker than the tray is tall."),
+        ("DesignError: The part would be 300 x 10 x 5 mm, too big for the printer’s 256 x 256 x 256 mm build volume. Make it smaller.",
+         "The part would be 300 x 10 x 5 mm, too big for the printer’s 256 x 256 x 256 mm build volume. Make it smaller."),
     ])
     func aBuildThatFailsIsExplainedInASentence(message: String, sentence: String) {
         let problem = BuildProblem(message)

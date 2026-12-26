@@ -164,6 +164,9 @@ extension Session {
             if let repair = imported.repair {
                 log(.note(String(format: "The model was not a closed solid and was repaired. Its volume changed by %.1f%%.", repair.volumeChangePercent)))
             }
+            if let percent = imported.scaledToFitPercent {
+                log(.note(String(format: "The model is bigger than the printer can print, so it was scaled to %g%% of its size to fit.", percent)))
+            }
             if let project = source.project, let note = Words.project(project) { log(.note(note)) }
             tellAgent("The user imported a model file, \(name). The design’s code now loads it as a mesh: see “Imported models” in AGENTS.md.")
             startSlice()

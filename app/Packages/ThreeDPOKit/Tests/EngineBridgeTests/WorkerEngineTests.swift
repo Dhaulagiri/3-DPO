@@ -126,6 +126,7 @@ import Testing
             #expect(!FileManager.default.fileExists(atPath: copy), "the copy was left behind")
             #expect(imported.volume == 6000)
             #expect(imported.repair == MeshRepair(volumeChangePercent: 0.2, accepted: true))
+            #expect(imported.scaledToFitPercent == 64.5)
             #expect(imported.attribution == SourceAttribution(title: "A knob", designer: "Someone", licence: "BY", fileIDs: SourceFileIDs(designModelID: "12")))
             #expect(imported.descriptionText == "Turns.")
             #expect(imported.project?.filaments == [ProjectFilament(slot: 1, name: "PLA", colour: "#FF0000")])

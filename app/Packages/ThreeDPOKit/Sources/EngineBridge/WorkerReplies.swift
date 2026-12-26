@@ -138,6 +138,7 @@ struct ImportReply: Decodable, Sendable {
     var description: String?
     var project: ProjectInfo?
     var plate: Int?
+    var scaled_to_fit_percent: Double?
 
     var result: MeshImport {
         MeshImport(
@@ -148,7 +149,7 @@ struct ImportReply: Decodable, Sendable {
                     title: $0.title, designer: $0.designer, profileAuthor: $0.profile_author, licence: $0.licence,
                     fileIDs: SourceFileIDs(designModelID: $0.design_model_id, designProfileID: $0.design_profile_id))
             },
-            descriptionText: description, project: project, plate: plate)
+            descriptionText: description, project: project, plate: plate, scaledToFitPercent: scaled_to_fit_percent)
     }
 }
 

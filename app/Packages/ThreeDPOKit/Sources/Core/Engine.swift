@@ -256,10 +256,14 @@ public struct MeshImport: Sendable {
     public var project: ProjectInfo?
     /// Which plate the part is, counted from 1, when the file has more than one.
     public var plate: Int?
+    /// Set when the model was too big for the printer: the percentage it was scaled to so that it fits.
+    /// `size` and the rest are of the model as it was.
+    public var scaledToFitPercent: Double?
 
     public init(
         triangles: Int, size: [Double], volume: Double, bodies: Int = 1, repair: MeshRepair? = nil,
-        attribution: SourceAttribution? = nil, descriptionText: String? = nil, project: ProjectInfo? = nil, plate: Int? = nil
+        attribution: SourceAttribution? = nil, descriptionText: String? = nil, project: ProjectInfo? = nil, plate: Int? = nil,
+        scaledToFitPercent: Double? = nil
     ) {
         self.triangles = triangles
         self.size = size
@@ -270,6 +274,7 @@ public struct MeshImport: Sendable {
         self.descriptionText = descriptionText
         self.project = project
         self.plate = plate
+        self.scaledToFitPercent = scaledToFitPercent
     }
 }
 

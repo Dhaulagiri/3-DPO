@@ -131,7 +131,7 @@ struct FakeWorker {
                 if r["source"].endswith("broken.stl"):
                     return fail("request", "the repair changed the volume by 90%")
                 return {"triangles": 12, "size": [30, 20, 10], "volume_mm3": 6000, "bodies": 1,
-                        "repair": {"volume_change_pct": 0.2, "accepted": True}, "negative_parts_removed_mm3": 0,
+                        "repair": {"volume_change_pct": 0.2, "accepted": True}, "negative_parts_removed_mm3": 0, "scaled_to_fit_percent": 64.5,
                         "attribution": {"title": "A knob", "designer": "Someone", "profile_author": None, "licence": "BY",
                                         "design_model_id": "12", "design_profile_id": None},
                         "description": "Turns.", "project": {"plates": [{"index": 1, "name": None, "objects": 2}],
