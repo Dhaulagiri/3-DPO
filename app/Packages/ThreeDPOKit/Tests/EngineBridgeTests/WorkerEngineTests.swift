@@ -174,11 +174,11 @@ import Testing
             #expect(sliced.summary.filaments == [FilamentUsage(slot: 1, name: "PLA", grams: 2.1, metres: 0.68, wastedGrams: 0.4)])
             #expect(sliced.summary.filamentChanges == 6 && sliced.summary.wastedGrams == 0.4 && sliced.summary.changeSeconds == 550.5 && sliced.summary.bodies == Self.bodies)
             #expect(sliced.file.lastPathComponent == "tray.gcode.3mf")
-            _ = try await engine.slice(SliceRequest(source: .project(URL(filePath: "/work/model.3mf")), plate: 2, filamentForSlot: [1: "Bambu PLA Basic"]))
+            _ = try await engine.slice(SliceRequest(source: .project(URL(filePath: "/work/model.3mf")), plate: 2, filamentForSlot: [1: "Bambu PLA Basic"], colourForSlot: [2: "#2F5FD0"]))
             let slices = try fake.requests("slice")
             #expect(slices[0]["project"] == nil && slices[0]["plate"] == nil)
             #expect(slices[1]["project"] == "/work/model.3mf" && slices[1]["plate"] == 2)
-            #expect(slices[1]["filaments"] == ["1": "Bambu PLA Basic"])
+            #expect(slices[1]["filaments"] == ["1": "Bambu PLA Basic"] && slices[1]["colours"] == ["2": "#2F5FD0"])
             let builds = try fake.requests("full")
             #expect(slices[0]["pid"] != builds[0]["pid"])
         }

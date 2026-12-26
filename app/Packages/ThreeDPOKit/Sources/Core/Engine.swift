@@ -462,11 +462,14 @@ public struct SliceRequest: Hashable, Sendable {
     public var plate: Int?
     /// For a project: which of the user's filaments stands in for each slot.
     public var filamentForSlot: [Int: String]
+    /// For a project: the colour, `#RRGGBB`, each slot is printed in instead of the designer's.
+    public var colourForSlot: [Int: String]
 
-    public init(source: Source = .design, plate: Int? = nil, filamentForSlot: [Int: String] = [:]) {
+    public init(source: Source = .design, plate: Int? = nil, filamentForSlot: [Int: String] = [:], colourForSlot: [Int: String] = [:]) {
         self.source = source
         self.plate = plate
         self.filamentForSlot = filamentForSlot
+        self.colourForSlot = colourForSlot
     }
 }
 

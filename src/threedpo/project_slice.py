@@ -55,9 +55,17 @@ class ProjectRequestError(SliceError):
 
 
 def slice_project(
-    config: Config, project: Path, out_dir: Path, name: str, plate: int = 1, filaments: dict[int, str] | None = None
+    config: Config,
+    project: Path,
+    out_dir: Path,
+    name: str,
+    plate: int = 1,
+    filaments: dict[int, str] | None = None,
+    colours: dict[int, str] | None = None,
 ) -> SliceResult:
-    """`filaments` says which of the user's filaments stands in for a slot of the project."""
+    """`filaments` says which of the user's filaments stands in for a slot of the project, and
+    `colours` which colour a slot is printed in instead of the designer's. What is painted in a slot
+    stays in that slot, in its new colour."""
     if not config.slicer_binary.is_file():
         raise ProjectSliceError(f"Bambu Studio not found at {config.bambu_studio}.")
     if not project.is_file():
@@ -69,6 +77,7 @@ def slice_project(
         raise ProjectRequestError("The 3MF file is only a model: it has no print settings to slice it with.")
     if isinstance(plate, bool) or not isinstance(plate, int) or not 1 <= plate <= plates:
         raise ProjectRequestError(f"There is no plate {plate}. The project has {plates}.")
+    settings = with_colours(settings, colours or {})
 
     presets = ProjectPresets(PresetLibrary(config.profiles_dir), config, settings)
     try:
@@ -146,6 +155,28 @@ def slice_project(
         wasted_grams=sum(f.wasted_grams for f in used),
         change_seconds=change_seconds(sliced),
     )
+
+
+def with_colours(settings: dict, colours: dict[int, str]) -> dict:
+    """The project's settings with some of its slots in other colours, `#RRGGBB`. A slot the project
+    gives no colour is white, as `ProjectPresets` has it."""
+    if not colours:
+        return settings
+    slots = len(settings["filament_settings_id"])
+    for slot, colour in colours.items():
+        if isinstance(slot, bool) or not isinstance(slot, int) or not 1 <= slot <= slots:
+            raise ProjectRequestError(f"The project has no filament slot {slot}. It has {slots}.")
+        if not isinstance(colour, str) or not re.fullmatch(r"#[0-9A-Fa-f]{6}", colour):
+            raise ProjectRequestError(f"The colour of slot {slot} is written #RRGGBB, not {colour!r}.")
+    listed = [filament_colour(settings, slot) or "#FFFFFF" for slot in range(1, slots + 1)]
+    # Newer projects say it again for filaments of several colours, which one colour replaces.
+    multi = settings.get("filament_multi_colour")
+    multi = [str(c) for c in multi] if isinstance(multi, list) and len(multi) == slots else None
+    for slot, colour in colours.items():
+        listed[slot - 1] = colour.upper()
+        if multi:
+            multi[slot - 1] = colour.upper()
+    return settings | {"filament_colour": listed} | ({"filament_multi_colour": multi} if multi else {})
 
 
 def designers_supports(project: Path) -> str:
@@ -359,9 +390,13 @@ def op_slice_project(request: dict) -> dict:
         filaments = {int(slot): filament for slot, filament in (request.get("filaments") or {}).items()}
     except ValueError:
         raise ProjectRequestError("The keys of `filaments` must be slot numbers.") from None
+    try:
+        colours = {int(slot): colour for slot, colour in (request.get("colours") or {}).items()}
+    except (AttributeError, ValueError):
+        raise ProjectRequestError("`colours` maps slot numbers to colours written #RRGGBB.") from None
     plate = request.get("plate")
     out_dir = workdir / "designs" / name / "out"
-    result = slice_project(load_config(workdir), Path(request["project"]), out_dir, name, 1 if plate is None else plate, filaments)
+    result = slice_project(load_config(workdir), Path(request["project"]), out_dir, name, 1 if plate is None else plate, filaments, colours)
     fields = ("seconds", "grams", "metres", "layers", "machine", "process", "plate", "warning", "supports", "filament_changes", "wasted_grams", "change_seconds", "bodies")
     return {
         "file": str(result.file),

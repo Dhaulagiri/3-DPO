@@ -409,10 +409,10 @@ A design in more than one filament is sliced with Bambu Studio's `flush_into_inf
 To slice a 3MF project as its designer set it up, changing only the machine:
 
 ```json
-{"id": 9, "op": "slice", "workdir": "/work", "name": "tray", "project": "/work/designs/tray/source/model.3mf", "plate": 1, "filaments": {"1": "Bambu PLA Basic", "2": "Bambu PLA Matte"}}
+{"id": 9, "op": "slice", "workdir": "/work", "name": "tray", "project": "/work/designs/tray/source/model.3mf", "plate": 1, "filaments": {"1": "Bambu PLA Basic", "2": "Bambu PLA Matte"}, "colours": {"2": "#2F5FD0"}}
 ```
 
-`plate` is 1-based and defaults to 1. `filaments` maps a slot in the project to one of the user's filaments; slots left out keep the project's own.
+`plate` is 1-based and defaults to 1. `filaments` maps a slot in the project to one of the user's filaments; slots left out keep the project's own. `colours` maps a slot to the colour it is printed in, `#RRGGBB`; slots left out keep the designer's. What is painted in a slot stays in it, in the new colour.
 
 | Reply field | |
 |---|---|

@@ -185,6 +185,8 @@ public actor WorkerEngine: Engine {
             fields["plate"] = .number(Double(request.plate ?? 1))
             fields["filaments"] = .object(
                 Dictionary(uniqueKeysWithValues: request.filamentForSlot.map { (String($0.key), .string($0.value)) }))
+            fields["colours"] = .object(
+                Dictionary(uniqueKeysWithValues: request.colourForSlot.map { (String($0.key), .string($0.value)) }))
         }
         do {
             return try await slicer.request(.slice, fields, limit: configuration.timeLimits.slice, as: SliceReply.self).value.result

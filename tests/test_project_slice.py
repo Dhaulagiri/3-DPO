@@ -11,11 +11,11 @@ import pytest
 from conftest import set_mode
 from dock import DockWatch
 
-from threedpo import headless
+from threedpo import headless, project_slice
 from threedpo.config import load_config
 from threedpo.modelfile import MODEL_SETTINGS, Archive, copy_3mf
 from threedpo.presets import PresetLibrary
-from threedpo.project_slice import ProjectRequestError, ProjectSliceError, _move_items, slice_project
+from threedpo.project_slice import ProjectRequestError, ProjectSliceError, _move_items, slice_project, with_colours
 from threedpo.slicer import filament_usage
 
 ROOT = Path(__file__).parent.parent
@@ -36,6 +36,11 @@ def library(config):
 
 def settings_in(gcode: Path) -> dict[str, str]:
     return dict(re.findall(r"^; (\w+) = (.*)$", gcode.read_text(), re.MULTILINE))
+
+
+def extruders(model_settings: bytes) -> list[str]:
+    """The slot of each object and part, in order."""
+    return re.findall(r"""key=["']extruder["'] value=["'](\d+)["']""", model_settings.decode())
 
 
 def wall_extent(gcode: Path) -> tuple[float, float]:
@@ -220,6 +225,72 @@ def test_a_plate_or_filament_the_project_does_not_have_is_refused(config, librar
         slice_project(config, project, tmp_path / "out", "project", filaments={3: "Bambu PLA Basic"})
     with pytest.raises(ProjectRequestError, match="No filament preset 'Nonesuch'"):
         slice_project(config, project, tmp_path / "out", "project", filaments={1: "Nonesuch"})
+
+
+@needs_slicer
+def test_a_slot_in_another_colour_keeps_what_is_painted_in_it_and_the_designers_settings(config, library, tmp_path, quiet_studio):
+    project = model_files.project_3mf(tmp_path, library)
+    with Archive(project) as archive:
+        # The main model is only moved to the middle of this bed, and the plates are given pictures.
+        parts_before = {name: archive.read(name) for name in archive.names if name.startswith("3D/Objects/")}
+        slots_before = extruders(archive.read(MODEL_SETTINGS))
+
+    result = slice_project(replace(config, bambu_studio=quiet_studio), project, tmp_path / "out", "project", colours={2: "#00ff00"})
+
+    red, green = result.filaments
+    assert (red.colour, green.colour) == ("#FF0000", "#00FF00")
+    work = tmp_path / "out" / "project"
+    assert json.loads((work / "filament_2.json").read_text())["filament_colour"] == ["#00FF00"]
+    assert json.loads((work / "filament_1.json").read_text())["filament_colour"] == ["#FF0000"]
+    with Archive(work / "model.3mf") as sliced:
+        settings = json.loads(sliced.read("Metadata/project_settings.config"))
+        assert {name: sliced.read(name) for name in parts_before} == parts_before
+        assert extruders(sliced.read(MODEL_SETTINGS)) == slots_before == ["1", "1", "2", "2", "2"]
+    assert settings["filament_colour"] == ["#FF0000", "#00FF00"]
+    assert settings["filament_settings_id"] == model_files.DESIGNER_FILAMENTS
+    assert {key: settings[key] for key in model_files.DESIGNER_CHANGES} == model_files.DESIGNER_CHANGES
+
+
+@needs_slicer
+def test_a_colour_for_a_slot_the_project_does_not_have_or_not_written_as_one_is_refused(config, library, tmp_path):
+    project = model_files.project_3mf(tmp_path, library)
+
+    with pytest.raises(ProjectRequestError, match="no filament slot 3"):
+        slice_project(config, project, tmp_path / "out", "project", colours={3: "#00FF00"})
+    for wrong in ("green", "#00FF00; M112", "#0F0"):
+        with pytest.raises(ProjectRequestError, match="written #RRGGBB"):
+            slice_project(config, project, tmp_path / "out", "project", colours={1: wrong})
+
+
+def test_a_colour_replaces_the_one_of_a_filament_in_several_colours():
+    settings = {"filament_settings_id": ["a", "b"], "filament_colour": ["#FF0000FF", "#0000FF"], "filament_multi_colour": ["#FF0000 #00FF00", "#0000FF"]}
+
+    changed = with_colours(settings, {1: "#abcdef"})
+
+    assert changed["filament_colour"] == ["#ABCDEF", "#0000FF"]
+    assert changed["filament_multi_colour"] == ["#ABCDEF", "#0000FF"]
+    assert settings["filament_colour"] == ["#FF0000FF", "#0000FF"], "the project's own settings are left alone"
+    assert with_colours(settings, {}) is settings
+
+
+def test_a_worker_request_brings_the_colours_by_slot(monkeypatch, tmp_path):
+    asked = []
+
+    def slice_it(*given):
+        asked.append(given[-2:])
+        raise ProjectRequestError("stop")
+
+    monkeypatch.setattr(project_slice, "load_config", lambda workdir: None)
+    monkeypatch.setattr(project_slice, "slice_project", slice_it)
+    request = {"workdir": str(tmp_path), "name": "tray", "project": "/p.3mf", "plate": 1, "filaments": {"2": "Bambu PLA Matte"}, "colours": {"1": "#00FF00"}}
+
+    with pytest.raises(ProjectRequestError, match="stop"):
+        project_slice.op_slice_project(request)
+    assert asked == [({2: "Bambu PLA Matte"}, {1: "#00FF00"})]
+    with pytest.raises(ProjectRequestError, match="maps slot numbers"):
+        project_slice.op_slice_project(request | {"colours": {"one": "#00FF00"}})
+    with pytest.raises(ProjectRequestError, match="maps slot numbers"):
+        project_slice.op_slice_project(request | {"colours": ["#00FF00"]})
 
 
 def designed_on(monkeypatch, printer: str, short_name: str, bed: float) -> None:
