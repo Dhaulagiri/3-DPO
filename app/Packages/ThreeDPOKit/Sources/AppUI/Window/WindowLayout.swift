@@ -8,15 +8,19 @@ public struct WindowLayout: Codable, Equatable, Sendable {
     public var inspectorShown: Bool
     public var inspectorWidth: Double
     public var segment: InspectorSegment
+    /// The Design segment's sections the user has opened or folded. `nil` in a layout saved without them.
+    public var openSections: [String: Bool]?
 
     public init(
         sidebarShown: Bool = false, inspectorShown: Bool = true,
-        inspectorWidth: Double = Self.defaultInspectorWidth, segment: InspectorSegment = .conversation
+        inspectorWidth: Double = Self.defaultInspectorWidth, segment: InspectorSegment = .conversation,
+        openSections: [String: Bool]? = nil
     ) {
         self.sidebarShown = sidebarShown
         self.inspectorShown = inspectorShown
         self.inspectorWidth = inspectorWidth
         self.segment = segment
+        self.openSections = openSections
     }
 
     public static let defaultInspectorWidth: Double = 350

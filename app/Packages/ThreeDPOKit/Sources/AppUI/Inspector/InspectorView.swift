@@ -93,8 +93,18 @@ private struct PrintSection: View {
     /// The figures of the part on screen, which may be an earlier iteration's.
     private var slice: SliceSummary? { state.previewing == nil ? state.sliceSummary : model.shownIteration?.metrics?.slice }
 
+    /// A warning, an overhang with nothing under it, or what came of sending the file.
+    private var problem: String? {
+        let found = [
+            slice.map { model.warning(of: $0).isEmpty ? "" : $0.warning },
+            state.supportsAreTheDesigners ? nil : model.unsupportedOverhang,
+            model.printFileToSend.flatMap { file in model.handOff.flatMap { $0.file == file ? "\($0.outcome)" : nil } },
+        ].compactMap(\.self).filter { !$0.isEmpty }
+        return found.isEmpty ? nil : found.joined(separator: "\n")
+    }
+
     var body: some View {
-        Section("Print") {
+        FoldingSection(model: model, id: "print", title: "Print", summary: slice.map { "\($0.timeText) · \($0.gramsText)" }, problem: problem) {
             if let slice {
                 PrintFigures(slice: slice, units: state.units)
                 LabeledContent("Layers", value: "\(slice.layers)")
@@ -187,8 +197,25 @@ private struct ChecksSection: View {
     /// The checks of the part on screen, which may be an earlier iteration's.
     private var checks: [Check] { state.previewing == nil ? state.checks : model.shownIteration?.metrics?.checks ?? [] }
 
+    private var didNotBuild: Bool { state.previewing == nil ? state.buildError != nil : checks.isEmpty }
+
+    private var summary: String? {
+        if didNotBuild { return "Did not build" }
+        let failed = checks.count { $0.status == .fail }, warned = checks.count { $0.status != .ok && $0.status != .fail }
+        if failed > 0 { return "\(failed) failed" }
+        if warned > 0 { return "\(warned) \(warned == 1 ? "warning" : "warnings")" }
+        return checks.isEmpty ? nil : "All \(checks.count) passed"
+    }
+
+    /// A check that went stale is only waiting to be run again, so it opens nothing.
+    private var problem: String? {
+        if state.previewing == nil, let error = state.buildError { return error }
+        let wrong = checks.filter { $0.status == .fail || $0.status == .warn }.map { "\($0.name) \($0.status)" }
+        return wrong.isEmpty ? nil : wrong.joined(separator: ", ")
+    }
+
     var body: some View {
-        Section("Checks") {
+        FoldingSection(model: model, id: "checks", title: "Checks", summary: summary, problem: problem, startsOpen: false) {
             if state.previewing != nil {
                 if checks.isEmpty { Text("This iteration did not build.").font(.callout).foregroundStyle(.secondary) }
             } else if let error = state.buildError {

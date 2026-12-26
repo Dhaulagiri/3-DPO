@@ -10,10 +10,8 @@ struct FilesSection: View {
 
     var body: some View {
         if !files.isEmpty {
-            Section {
+            FoldingSection(model: model, id: "files", title: "Files", summary: "\(files.count) \(files.count == 1 ? "file" : "files")", startsOpen: false) {
                 ForEach(files, id: \.self) { FileRow(file: $0, sharing: model.sharing) }
-            } header: {
-                Text("Files")
             } footer: {
                 Text("Drag a file to the Finder or to another app, or use its buttons to save or share it.").font(.caption).foregroundStyle(.secondary)
             }

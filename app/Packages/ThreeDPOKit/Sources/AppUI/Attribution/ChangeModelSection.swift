@@ -18,24 +18,26 @@ struct ChangeModelSection: View {
     private var units: DisplayUnits { state.units }
 
     var body: some View {
-        Section("Change the Model") {
-            let side = state.size?.max() ?? 0
-            LengthField(label: "Longest side", units: units, start: side, millimetres: $longest)
-            Button("Scale to This Size") { scale() }
-                .disabled(longest.map { $0 <= 0 || abs($0 - side) < 0.01 } ?? true)
+        FoldingSection(model: model, id: "change-model", title: "Change the Model") {
+            Group {
+                    let side = state.size?.max() ?? 0
+                    LengthField(label: "Longest side", units: units, start: side, millimetres: $longest)
+                    Button("Scale to This Size") { scale() }
+                        .disabled(longest.map { $0 <= 0 || abs($0 - side) < 0.01 } ?? true)
 
-            LengthField(label: "Base thickness", units: units, start: Self.usual.thickness, millimetres: $thickness)
-            LengthField(label: "Base margin", units: units, start: 0, millimetres: $margin)
-            Button("Add Base") { addBase() }.disabled((thickness ?? 0) <= 0 || (margin ?? -1) < 0)
+                    LengthField(label: "Base thickness", units: units, start: Self.usual.thickness, millimetres: $thickness)
+                    LengthField(label: "Base margin", units: units, start: 0, millimetres: $margin)
+                    Button("Add Base") { addBase() }.disabled((thickness ?? 0) <= 0 || (margin ?? -1) < 0)
 
-            if let measurement = state.measurement {
-                MeasurementRows(measurement: measurement, units: units)
-                if !measurement.openings.isEmpty { peg(for: measurement.openings) }
-            } else {
-                Button("Measure and Find Openings") { model.actions.changeModel(.measure) }
+                    if let measurement = state.measurement {
+                        MeasurementRows(measurement: measurement, units: units)
+                        if !measurement.openings.isEmpty { peg(for: measurement.openings) }
+                    } else {
+                        Button("Measure and Find Openings") { model.actions.changeModel(.measure) }
+                    }
             }
+            .disabled(state.parametersLocked)
         }
-        .disabled(state.parametersLocked)
     }
 
     @ViewBuilder private func peg(for openings: [CircularOpening]) -> some View {

@@ -9,7 +9,7 @@ struct ColorsSection: View {
     var body: some View {
         let pieces = model.pieces
         if pieces.count > 1 {
-            Section("Colors") {
+            FoldingSection(model: model, id: "colors", title: "Colors", summary: "\(pieces.count) pieces") {
                 if let cost = model.colourCost { ColorCostRows(model: model, cost: cost) }
                 ForEach(pieces) { PieceRow(model: model, piece: $0) }
             }

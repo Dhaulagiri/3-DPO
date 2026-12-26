@@ -249,7 +249,7 @@ import Testing
                 return window
             case .facesListed:
                 let window = await window(DesignFixtures.trayWithFaces(), .design)
-                window.model.listsFaces = true
+                window.model.layout.openSections = ["faces": true]
                 await window.settle()
                 await window.scrollInspectorToEnd()
                 return window

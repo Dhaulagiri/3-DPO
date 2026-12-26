@@ -9,7 +9,7 @@ import Testing
 @MainActor @Suite(.serialized) struct FaceListTests {
     private func window(_ state: DesignState, listed: Bool = true) async -> TestWindow {
         let window = await TestWindow(state, layout: WindowLayout(segment: .design))
-        window.model.listsFaces = listed
+        window.model.layout.openSections = ["faces": listed]
         await window.settle()
         await window.scrollInspectorToEnd()
         return window
@@ -68,11 +68,11 @@ import Testing
 
     @Test func theListOpensAndClosesWithAPress() async {
         let window = await window(DesignFixtures.trayWithFaces(), listed: false)
-        #expect(Controls.press("6 faces", in: window.window))
+        #expect(Controls.press("Faces", in: window.window))
         await window.settle()
         await window.scrollInspectorToEnd()
         #expect(Self.rows(window).count == 6)
-        #expect(Controls.press("6 faces", in: window.window))
+        #expect(Controls.press("Faces", in: window.window))
         await window.settle()
         #expect(Self.rows(window).isEmpty)
     }
@@ -117,7 +117,7 @@ import Testing
         state.faces = mesh.faces.map { NamedFace(label: "Flat face facing +Z", place: "area \($0.index).0 mm2") }
         let window = await TestWindow(state, layout: WindowLayout(segment: .design))
         let start = ContinuousClock.now
-        window.model.listsFaces = true
+        window.model.layout.openSections = ["faces": true]
         await window.settle()
         // It takes half a second here, in a debug build.
         #expect(ContinuousClock.now - start < .seconds(5))

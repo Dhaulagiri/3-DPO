@@ -26,7 +26,7 @@ private struct SourceSection: View {
     private var words: LicenceWords { LicenceWords(source: source, terms: model.state.sourceTerms) }
 
     var body: some View {
-        Section("Source") {
+        FoldingSection(model: model, id: "source", title: "Source", summary: words.name) {
             // The file's own words are shown letter by letter: no markup and no links in them work.
             if let title = source.title { row("Title", title) }
             if let designer = source.designer { row("Designer", designer) }
@@ -117,16 +117,18 @@ private struct PlateSection: View {
     let model: WindowModel
 
     var body: some View {
-        Section("Plate") {
-            Picker("Plate", selection: Binding(get: { choice.current }, set: { model.actions.choosePlate($0) })) {
-                ForEach(choice.plates, id: \.index) { plate in
-                    Text(verbatim: Self.name(of: plate)).tag(plate.index)
-                }
+        FoldingSection(model: model, id: "plate", title: "Plate", summary: choice.plates.first { $0.index == choice.current }.map(Self.name)) {
+            Group {
+                    Picker("Plate", selection: Binding(get: { choice.current }, set: { model.actions.choosePlate($0) })) {
+                        ForEach(choice.plates, id: \.index) { plate in
+                            Text(verbatim: Self.name(of: plate)).tag(plate.index)
+                        }
+                    }
+                    Text("The part is the objects on one plate of the project. Choosing another plate replaces it, and Undo brings this one back.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            Text("The part is the objects on one plate of the project. Choosing another plate replaces it, and Undo brings this one back.")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            .disabled(model.state.parametersLocked)
         }
-        .disabled(model.state.parametersLocked)
     }
 
     /// The plate's name is the designer's and is shown as it is.
@@ -145,29 +147,31 @@ private struct ProjectPrintSection: View {
     let model: WindowModel
 
     var body: some View {
-        Section("Print Settings") {
-            if print.layerCommands > 0 {
-                Label {
-                    Text("This project includes printer commands its designer added at certain layers, in \(print.layerCommands) \(print.layerCommands == 1 ? "place" : "places"): a pause, a change of filament or G-code of their own. 3-DPO has not checked what they do.")
-                        .fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(look.colours.caution).accessibilityLabel("Warning")
-                }
-                .font(.callout)
+        FoldingSection(model: model, id: "print-settings", title: "Print Settings", problem: print.choice == nil ? "not chosen" : nil) {
+            Group {
+                    if print.layerCommands > 0 {
+                        Label {
+                            Text("This project includes printer commands its designer added at certain layers, in \(print.layerCommands) \(print.layerCommands == 1 ? "place" : "places"): a pause, a change of filament or G-code of their own. 3-DPO has not checked what they do.")
+                                .fixedSize(horizontal: false, vertical: true)
+                        } icon: {
+                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(look.colours.caution).accessibilityLabel("Warning")
+                        }
+                        .font(.callout)
+                    }
+                    if let choice = print.choice {
+                        Picker("Slice with", selection: Binding(get: { choice }, set: { model.actions.chooseProjectSettings($0) })) {
+                            Text(print.layerCommands > 0 ? "Designer’s settings and commands" : "Designer’s settings").tag(ProjectSettings.designers)
+                            Text("3-DPO’s own settings").tag(ProjectSettings.apps)
+                        }
+                    } else {
+                        Text("Nothing is sliced until you choose.").font(.callout)
+                        Button("Go Ahead with the Designer’s Commands") { model.actions.chooseProjectSettings(.designers) }
+                        Button("Slice the Shape Alone") { model.actions.chooseProjectSettings(.apps) }
+                    }
+                    Text("The designer’s settings are for the model as it came. Once you change it, it is sliced with 3-DPO’s own.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            if let choice = print.choice {
-                Picker("Slice with", selection: Binding(get: { choice }, set: { model.actions.chooseProjectSettings($0) })) {
-                    Text(print.layerCommands > 0 ? "Designer’s settings and commands" : "Designer’s settings").tag(ProjectSettings.designers)
-                    Text("3-DPO’s own settings").tag(ProjectSettings.apps)
-                }
-            } else {
-                Text("Nothing is sliced until you choose.").font(.callout)
-                Button("Go Ahead with the Designer’s Commands") { model.actions.chooseProjectSettings(.designers) }
-                Button("Slice the Shape Alone") { model.actions.chooseProjectSettings(.apps) }
-            }
-            Text("The designer’s settings are for the model as it came. Once you change it, it is sliced with 3-DPO’s own.")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            .disabled(model.state.parametersLocked)
         }
-        .disabled(model.state.parametersLocked)
     }
 }

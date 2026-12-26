@@ -180,7 +180,7 @@ final class FakeDesignFiles: DesignFiles {
     }
 
     @Test func eachFileInTheInspectorCanBeDraggedOrShared() async throws {
-        let window = await TestWindow(Self.ready(DesignFixtures.tray()), layout: WindowLayout(segment: .design))
+        let window = await TestWindow(Self.ready(DesignFixtures.tray()), layout: WindowLayout(segment: .design, openSections: ["files": true]))
         await window.scrollInspectorToEnd()
         #expect(window.views(FileDragHandle.Handle.self).map(\.fileExtension) == ["stl", "step", "gcode.3mf"])
         var presented: [URL] = []

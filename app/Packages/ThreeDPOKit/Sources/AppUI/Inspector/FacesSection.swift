@@ -5,27 +5,19 @@ import SwiftUI
 /// VoiceOver, with the keyboard, or when a face is hidden behind the rest of the part. Choosing
 /// one is the same as clicking it. An imported model has no faces, so it has no such section.
 struct FacesSection: View {
-    @Bindable var model: WindowModel
+    let model: WindowModel
     private var state: DesignState { model.state }
 
     var body: some View {
         let faces = state.shownFaces
         if !faces.isEmpty {
-            Section {
-                DisclosureRow(title: Text("^[\(faces.count) face](inflect: true)"), isOpen: $model.listsFaces)
-                    .accessibilityIdentifier("faces")
-                if model.listsFaces {
-                    ForEach(faces.indices, id: \.self) { FaceRow(model: model, face: faces[$0], number: $0) }
-                }
-            } header: {
-                Text("Faces")
+            FoldingSection(model: model, id: "faces", title: "Faces", summary: "\(faces.count) \(faces.count == 1 ? "face" : "faces")", startsOpen: false) {
+                ForEach(faces.indices, id: \.self) { FaceRow(model: model, face: faces[$0], number: $0) }
             } footer: {
-                if model.listsFaces {
-                    let front = model.front.rawValue, right = model.front.right.rawValue
-                    Text("+Z is up, \(front.replacing("-", with: "−")) is the front and \(right.replacing("-", with: "−")) is the right. Places are measured from the design’s own zero point.")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .accessibilityLabel("Plus Z is up, \(spoken(front)) is the front and \(spoken(right)) is the right. Places are measured from the design’s own zero point.")
-                }
+                let front = model.front.rawValue, right = model.front.right.rawValue
+                Text("+Z is up, \(front.replacing("-", with: "−")) is the front and \(right.replacing("-", with: "−")) is the right. Places are measured from the design’s own zero point.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .accessibilityLabel("Plus Z is up, \(spoken(front)) is the front and \(spoken(right)) is the right. Places are measured from the design’s own zero point.")
             }
         }
     }

@@ -38,20 +38,27 @@ struct ParameterSections: View {
 
     var body: some View {
         if parameters.isEmpty {
-            Section("Parameters") {
+            FoldingSection(model: model, id: "parameters", title: "Parameters") {
                 Text(emptyText)
                     .font(.callout).foregroundStyle(.secondary)
             }
         }
         ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
-            Section {
+            FoldingSection(model: model, id: index == 0 ? "parameters" : "parameters: \(group.heading ?? "")",
+                           title: index == 0 ? group.heading.map { "Parameters: \($0)" } ?? "Parameters" : group.heading ?? "Other",
+                           summary: "\(group.parameters.count) \(group.parameters.count == 1 ? "setting" : "settings")",
+                           problem: problem(in: group.parameters)) {
                 ForEach(group.parameters) { ParameterRow(model: model, parameter: $0) }
-            } header: {
-                Text(index == 0 ? group.heading.map { "Parameters: \($0)" } ?? "Parameters" : group.heading ?? "Other")
             } footer: {
                 if index == 0, let lockedReason { Text(lockedReason).font(.caption).foregroundStyle(.secondary) }
             }
         }
+    }
+
+    /// The value in this group that does not build.
+    private func problem(in parameters: [Parameter]) -> String? {
+        guard state.previewing == nil, let failed = state.failedValue, parameters.contains(where: { $0.name == failed.parameter }) else { return nil }
+        return "\(failed.parameter): \(failed.message)"
     }
 
     private var lockedReason: String? {

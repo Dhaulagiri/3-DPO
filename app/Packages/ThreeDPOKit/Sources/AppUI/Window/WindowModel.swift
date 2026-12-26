@@ -30,8 +30,8 @@ final class WindowModel {
     var attachments: [URL] = []
     /// Plan mode stays on until the user turns it off or tells the agent to go ahead.
     var planFirst = false
-    /// Whether the inspector's list of the part's faces is open.
-    var listsFaces = false
+    /// What was wrong in each section of the Design segment when the user folded it anyway.
+    var foldedProblems: [String: String] = [:]
     /// Raised to ask for the keyboard focus to move to the prompt; lowered when it has.
     var promptWantsFocus = false
 
