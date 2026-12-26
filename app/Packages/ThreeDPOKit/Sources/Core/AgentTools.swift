@@ -25,8 +25,10 @@ public enum AgentTools {
         name: "3dpo_build",
         description: "Build the design in this folder through the app: export STEP and STL, run 3-DPO's checks, "
             + "draw out/preview.png, and show the part to the user. Returns the check report and the preview path, "
-            + "and for a design in several colours which body causes how many changes of filament.",
-        inputSchema: ["type": "object", "properties": [:]])
+            + "and for a design in several colours which body causes how many changes of filament. "
+            + "colour, #RRGGBB, is what a part in one piece is printed in: give it only when the user asks for a colour "
+            + "for such a part, and use the colour of a filament loaded in their printer where one is close.",
+        inputSchema: ["type": "object", "properties": ["colour": ["type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"]]])
 
     public static let slice = AgentTool(
         name: "3dpo_slice",

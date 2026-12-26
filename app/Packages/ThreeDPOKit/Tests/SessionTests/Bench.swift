@@ -38,23 +38,23 @@ final class Bench {
     /// A new design. `fixtures` and `scripts` are the agent sessions it may start, in order.
     convenience init(
         _ fixtures: String..., scripts: [ScriptedSession] = [], units: DisplayUnits = .imperial, faces: Bool = false,
-        pace: Duration = .zero, picture: Bool = false
+        pace: Duration = .zero, picture: Bool = false, filaments: LoadedFilaments? = nil
     ) throws {
         let folder = try Fixtures.temporaryFolder("session")
         let launcher = ScriptedAgentLauncher(try fixtures.map(Fixtures.scriptedSession) + scripts, pace: pace)
-        try self.init(folder: folder, launcher: launcher, units: units, faces: faces, picture: picture, package: nil, record: nil)
+        try self.init(folder: folder, launcher: launcher, units: units, faces: faces, picture: picture, filaments: filaments, package: nil, record: nil)
     }
 
     /// - Parameter agents: What the session asks for its agents, when that is not `launcher` itself.
     init(
         folder: URL, launcher: ScriptedAgentLauncher, agents: (any AgentLauncher)? = nil, units: DisplayUnits = .imperial,
-        faces: Bool = false, picture: Bool = false, package: DesignPackage?, record: SessionRecord?
+        faces: Bool = false, picture: Bool = false, filaments: LoadedFilaments? = nil, package: DesignPackage?, record: SessionRecord?
     ) throws {
         self.folder = folder
         self.launcher = launcher
         let engines = Engines(faces: faces)
         self.engines = engines
-        environment = Self.environment(in: folder, agents: agents ?? launcher, engines: engines, units: units, picture: picture)
+        environment = Self.environment(in: folder, agents: agents ?? launcher, engines: engines, units: units, picture: picture, filaments: filaments)
         undo = UndoManager()
         session = Session(package: package ?? Session.newDesign(in: environment), record: record, undoManager: undo, environment: environment)
         session.onChange = { [weak self] in self?.changes += 1 }
@@ -65,7 +65,8 @@ final class Bench {
     /// What a session on the bench works in: the given agents, fake engines, and a working
     /// folder under `folder`.
     static func environment(
-        in folder: URL, agents: any AgentLauncher, engines: Engines, units: DisplayUnits = .imperial, picture: Bool = false
+        in folder: URL, agents: any AgentLauncher, engines: Engines, units: DisplayUnits = .imperial, picture: Bool = false,
+        filaments: LoadedFilaments? = nil
     ) -> SessionEnvironment {
         SessionEnvironment(
             agents: agents,
@@ -75,7 +76,8 @@ final class Bench {
             picture: picture ? { @Sendable _ in PreviewImage(imageData: Bench.onePixel) } : nil,
             units: { units },
             tweakPause: .milliseconds(30),
-            designName: "block")
+            designName: "block",
+            filaments: { filaments })
     }
 
     /// Saves the document to disk, closes it, and opens what was saved as a new session, the way

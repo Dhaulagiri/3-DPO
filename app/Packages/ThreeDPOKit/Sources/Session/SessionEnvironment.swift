@@ -26,6 +26,9 @@ public struct SessionEnvironment: Sendable {
     public var tweakPause: Duration
     /// The design's folder name under `designs/` in a new design's working folder.
     public var designName: String
+    /// The filaments in the user's printer, asked for before each prompt. `nil` where there is no
+    /// Bambu account.
+    public var filaments: @MainActor @Sendable () -> LoadedFilaments?
 
     public init(
         agents: any AgentLauncher,
@@ -37,7 +40,8 @@ public struct SessionEnvironment: Sendable {
         units: @escaping @Sendable () -> DisplayUnits = { DisplayUnits.saved() },
         models: @escaping @Sendable () -> [AgentKind: String] = { [:] },
         tweakPause: Duration = .milliseconds(900),
-        designName: String = "part"
+        designName: String = "part",
+        filaments: @escaping @MainActor @Sendable () -> LoadedFilaments? = { nil }
     ) {
         self.agents = agents
         self.makeEngine = makeEngine
@@ -49,6 +53,7 @@ public struct SessionEnvironment: Sendable {
         self.models = models
         self.tweakPause = tweakPause
         self.designName = designName
+        self.filaments = filaments
     }
 }
 

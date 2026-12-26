@@ -171,7 +171,8 @@ struct AppEnvironment {
             template: template,
             workingFolders: workingFolders(),
             picture: Pictures.preview,
-            models: { models.all })
+            models: { models.all },
+            filaments: { AppSetup.shared.bambu?.filaments })
         let bambu = isRehearsal ? nil : BambuCloud(passes: BambuKeychain(), transport: URLSessionTransport(), userAgent: "3-DPO/\(version)")
         return AppEnvironment(session: session, links: realLinks(), isScripted: false, installer: installer, access: access, models: models, problem: problem, configuration: configuration, bambu: bambu)
     }

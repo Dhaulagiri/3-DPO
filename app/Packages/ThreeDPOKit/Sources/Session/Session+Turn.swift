@@ -120,6 +120,7 @@ extension Session {
         do {
             let agent = try await agentSession(for: turn.agent)
             guard !isCalledOff else { throw CancellationError() }
+            tellAgentFilaments()
             let notes = record.notesForAgent
             let message = compose(text, selection: selection, pins: pinText, attachments: folder.attach(prompt.attachments), notes: notes, to: agent, planFirst: turn.planFirst)
             try await agent.session.send(message)

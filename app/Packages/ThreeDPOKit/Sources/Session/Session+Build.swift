@@ -247,8 +247,10 @@ extension Session {
                     return ToolResult(isError: true, text: "supports can be \(Supports.allCases.map(\.rawValue).joined(separator: ", ")). Nothing was changed.")
                 }
             }
+            let colour = tool == AgentTools.build.name ? arguments["colour"]?.stringValue : nil
             let job = work.add { [self, supports, asked = turn?.ticket] _ in
                 guard asked?.isCurrent ?? true else { return SessionTools.restored }
+                if let colour, let problem = setPartColourForAgent(colour) { return ToolResult(isError: true, text: problem) }
                 return await buildForAgent(slicing: tool == AgentTools.slice.name, supports: supports)
             }
             // The agent stops waiting when its turn is stopped, and the slice it asked for stops too.
