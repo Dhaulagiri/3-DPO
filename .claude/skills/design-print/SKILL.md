@@ -74,7 +74,7 @@ uv run 3dpo build <name>
 
 This exports `designs/<name>/out/part.step` and `part.stl`, runs the checks, and draws `out/preview.png`. Then:
 
-- An object too big for the printer's build volume is not built at all: the error gives its size and the printer's. Make it smaller.
+- An object too big for the printer's build volume fails the check `fits printer`. Make it smaller, or if the user wants it that size, split it when you slice it, as below. One that would take more than 24 pieces is not built at all.
 - Read every line of the check report. Fix every `FAIL`. Fix each `WARN` or decide why it is acceptable and tell the user.
 - Open `out/preview.png` with the Read tool. It shows top, front and right views with millimetre axes, plus an isometric view, or one from the front if the design marks it. Compare it feature by feature against the request: are the holes where they should be, is anything missing, mirrored or upside down?
 
@@ -101,6 +101,18 @@ If the user wants different designs in one print, such as a tray and its lid, pa
 The printer, nozzle, build plate and default filament come from `printer.toml`. `uv run 3dpo presets` lists the filaments and processes available. `--set` overrides any slicer setting by its Bambu Studio key; an unknown key gets suggestions. The default filament is whatever `printer.toml` names, so if the user mentions a different material, pass `--filament`.
 
 For a design in several colours the slicer also reports each filament's use, the number of changes, and how much of the filament is wasted on them. Tell the user the waste. Such a design is sliced with `flush_into_infill` on: part of what is purged goes into the object's infill. That saves little, so it does not replace a layout with few changes. If the walls are transparent and the mixed colours inside would show, turn it off with `--set flush_into_infill=0`.
+
+### Split what is too big
+
+When an object is too big for the printer and the user wants it that size, do not cut it up in `part.py`. Slice it with `--split`: it chooses the fewest flat cuts, makes holes and loose pegs that line the pieces up, and slices each bed into a print file of its own.
+
+```
+uv run 3dpo slice <name> --split                    # cuts chosen for you
+uv run 3dpo slice <name> --split --cut x=0 --cut x=120   # or yours, in the design's own mm
+uv run 3dpo send <name> --bed 2                     # each bed is sent by itself, when the user asks
+```
+
+Tell the user the pieces, the beds, the time of each and the total, and every `note`, such as a joint too thin for pegs that has to be glued by eye. `--pegs tight` or `--pegs loose` changes the fit of the pegs if a printed one did not suit.
 
 ### Try a fit first
 

@@ -132,15 +132,17 @@ def slice_pieces(
     process: str | None = None,
     overrides: dict[str, str] | None = None,
     auto_orient: bool = False,
+    placed: bool = False,
 ) -> SliceResult:
     """Slice these pieces into one print file called `name`, standing where `copies.lay_out_pieces` puts
     them. The printer, the plate, the print quality and the supports are those in `config` for all of
     them. Each piece keeps its own filaments and colours, and pieces in the same filament and colour
     share a slot. All of them are sliced or none: more filaments than the printer can change between,
     materials that cannot share a plate, and more than the bed has room for are each refused before
-    Bambu Studio starts. The result's `bodies` and `copies` are the first piece's, and `others` the rest."""
+    Bambu Studio starts. A piece by itself is stood by Bambu Studio, unless `placed` says that it stands
+    where `copies.lay_out_pieces` puts it as well. The result's `bodies` and `copies` are the first piece's, and `others` the rest."""
     first, several = pieces[0], len(pieces) > 1
-    together = several or first.copies > 1
+    together = several or first.copies > 1 or placed
     if not all(1 <= piece.copies <= copying.MOST for piece in pieces) or sum(piece.copies for piece in pieces) > copying.MOST:
         raise SliceError(f"That is more than can be printed at once. Together it can be up to {copying.MOST} objects, and at least one of each.")
     if auto_orient and together:
