@@ -192,6 +192,13 @@ def test_a_mesh_design_is_checked_exported_and_drawn_as_one_face(tmp_path):
     assert trimesh.load_mesh(result.stl).bounds[0][2] == 0  # the STL stands on the bed
 
 
+@pytest.mark.parametrize("body", ["part = Sphere(5)\n", "part = Box(10, 10, 4) + Pos(0, 0, 2) * Sphere(4)\n"])
+def test_a_rounded_part_has_no_holes_at_its_poles(tmp_path, body):
+    result, _ = build(design(tmp_path, body), tmp_path / "out", BED)
+
+    assert statuses(result)["watertight mesh"] == "ok"
+
+
 def test_checks_accept_a_mesh_in_memory(tmp_path):
     mesh = trimesh.creation.icosphere(radius=10)
 

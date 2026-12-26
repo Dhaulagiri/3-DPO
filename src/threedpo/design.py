@@ -294,7 +294,10 @@ def _fits_check(size, bed) -> Check:
 
 
 def _mesh_checks(mesh, cad_volume: float, supports: str, designers: bool) -> list[Check]:
-    checks = [passed(mesh.is_watertight, "watertight mesh", "exported mesh is closed", "exported mesh has open edges")]
+    # A triangle that is only a point or a line, which the kernel writes at a ball's pole, would pass for a hole.
+    a, b, c = mesh.faces.T
+    surface = trimesh.Trimesh(mesh.vertices, mesh.faces[(a != b) & (b != c) & (c != a)], process=False)
+    checks = [passed(surface.is_watertight, "watertight mesh", "exported mesh is closed", "exported mesh has open edges")]
 
     drift = abs(mesh.volume - cad_volume) / cad_volume if cad_volume else 1
     checks.append(passed(drift < 0.01, "mesh volume", "mesh volume matches the solid", f"mesh volume differs from the solid by {drift:.1%}"))
