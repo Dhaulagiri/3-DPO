@@ -183,11 +183,9 @@ private struct CopiesRow: View {
             }
         }
         if state.copies > 1, state.projectPrint != nil {
-            Text(Self.projectNote).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text("More than one copy is sliced with 3-DPO’s own settings, not the designer’s.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
-
-    static let projectNote = "More than one copy is sliced with 3-DPO’s own settings, not the designer’s."
 }
 
 /// The design's choice of supports, beside what it costs. The printer, the filament and the process

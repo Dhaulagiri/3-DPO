@@ -101,13 +101,9 @@ import Testing
 
     // MARK: the controls in the window
 
-    private func fields(_ window: TestWindow) -> [NSTextField] {
-        window.parameterFields
-    }
-
     /// Types into a field as a person would: focus, replace what is there, Return.
     private func type(_ text: String?, into index: Int, of window: TestWindow) async throws {
-        let field = try #require(fields(window).dropFirst(index).first)
+        let field = try #require(window.parameterFields.dropFirst(index).first)
         #expect(window.window.makeFirstResponder(field))
         await window.settle()
         let editor = try #require(field.currentEditor() as? NSTextView)
@@ -122,7 +118,7 @@ import Testing
 
     @Test func typingASizeSendsMillimetres() async throws {
         let window = await TestWindow(DesignFixtures.tray(), layout: WindowLayout(segment: .design))
-        #expect(fields(window).prefix(4).map(\.stringValue) == ["3.937", "2.362", "0.984", "0.079"])
+        #expect(window.parameterFields.prefix(4).map(\.stringValue) == ["3.937", "2.362", "0.984", "0.079"])
         try await type(nil, into: 0, of: window)
         try await type("3.937", into: 0, of: window)
         #expect(window.actions.calls.isEmpty)
@@ -131,7 +127,7 @@ import Testing
 
         window.state.units = .metric
         await window.settle()
-        #expect(fields(window).prefix(4).map(\.stringValue) == ["100", "60", "25", "2"])
+        #expect(window.parameterFields.prefix(4).map(\.stringValue) == ["100", "60", "25", "2"])
         let before = window.actions.calls.count
         try await type("90", into: 0, of: window)
         #expect(window.actions.calls.dropFirst(before).first == .setParameter("LENGTH", .number(90)))
@@ -144,7 +140,7 @@ import Testing
             let before = window.actions.calls.count
             try await type(text, into: 0, of: window)
             #expect(window.actions.calls.dropFirst(before).first == .setParameter("LENGTH", .number(millimetres)))
-            #expect(fields(window)[0].stringValue == shown)
+            #expect(window.parameterFields[0].stringValue == shown)
         }
     }
 
@@ -152,7 +148,7 @@ import Testing
         let window = await TestWindow(DesignFixtures.tray(), layout: WindowLayout(segment: .design))
         try await type("four", into: 0, of: window)
         #expect(window.actions.calls.isEmpty)
-        #expect(fields(window)[0].stringValue == "3.937")
+        #expect(window.parameterFields[0].stringValue == "3.937")
     }
 
     // MARK: the rest of the window
