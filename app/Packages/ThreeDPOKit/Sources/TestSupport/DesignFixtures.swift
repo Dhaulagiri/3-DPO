@@ -301,7 +301,7 @@ public enum DesignFixtures {
         Check(name: "valid solid", status: .ok, detail: "one closed solid"),
         Check(name: "size", status: .ok, detail: "100 x 60 x 25 mm, as expected"),
         Check(name: "volume", status: .ok, detail: "31400 mm3, within the expected range"),
-        Check(name: "fits the printer", status: .ok, detail: "fits the 256 x 256 x 256 mm build volume"),
+        Check(name: Check.fitsPrinter, status: .ok, detail: "fits the 256 x 256 x 256 mm build volume"),
         Check(name: "overhangs", status: .warn, detail: "2% of the surface overhangs more than 45 degrees"),
     ]
 

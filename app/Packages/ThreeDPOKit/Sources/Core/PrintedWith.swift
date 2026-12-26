@@ -155,8 +155,17 @@ public struct StandingMesh: Equatable, Sendable {
     /// The color of each of its bodies, or of the whole of it as the one entry: `#RRGGBB`, `nil`
     /// where the filament has none.
     public var colours: [String?]
+    /// It is drawn where its mesh has it, in the design's own coordinates, and marks something on the
+    /// design: it does not stand on the bed and is not printed. `offsets` say nothing then.
+    public var isMark: Bool
 
-    public init(mesh: ViewportMesh, offsets: [SIMD2<Float>], colours: [String?]) {
+    /// Something drawn on the design itself.
+    public static func mark(_ mesh: ViewportMesh, colour: String) -> StandingMesh {
+        StandingMesh(mesh: mesh, offsets: [], colours: [colour], isMark: true)
+    }
+
+    public init(mesh: ViewportMesh, offsets: [SIMD2<Float>], colours: [String?], isMark: Bool = false) {
+        self.isMark = isMark
         self.mesh = mesh
         self.offsets = offsets
         self.colours = colours

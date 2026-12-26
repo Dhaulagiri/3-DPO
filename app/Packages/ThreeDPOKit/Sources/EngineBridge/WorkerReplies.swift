@@ -195,6 +195,68 @@ struct FitTestReply: Decodable, Sendable {
     }
 }
 
+struct SplitReply: Decodable, Sendable {
+    struct Piece: Decodable, Sendable {
+        var number: Int
+        var name: String
+        var size: [Double]
+        var volume_mm3: Double
+        var turned: Bool
+        var bed: Int
+        var place: [Float]
+        var checks: [Check]
+        var bodies: [DesignBody]
+    }
+
+    struct Peg: Decodable, Sendable {
+        var across: Double
+        var bed: Int
+        var places: [[Float]]
+        var bodies: [DesignBody]
+    }
+
+    struct Joint: Decodable, Sendable {
+        var pieces: [Int]
+        var pegs: [Double]
+    }
+
+    var cuts: [SplitCut]
+    var bounds: [[Double]]
+    var clearance: Double
+    var pieces: [Piece]
+    var pegs: [Peg]
+    var joints: [Joint]
+    var beds: Int
+    var problem: String
+    var notes: [String]
+
+    /// The design's code runs in the worker and could forge this reply, so what the app counts on is
+    /// looked at first.
+    ///
+    /// - Parameter mesh: Reads one of the meshes the toolkit left, by its name.
+    func layout(mesh: (String) throws -> ViewportMesh) throws -> SplitLayout {
+        let isWhole = SplitChoice(cuts: cuts).isPossible && bounds.count == 2 && bounds.allSatisfy { $0.count == 3 }
+            && (1...SplitChoice.mostPieces).contains(pieces.count) && pieces.map(\.number) == Array(1...pieces.count) && pegs.count <= SplitChoice.mostPieces
+            && (1...SplitChoice.mostPieces).contains(beds) && (pieces.map(\.bed) + pegs.map(\.bed)).allSatisfy { (1...beds).contains($0) }
+            && pieces.allSatisfy { $0.size.count == 3 && $0.place.count == 2 } && pegs.allSatisfy { $0.places.allSatisfy { $0.count == 2 } }
+            && joints.allSatisfy { $0.pieces.count == 2 }
+        guard isWhole else { throw EngineError.invalidReply("split: the pieces are not what the protocol says") }
+        func colours(_ bodies: [DesignBody]) -> [String?] { bodies.isEmpty ? [nil] : bodies.map(\.colour) }
+        return SplitLayout(
+            cuts: cuts, low: bounds[0], high: bounds[1], clearance: clearance,
+            pieces: try pieces.map {
+                SplitLayout.Piece(
+                    number: $0.number, name: $0.name, size: $0.size, volume: $0.volume_mm3, turned: $0.turned, bed: $0.bed, place: SIMD2($0.place[0], $0.place[1]),
+                    checks: $0.checks, mesh: try mesh("piece-\($0.number)"), colours: colours($0.bodies))
+            },
+            pegs: try pegs.enumerated().map { index, peg in
+                SplitLayout.Peg(across: peg.across, bed: peg.bed, places: peg.places.map { SIMD2($0[0], $0[1]) }, mesh: try mesh("peg-\(index + 1)"), colours: colours(peg.bodies))
+            },
+            joints: joints.map { SplitLayout.Joint(pieces: $0.pieces, pegs: $0.pegs) }, beds: beds, problem: problem.isEmpty ? nil : problem, notes: notes,
+            bands: try cuts.indices.map { try mesh("cut-\($0 + 1)") })
+    }
+}
+
 struct MeshChangeReply: Decodable, Sendable {
     var summary: String
     var changed: Bool

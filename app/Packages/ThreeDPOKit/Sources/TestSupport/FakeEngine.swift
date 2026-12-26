@@ -22,7 +22,7 @@ public actor FakeEngine: Engine {
     public nonisolated let design: DesignLocation
 
     /// The name of every call, in order: "live", "full", "params", "apply", "describe",
-    /// "spot", "resolve", "import", "mesh", "trace", "place", "fit test", "slice", "help".
+    /// "spot", "resolve", "import", "mesh", "trace", "place", "fit test", "split", "slice", "help".
     public private(set) var calls: [String] = []
     private var overhangs = false
     private var projectSupports = Supports.off
@@ -42,6 +42,11 @@ public actor FakeEngine: Engine {
     public private(set) var meshOperations: [MeshOperation] = []
     public private(set) var traces: [TraceRequest] = []
     private var lastBuildSucceeded = false
+    /// Every split that was asked for, in order.
+    public private(set) var splits: [(cuts: [SplitCut]?, pegs: PegFit)] = []
+    private var canSplit = false
+    private var splitError: String?
+    private var splitBeds = 0
 
     public static let buildErrorMarker = "FAKE_BUILD_ERROR"
     public static let checkFailMarker = "FAKE_CHECK_FAIL"
@@ -78,6 +83,9 @@ public actor FakeEngine: Engine {
 
     /// Has what is printed together not be printable, for this reason, or printable again with `nil`.
     public func setBedProblem(_ problem: String?) { bedProblem = problem }
+
+    /// Makes the next splits fail with this message, or work again with `nil`.
+    public func setSplitError(_ message: String?) { splitError = message }
 
     /// Has the printer lack a print quality, and says why.
     public func setMissing(_ quality: PrintQuality, because problem: String) { missingQualities[quality] = problem }
@@ -133,7 +141,7 @@ public actor FakeEngine: Engine {
             Check(name: "size", status: sizeFails ? .fail : .ok,
                   detail: sizeFails ? "the size is not what EXPECT says" : size.map { String(format: "%g", $0) }.joined(separator: " x ") + " mm, as expected"),
             Check(name: "volume", status: .ok, detail: String(format: "%.0f mm3, within the expected range", volume)),
-            Check(name: "fits the printer", status: .ok, detail: "fits the 256 x 256 x 256 mm build volume"),
+            Self.fitsPrinter(size),
         ]
         try FileManager.default.createDirectory(at: design.outputFolder, withIntermediateDirectories: true)
         let stl = design.outputFolder.appending(component: "part.stl")
@@ -161,7 +169,8 @@ public actor FakeEngine: Engine {
             }
             checks.append(Check(name: "overhangs", status: held ? .ok : .warn, detail: detail))
         }
-        lastBuildSucceeded = !sizeFails
+        lastBuildSucceeded = !sizeFails && Self.fitsPrinter(size).status == .ok
+        canSplit = !sizeFails
         let effects = values.prefix(3).enumerated().map { axis, value in
             ParameterEffect(parameter: value.name, faces: [axis * 2, axis * 2 + 1])
         }
@@ -377,9 +386,74 @@ public actor FakeEngine: Engine {
             size: size, checks: [Check(name: "valid solid", status: .ok, detail: "two closed solids")], mesh: MeshFixtures.box(size: size), preview: preview)
     }
 
+    private static let largest = 256.0
+
+    private static func fitsPrinter(_ size: [Double]) -> Check {
+        let fits = size.allSatisfy { $0 <= largest }
+        return Check(name: Check.fitsPrinter, status: fits ? .ok : .fail,
+                     detail: fits ? "fits the 256 x 256 x 256 mm build volume" : "exceeds the 256 x 256 x 256 mm build volume; make it smaller, or split it into pieces")
+    }
+
+    /// Cuts the box as asked, and puts each piece on a bed of its own, with two pegs for each cut on the first.
+    public func split(cuts asked: [SplitCut]?, pegs fit: PegFit) async throws -> SplitLayout {
+        calls.append("split")
+        splits.append((asked, fit))
+        splitBeds = 0
+        if let splitError { throw EngineError.requestFailed(message: splitError) }
+        guard canSplit else { throw EngineError.requestFailed(message: "DesignError: The design does not build.") }
+        let size = Self.size(from: Self.numbers(in: code())), low = [-size[0] / 2, -size[1] / 2, 0]
+        var cuts = asked ?? SizeSide.allCases.flatMap { side in
+            let length = size[side.index], count = Int((length / 250).rounded(.up))
+            return (1..<max(count, 1)).map { SplitCut(side, at: low[side.index] + length * Double($0) / Double(count)) }
+        }
+        if cuts.isEmpty, let side = SizeSide.allCases.max(by: { size[$0.index] < size[$1.index] }) {
+            cuts = [SplitCut(side, at: low[side.index] + size[side.index] / 2)]
+        }
+        cuts = SplitChoice(cuts: cuts).cuts
+        for (number, cut) in cuts.enumerated() where cut.at - low[cut.axis.index] < 5 || low[cut.axis.index] + size[cut.axis.index] - cut.at < 5 {
+            throw EngineError.requestFailed(message: "Cut \(number + 1) does not go through the object.")
+        }
+        let names: [SizeSide: (String, String)] = [.x: ("left", "right"), .y: ("front", "back"), .z: ("bottom", "top")]
+        func parts(_ side: SizeSide) -> [(length: Double, name: String?)] {
+            let edges = [low[side.index]] + cuts.filter { $0.axis == side }.map(\.at) + [low[side.index] + size[side.index]]
+            return (0..<edges.count - 1).map { place in
+                let name = edges.count == 2 ? nil : place == 0 ? names[side]!.0 : place == edges.count - 2 ? names[side]!.1 : "middle"
+                return (edges[place + 1] - edges[place], name)
+            }
+        }
+        let bodies = colours().bodies
+        var pieces: [SplitLayout.Piece] = []
+        for z in parts(.z) { for y in parts(.y) { for x in parts(.x) {
+            let own = [x.length, y.length, z.length], number = pieces.count + 1
+            pieces.append(SplitLayout.Piece(
+                number: number, name: [x.name, y.name, z.name].compactMap(\.self).joined(separator: ", "), size: own, volume: own.reduce(1, *),
+                bed: number, place: SIMD2(128, 128), checks: [Self.fitsPrinter(own)], mesh: Self.box(own, bodies), colours: bodies.isEmpty ? [nil] : bodies.map(\.colour)))
+        } } }
+        let tooBig = pieces.first { $0.checks.failOnlyOnSize }
+        splitBeds = tooBig == nil ? pieces.count : 0
+        return SplitLayout(
+            cuts: cuts, low: low, high: zip(low, size).map(+), clearance: fit == .tight ? 0.1 : fit == .loose ? 0.25 : 0.15, pieces: pieces,
+            pegs: [SplitLayout.Peg(across: 8, bed: 1, places: cuts.indices.flatMap { [SIMD2(20 + Float($0) * 20, 20), SIMD2(20 + Float($0) * 20, 50)] }, mesh: MeshFixtures.box(size: [8, 20, 8]))],
+            joints: cuts.indices.map { SplitLayout.Joint(pieces: [$0 + 1, $0 + 2], pegs: [8, 8]) }, beds: pieces.count,
+            problem: tooBig.map { "Piece \($0.number), \($0.name), is still too big for the printer." },
+            bands: cuts.map { cut in MeshFixtures.box(size: SizeSide.allCases.map { $0 == cut.axis ? 1.2 : size[$0.index] + 1 }) })
+    }
+
     public func slice(_ request: SliceRequest) async throws -> SliceResult {
         calls.append("slice")
         sliceRequests.append(request)
+        if case .bed(let bed) = request.source {
+            if let sliceError { throw EngineError.sliceFailed(message: sliceError) }
+            guard (1...max(splitBeds, 1)).contains(bed), splitBeds > 0 else { throw EngineError.sliceFailed(message: "There is no bed \(bed).") }
+            let folder = design.outputFolder.appending(components: "split", "bed-\(bed)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let file = folder.appending(component: "\(design.name)-bed-\(bed).gcode.3mf")
+            try Data("fake sliced bed \(bed)".utf8).write(to: file)
+            return SliceResult(summary: SliceSummary(
+                seconds: 3600, grams: 50, metres: 17, layers: 60, presets: SlicePresets(machine: "Bambu Lab P2S 0.4 nozzle", process: "0.20mm Standard @BBL P2S", plate: "Textured PEI Plate"),
+                filaments: [FilamentUsage(slot: 1, name: "Bambu PLA Basic @BBL P2S", grams: 50, metres: 17, colour: nil, wastedGrams: 0)],
+                supports: supports(), filamentChanges: 0, wastedGrams: 0, changeSeconds: 0, copies: 1, quality: settings()?.quality ?? .standard), file: file)
+        }
         if let sliceError { throw EngineError.sliceFailed(message: sliceError) }
         if case .design = request.source, !lastBuildSucceeded {
             throw EngineError.sliceFailed(message: "the design has not been built, or its checks failed")

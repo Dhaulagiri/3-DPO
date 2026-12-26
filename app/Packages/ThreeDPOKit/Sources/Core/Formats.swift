@@ -52,6 +52,9 @@ public enum PackageLayout {
     public static let addedIndex = "with/index.json"
     /// What is kept of one of them: the files `AddedDesign.Kept` names.
     public static func added(_ id: UUID) -> String { "with/\(id.uuidString)" }
+    /// Added after the first version of the layout, which passes over it: where the object is cut into
+    /// pieces, as a `SplitChoice`. There is none while it is printed in one piece.
+    public static let split = "split.json"
     public static let cache = "cache"
     public static let quickLookPreview = "QuickLook/Preview.png"
 
@@ -87,4 +90,5 @@ public enum WorkerOperation: String, Sendable, CaseIterable {
     case fitTo = "fit_to"
     case trace
     case fitTest = "fit_test"
+    case split
 }

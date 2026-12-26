@@ -202,6 +202,23 @@ public actor WorkerEngine: Engine {
         }
     }
 
+    // MARK: pieces
+
+    public func split(cuts: [SplitCut]?, pegs: PegFit) async throws -> SplitLayout {
+        var fields = designFields(["fit": .string(pegs.rawValue)])
+        fields["cuts"] = cuts.map { .array($0.map { .object(["axis": .string($0.axis.rawValue), "at": .number($0.at)]) }) }
+        let reply = try await request(.split, fields, limit: configuration.timeLimits.build, as: SplitReply.self)
+        // As with a build's own files, only names the app knows are looked for in the design's folder.
+        let folder = design.outputFolder.appending(component: "split")
+        return try reply.layout { name in
+            do {
+                return try ViewportMesh(contentsOf: folder.appending(component: "\(name).\(ViewportMesh.fileExtension)"))
+            } catch {
+                throw EngineError.invalidReply("the 3D view of a piece could not be read: \(error)")
+            }
+        }
+    }
+
     // MARK: slicing, help, the end
 
     public func place(copies: Int, size: [Double], filaments: Int) async throws -> CopyPlacement {
@@ -235,6 +252,7 @@ public actor WorkerEngine: Engine {
                 Dictionary(uniqueKeysWithValues: request.colourForSlot.map { (String($0.key), .string($0.value)) }))
         }
         if request.source == .fitTest { fields["fit_test"] = true }
+        if case .bed(let bed) = request.source { fields["bed"] = .number(Double(bed)) }
         if request.copies > 1 { fields["copies"] = .number(Double(request.copies)) }
         if !request.others.isEmpty {
             fields["with"] = .array(request.others.map { .object(["folder": .string($0.folder.path), "copies": .number(Double($0.copies))]) })

@@ -75,6 +75,12 @@ public protocol Engine: Sendable {
     /// `EngineError.requestFailed` with its reason.
     func fitTest(around: Double?) async throws -> FitTestBuild
 
+    /// Cuts the design into pieces that go back together with loose pegs, and lays them out over as many
+    /// beds as they take. The design's own files stay as they are. Without `cuts` it chooses the fewest
+    /// that make every piece fit the printer. Cuts that cannot be made are an `EngineError.requestFailed`
+    /// with the reason; pieces that cannot be printed come back with `SplitLayout.problem`.
+    func split(cuts: [SplitCut]?, pegs: PegFit) async throws -> SplitLayout
+
     func slice(_ request: SliceRequest) async throws -> SliceResult
 
     /// What a sliced file prints, layer by layer. It holds up neither a build nor a slice, and
@@ -387,7 +393,7 @@ public enum MeshScale: Hashable, Sendable {
 }
 
 /// One side of an object's bounding box: its width, depth or height.
-public enum SizeSide: String, Hashable, Sendable, CaseIterable {
+public enum SizeSide: String, Codable, Hashable, Sendable, CaseIterable {
     case x, y, z
 
     /// Where it is in a size.
@@ -521,6 +527,8 @@ public struct SliceRequest: Hashable, Sendable {
         case project(URL)
         /// The design's last fit test piece, into a print file of its own.
         case fitTest
+        /// One bed of the pieces that `Engine.split` last made, counting from 1, into a print file of its own.
+        case bed(Int)
     }
 
     public var source: Source

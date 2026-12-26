@@ -307,6 +307,7 @@ actor FaceEngine: Engine {
         try await fake.place(title, copies: copies, size: size, filaments: filaments, with: others)
     }
     func fitTest(around: Double?) async throws -> FitTestBuild { try await fake.fitTest(around: around) }
+    func split(cuts: [SplitCut]?, pegs: PegFit) async throws -> SplitLayout { try await fake.split(cuts: cuts, pegs: pegs) }
     func slice(_ request: SliceRequest) async throws -> SliceResult { try await fake.slice(request) }
     func layers(of printFile: URL) async throws -> PrintLayers { try await fake.layers(of: printFile) }
     func help(for name: String) async throws -> String { try await fake.help(for: name) }

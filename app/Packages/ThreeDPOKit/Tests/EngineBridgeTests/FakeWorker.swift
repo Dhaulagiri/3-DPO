@@ -150,6 +150,19 @@ struct FakeWorker {
                 shutil.copy(os.path.join(HERE, "box.pkvm"), r["mesh_out"])
                 return {"parameter": "LID_CLEARANCE", "clearances": [0.1, 0.15, 0.2, 0.25, 0.3], "how": "Try it.", "size": [92, 40, 6],
                         "checks": [{"name": "valid solid", "status": "ok", "detail": "two"}], "preview": "/elsewhere/preview.png"}
+            if op == "split":
+                if r["fit"] == "loose":
+                    return fail("build", "SliceError: Cut 1 is within 5 mm of the end of the object.")
+                folder = os.path.join(r["workdir"], "designs", r["name"], "out", "split")
+                os.makedirs(folder, exist_ok=True)
+                for name in ("piece-1", "piece-2", "peg-1", "cut-1"):
+                    shutil.copy(os.path.join(HERE, "box.pkvm"), os.path.join(folder, name + ".pkvm"))
+                piece = {"volume_mm3": 4000, "turned": False, "checks": [], "bodies": BODIES, "size": [20, 20, 10]}
+                return {"cuts": r.get("cuts") or [{"axis": "x", "at": 0}], "bounds": [[-20, -10, 0], [20, 10, 10]], "clearance": 0.15,
+                        "pieces": [{**piece, "number": 1, "name": "left", "bed": 1, "place": [100, 120]},
+                                   {**piece, "number": 7 if r["fit"] == "tight" else 2, "name": "right", "bed": 2, "place": [128, 128]}],
+                        "pegs": [{"across": 8, "size": [8, 20, 8], "count": 2, "bed": 1, "places": [[60, 120], [60, 140]], "bodies": []}],
+                        "joints": [{"cut": 1, "pieces": [1, 2], "pegs": [8, 8]}], "beds": 2, "order": [], "problem": "", "notes": ["Mind the paint."]}
             if op == "slice":
                 if r.get("plate") == 9:
                     return fail("slice", "T65535: the slicer was probably run inside a sandbox")

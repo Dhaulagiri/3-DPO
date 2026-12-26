@@ -92,6 +92,27 @@ import Testing
         }
     }
 
+    @Test func splitsAnObjectAndSlicesOneBedOfIt() async throws {
+        try await withEngine { engine, fake in
+            let made = try await engine.split(cuts: nil, pegs: .normal)
+            #expect(made.cuts == [SplitCut(.x, at: 0)] && made.low == [-20, -10, 0] && made.high == [20, 10, 10] && made.beds == 2)
+            #expect(made.pieces.map(\.name) == ["left", "right"] && made.pieces.map(\.bed) == [1, 2] && made.pieces[0].colours.count == 2)
+            #expect(made.problem == nil && made.notes == ["Mind the paint."] && made.bands.count == 1 && made.clearance == 0.15)
+            let bed = try #require(made.standing(onBed: 1))
+            #expect(bed.others == [StandingMesh(mesh: made.pegs[0].mesh, offsets: [[-40, 0], [-40, 20]], colours: [nil])], "from the middle of the piece")
+            #expect(made.pegCount(onBed: 1) == 2 && made.pegCount(onBed: 2) == 0 && made.standing(onBed: 3) == nil)
+            _ = try await engine.split(cuts: [SplitCut(.x, at: 3.5)], pegs: .normal)
+            let requests = try fake.requests("split")
+            #expect(requests[0]["cuts"] == nil && requests[0]["fit"] == "normal" && requests[1]["cuts"] == [["axis": "x", "at": 3.5]])
+
+            await #expect(throws: EngineError.requestFailed(message: "SliceError: Cut 1 is within 5 mm of the end of the object.")) { try await engine.split(cuts: nil, pegs: .loose) }
+            await #expect(throws: EngineError.invalidReply("split: the pieces are not what the protocol says")) { try await engine.split(cuts: nil, pegs: .tight) }
+
+            _ = try await engine.slice(SliceRequest(source: .bed(2)))
+            #expect(try fake.requests("slice").last?["bed"] == 2)
+        }
+    }
+
     @Test func makesAFitTestPieceAndSlicesIt() async throws {
         try await withEngine { engine, fake in
             let made = try await engine.fitTest(around: 0.2)

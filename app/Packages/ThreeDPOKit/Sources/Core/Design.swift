@@ -239,6 +239,9 @@ public struct SliceSummary: Codable, Hashable, Sendable {
     /// The print quality it was sliced with. `nil` for a project sliced with its designer's settings, and
     /// in a design saved before there was a choice.
     public var quality: PrintQuality?
+    /// How many beds it is for, when these are the figures of several prints together: those of an
+    /// object split into pieces. `nil` for one print.
+    public var beds: Int?
 
     public init(
         seconds: Double, grams: Double, metres: Double, layers: Int, presets: SlicePresets,

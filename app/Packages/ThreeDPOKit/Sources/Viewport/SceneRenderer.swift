@@ -333,7 +333,7 @@ final class SceneRenderer: Sendable {
             }
             // Numbered after every triangle of the part and its copies.
             uniforms.firstTriangle = UInt32(geometry.places.count * geometry.mesh.triangleCount)
-            for other in geometry.others where other.mesh.triangleCount > 0 {
+            for other in geometry.others where other.mesh.triangleCount > 0 && !other.isMark {
                 encoder.setVertexBuffer(other.positions, offset: 0, index: 0)
                 for place in other.places {
                     uniforms.view = view * Self.moved(by: place)

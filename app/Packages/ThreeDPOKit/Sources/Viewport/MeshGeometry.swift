@@ -175,6 +175,8 @@ struct MeshGeometry {
         var places: [SIMD3<Float>]
         /// The colour of each of its bodies, or of the whole of it as the one entry.
         var colours: [String?]
+        /// It marks something on the part and is no object of its own.
+        var isMark: Bool
     }
 
     struct Lines {
@@ -220,18 +222,18 @@ struct MeshGeometry {
             // Its middle is so far from the part's middle, and it stands on the same bed.
             let centre = mesh.box.centre - other.mesh.box.centre
             let lift = mesh.boundsMin.z - other.mesh.boundsMin.z
-            let places = other.offsets.map { SIMD3(centre.x + $0.x, centre.y + $0.y, lift) }
+            let places = other.isMark ? [.zero] : other.offsets.map { SIMD3(centre.x + $0.x, centre.y + $0.y, lift) }
             if var known = before.first(where: { $0.mesh == other.mesh }) {
-                (known.places, known.colours) = (places, other.colours)
+                (known.places, known.colours, known.isMark) = (places, other.colours, other.isMark)
                 return known
             }
             return Beside(
                 mesh: other.mesh, positions: try Self.buffer(.positions, of: other.mesh, device: device),
                 normals: try Self.buffer(.normals, of: other.mesh, device: device), indices: try Self.buffer(.indices, of: other.mesh, device: device),
-                edges: Lines(other.mesh.edgeSegments, device: device), bodyRuns: other.mesh.bodyRuns, places: places, colours: other.colours)
+                edges: Lines(other.mesh.edgeSegments, device: device), bodyRuns: other.mesh.bodyRuns, places: places, colours: other.colours, isMark: other.isMark)
         }
         // The sliced print is of all of them, so its middle is the middle of them all.
-        for other in others {
+        for other in others where !other.isMark {
             for place in other.places {
                 parts = Box(low: simd_min(parts.low, other.mesh.boundsMin + place), high: simd_max(parts.high, other.mesh.boundsMax + place))
             }

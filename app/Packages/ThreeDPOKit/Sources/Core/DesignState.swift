@@ -133,6 +133,23 @@ public final class DesignState {
     /// The name of a design that is being added to the print.
     public var adding: String?
 
+    // MARK: split into pieces
+
+    /// Where the object is cut into pieces that print separately, while it is. The design itself stays
+    /// whole, and everything else here is about the whole of it.
+    public var split: SplitChoice?
+    /// The pieces, for the part as it is now. `nil` until they have been made, and while they cannot be.
+    public var splitLayout: SplitLayout?
+    /// Why the object cannot be cut as it is asked for, or could not be split when that was last asked.
+    public var splitProblem: String?
+    /// The cuts are being made.
+    public var isSplitting = false
+    /// The print file of each bed that has been sliced, in order. They come one after the other, and go
+    /// together when the part changes. `printFile` is `nil` meanwhile: none of them is the whole object.
+    public var bedPrints: [BedPrint] = []
+    /// The bed whose print `layers` are of. `nil` for that of `printFile`.
+    public var layersBed: Int?
+
     // MARK: what is happening
 
     public var activity: Activity
@@ -235,6 +252,13 @@ public final class DesignState {
     public var hasPart: Bool { mesh != nil }
     public var headIteration: Iteration? { iterations.first { $0.id == head } }
     public var checksFailed: Bool { checks.contains { $0.status == .fail } }
+    /// The object is too big for the printer and nothing else is wrong with it.
+    public var isOnlyTooBig: Bool { split == nil && buildError == nil && checks.failOnlyOnSize }
+    /// Whether the object can be split into pieces now, or be cut in other places.
+    public var canSplit: Bool { hasPart && !parametersLocked && buildError == nil && !isSplitting }
+    /// The pieces of the part on screen. None beside an earlier iteration, and none while a value is
+    /// being tried, which makes another part.
+    public var shownSplit: SplitLayout? { previewing == nil && (pendingValues.isEmpty || failedValue != nil) ? splitLayout : nil }
     /// True for an imported mesh, which has no CAD faces: a click selects a point on its surface.
     public var isPlainMesh: Bool { mesh.map { !$0.isCAD } ?? false }
 
@@ -257,26 +281,26 @@ public final class DesignState {
 
     /// How many copies fit, if that is fewer than are asked for. Nothing is sliced while it is so.
     public var copiesThatFit: Int? {
-        guard copies > 1, added.isEmpty, let placement, placement.fits < copies else { return nil }
+        guard copies > 1, split == nil, added.isEmpty, let placement, placement.fits < copies else { return nil }
         return placement.fits
     }
 
     /// Where the copies beside the part on screen stand. None beside an earlier iteration, which is
     /// looked at by itself.
     public var shownCopies: [SIMD2<Float>] {
-        copies > 1 && previewing == nil ? Array(placement?.offsets.dropFirst() ?? []) : []
+        copies > 1 && split == nil && previewing == nil ? Array(placement?.offsets.dropFirst() ?? []) : []
     }
 
     /// Whether one more copy can be added to the print.
     public var canAddCopy: Bool {
-        hasPart && !parametersLocked && buildError == nil && copies < CopyPlacement.most
+        hasPart && split == nil && !parametersLocked && buildError == nil && copies < CopyPlacement.most
             && (added.isEmpty ? placement.map { $0.fits > copies } ?? true : bedProblem == nil)
     }
 
     /// The added designs where they stand beside the part on screen. None beside an earlier
     /// iteration, which is looked at by itself.
     public var shownOthers: [StandingMesh] {
-        guard previewing == nil, let addedPlacement, addedPlacement.count == added.count else { return [] }
+        guard previewing == nil, split == nil, let addedPlacement, addedPlacement.count == added.count else { return [] }
         return zip(added, addedPlacement).compactMap { design, placement in
             guard let mesh = addedMeshes[design.id], !placement.offsets.isEmpty else { return nil }
             let colours = design.bodies.isEmpty ? [design.colour(ofBody: nil)] : design.bodies.map(\.colour)
@@ -285,7 +309,7 @@ public final class DesignState {
     }
 
     /// Whether another design can be added to this one's print now.
-    public var canPrintWith: Bool { hasPart && !parametersLocked && buildError == nil && adding == nil }
+    public var canPrintWith: Bool { hasPart && split == nil && !parametersLocked && buildError == nil && adding == nil }
 
     /// How many objects the print makes: the copies of the design and of everything added.
     public var objectsOnBed: Int { copies + added.map(\.count).reduce(0, +) }

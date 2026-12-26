@@ -203,6 +203,28 @@ enum Toolkit {
         }
     }
 
+    /// The same as `splitsAnObjectAndSlicesOneBedOfIt`, with the toolkit, inside the sandbox.
+    @Test(.enabled(if: Toolkit.canSlice, "needs threedpo.worker and Bambu Studio"))
+    func splitsAnObjectThatIsTooBig() async throws {
+        let slicer = try StandInSlicer(toolkit: Toolkit.repository, configuration: Toolkit.configuration)
+        defer { slicer.remove() }
+        try await Toolkit.withEngine(configure: { $0.bambuStudio = slicer.app }) { engine in
+            try "from build123d import *\npart = Pos(0, 0, 10) * Box(400, 60, 20)\n".write(to: engine.design.script, atomically: true, encoding: .utf8)
+            guard case .built(let report) = try await engine.fullBuild(BuildOptions()) else { return #expect(Bool(false), "it did not build") }
+            #expect(report.checks.failOnlyOnSize, "\(report.checks)")
+            let made = try await engine.split(cuts: nil, pegs: .normal)
+            #expect(made.cuts == [SplitCut(.x, at: 0)] && made.pieces.map(\.name) == ["left", "right"] && made.problem == nil)
+            #expect(made.joints.map(\.pegs.count) == [2] && !made.pieces.contains { $0.checks.contains { $0.status == .fail } })
+            #expect(made.pieces.allSatisfy { abs(Double($0.mesh.boundsMax.x - $0.mesh.boundsMin.x) - $0.size[0]) < 0.1 && abs($0.mesh.boundsMin.z) < 0.01 })
+            #expect(abs(made.bands[0].boundsMin.x + made.bands[0].boundsMax.x) < 0.01, "where the cut is")
+            for bed in 1...made.beds {
+                let file = try await engine.slice(SliceRequest(source: .bed(bed))).file
+                #expect(file.lastPathComponent == "\(engine.design.name)-bed-\(bed).gcode.3mf" && FileManager.default.fileExists(atPath: file.path))
+            }
+            await #expect(throws: EngineError.self) { try await engine.split(cuts: [SplitCut(.x, at: 500)], pegs: .normal) }
+        }
+    }
+
     /// The same as `makesAFitTestPieceAndSlicesIt`, with the toolkit, inside the sandbox.
     @Test(.enabled(if: Toolkit.canSlice, "needs threedpo.worker and Bambu Studio"))
     func makesAndSlicesAFitTestPieceBesideTheDesign() async throws {
