@@ -4,8 +4,10 @@ import Foundation
 /// file and stops there: the user picks the printer and presses Send. It is the link the toolkit
 /// builds (`src/threedpo/connect.py`), and this only builds it. Opening it is `AppSetup.handOff`.
 public enum BambuConnectLink {
+    public static let scheme = "bambu-connect"
+
     public static func importing(_ file: URL, named name: String) -> URL? {
-        URL(string: "bambu-connect://import-file?path=\(quoted(resolved(file)))&name=\(quoted(name))&version=1.0.0")
+        URL(string: "\(scheme)://import-file?path=\(quoted(resolved(file)))&name=\(quoted(name))&version=1.0.0")
     }
 
     /// The file's own path, with every link in it followed. Foundation's `resolvingSymlinksInPath`
