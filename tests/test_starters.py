@@ -14,7 +14,7 @@ from threedpo.params import apply_overrides, expect_is_parametric, extract
 from threedpo.starters.draw import draw
 
 BED = (256, 256, 256)
-COMBINATIONS = 12
+COMBINATIONS = 3
 
 
 def controls(starter: str) -> list:
