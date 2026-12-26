@@ -516,6 +516,29 @@ def test_a_described_face_says_which_body_it_is_of(session, project):
 # ---------------------------------------------------------------- slicing
 
 
+def test_place_says_where_copies_stand_and_how_many_fit(session, project):
+    ask = lambda **fields: session.ask("place", workdir=str(project), size=[40, 20, 10], **fields)
+
+    assert ask(copies=2) == {"ok": True, "id": session.sent, "fits": 45, "offsets": [[0.0, 0.0], [0.0, 26.0]]}
+    crowded = ask(copies=60, filaments=2)
+    assert crowded["fits"] == 44 == len(crowded["offsets"]), "the prime tower takes room"
+    (project / "printer.toml").write_text((project / "printer.toml").read_text().replace("[defaults]", '[defaults]\nsupports = "tree"'))
+    assert ask(copies=2)["offsets"][1] == [0.0, 30.0]
+    for wrong in ({"copies": 0}, {"copies": 201}, {"copies": "2"}, {"copies": 2, "size": [1, 2]}):
+        assert session.ask("place", **{"workdir": str(project), "size": [40, 20, 10]} | wrong)["kind"] == "request"
+
+
+def test_slice_takes_copies(session, clip):
+    workdir, _ = clip
+    assert full(session, workdir)["ok"]
+    assert session.ask("slice", workdir=str(workdir), name="cable-clip")["copies"] == 1
+    assert session.ask("slice", workdir=str(workdir), name="cable-clip", copies=4)["copies"] == 4
+    crowded = session.ask("slice", workdir=str(workdir), name="cable-clip", copies=200)
+    assert crowded["kind"] == "slice" and "of the 200 copies fit on the bed" in crowded["error"]
+    refused = session.ask("slice", workdir=str(workdir), name="cable-clip", copies=2, project="/x.3mf")
+    assert refused["kind"] == "request" and "in one copy" in refused["error"]
+
+
 def test_slice_reports_the_print_and_the_one_filament_it_uses(session, clip):
     workdir, script = clip
     full(session, workdir)

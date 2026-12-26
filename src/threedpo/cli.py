@@ -31,6 +31,7 @@ def main() -> None:
     slicing.add_argument("--filament", help="filament preset, such as 'Bambu PETG HF'")
     slicing.add_argument("--process", help="process preset, such as '0.16mm Standard'")
     slicing.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="override one slicer setting, such as wall_loops=3; repeatable")
+    slicing.add_argument("--copies", type=int, default=1, metavar="N", help="print this many of the object at once")
     slicing.add_argument("--orient", action="store_true", help="let the slicer choose the orientation")
 
     send = commands.add_parser("send", help="open the sliced file in Bambu Connect")
@@ -114,12 +115,15 @@ def cmd_slice(config: Config, args) -> None:
     if result.failed:
         sys.exit("error: the design has failing checks, so it was not sliced.")
 
-    sliced = slice_model(config, result.stl, folder / "out", folder.name, args.process, args.filament, overrides, args.orient, saved(folder / "out"))
+    out = folder / "out"
+    sliced = slice_model(config, result.stl, out, folder.name, args.process, args.filament, overrides, args.orient, saved(out), args.copies)
     minutes = round(sliced.seconds / 60)
     print(f"sliced for {sliced.machine}, {sliced.plate}")
     print(f"  process:  {sliced.process}")
     print(f"  material: {sliced.filament}")
     print(f"  supports: {sliced.supports}")
+    if sliced.copies > 1:
+        print(f"  copies:   {sliced.copies}, and the time and filament are for all of them")
     for key, value in overrides.items():
         print(f"  override: {key} = {value}")
     print(f"  time:     {minutes // 60}h {minutes % 60}m")

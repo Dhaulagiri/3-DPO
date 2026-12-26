@@ -87,7 +87,10 @@ uv run 3dpo slice <name>
 uv run 3dpo slice <name> --filament "Bambu PETG HF" --process "0.16mm Standard"
 uv run 3dpo slice <name> --set sparse_infill_density=30% --set wall_loops=3
 uv run 3dpo slice <name> --set enable_support=1
+uv run 3dpo slice <name> --copies 4
 ```
+
+If the user wants several of the same object, pass `--copies` and leave the design as one object: do not repeat it in `part.py`. The time and the filament are then for all of them. If they do not all fit on the bed, nothing is sliced and the message says how many do.
 
 The printer, nozzle, build plate and default filament come from `printer.toml`. `uv run 3dpo presets` lists the filaments and processes available. `--set` overrides any slicer setting by its Bambu Studio key; an unknown key gets suggestions. The default filament is whatever `printer.toml` names, so if the user mentions a different material, pass `--filament`.
 

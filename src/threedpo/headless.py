@@ -16,6 +16,7 @@ import os
 import plistlib
 import subprocess
 import zipfile
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from xml.etree import ElementTree
@@ -125,7 +126,7 @@ def project_around(config: Config, model: Path, placed: Path, target: Path, pres
         raise ShowsIcon(f"the model could not be read ({problem})") from None
     vertices = vertices - (place if turned else _middle(own))
     solid = Solid(model.name, vertices, faces, slot=1)
-    return write_project(config, model.name, [solid], place, target, presets, [presets["filament"]], [usual_colour(presets["filament"])])
+    return write_project(config, model.name, [solid], [place], target, presets, [presets["filament"]], [usual_colour(presets["filament"])])
 
 
 @dataclass
@@ -161,26 +162,30 @@ def write_project(
     config: Config,
     name: str,
     solids: list[Solid],
-    place: np.ndarray,
+    places: Sequence[np.ndarray],
     target: Path,
     presets: dict[str, dict],
     filaments: list[dict],
     colours: list[str],
     tower: dict[str, list[str]] | None = None,
 ) -> Path:
-    """Write a project with one object at `place` on the bed, and pictures of it there. The solids are
-    the object's parts, each in its own filament, which is how Bambu Studio itself saves an object in
+    """Write a project with one object, standing at each of the `places` on the bed, and pictures of it
+    there. The solids are the object's parts, each in its own filament, which is how Bambu Studio itself saves an object in
     several colours. `tower` is where the prime tower goes, as `tower_in` has it. The tower itself and
     what is flushed at each change are left to Bambu Studio."""
-    shapes = [pictures.Shape((solid.vertices + place)[solid.faces], colours[solid.slot - 1], number=1, slot=solid.slot) for solid in solids]
+    shapes = [
+        pictures.Shape((solid.vertices + place)[solid.faces], colours[solid.slot - 1], number=number, slot=solid.slot)
+        for number, place in enumerate(places, 1)
+        for solid in solids
+    ]
     images = pictures.draw(shapes, bed_size(presets["machine"])[:2])
     names = pictures.file_names(1)
     target.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(target, "w", zipfile.ZIP_STORED) as archive:
         archive.writestr("[Content_Types].xml", CONTENT_TYPES)
         archive.writestr("_rels/.rels", RELATIONSHIPS)
-        archive.writestr(MAIN_MODEL, _model_xml(_version(config), solids, place))
-        archive.writestr(MODEL_SETTINGS, _settings_xml(name, solids, names))
+        archive.writestr(MAIN_MODEL, _model_xml(_version(config), solids, places))
+        archive.writestr(MODEL_SETTINGS, _settings_xml(name, solids, names, len(places)))
         archive.writestr(PROJECT_SETTINGS, json.dumps(_project_settings(presets, filaments, colours) | (tower or {})))
         for key, name in names.items():
             archive.writestr(name, images[key])
@@ -242,18 +247,20 @@ RELATIONSHIPS = (
 )
 
 
-def _model_xml(version: str, solids: list[Solid], place: np.ndarray) -> str:
+def _model_xml(version: str, solids: list[Solid], places: Sequence[np.ndarray]) -> str:
     meshes = "".join(f'<object id="{number}" type="model">{_mesh_xml(solid)}</object>' for number, solid in enumerate(solids, 1))
     components = "".join(f'<component objectid="{number}"/>' for number in range(1, len(solids) + 1))
     whole = len(solids) + 1
-    x, y, z = place.tolist()
+    items = "".join(
+        f'<item objectid="{whole}" transform="1 0 0 0 1 0 0 0 1 {x} {y} {z}" printable="1"/>' for x, y, z in (np.asarray(place).tolist() for place in places)
+    )
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" '
         'xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" '
         'xmlns:BambuStudio="http://schemas.bambulab.com/package/2021">'
         f'<metadata name="Application">BambuStudio-{version}</metadata><metadata name="BambuStudio:3mfVersion">1</metadata>'
         f'<resources>{meshes}<object id="{whole}" type="model"><components>{components}</components></object></resources>'
-        f'<build><item objectid="{whole}" transform="1 0 0 0 1 0 0 0 1 {x} {y} {z}" printable="1"/></build></model>'
+        f"<build>{items}</build></model>"
     )
 
 
@@ -263,7 +270,7 @@ def _mesh_xml(solid: Solid) -> str:
     return f"<mesh><vertices>{corners}</vertices><triangles>{triangles}</triangles></mesh>"
 
 
-def _settings_xml(name: str, solids: list[Solid], names: dict[str, str]) -> str:
+def _settings_xml(name: str, solids: list[Solid], names: dict[str, str], count: int) -> str:
     def values(**pairs) -> str:
         return "".join(f'<metadata key="{key}" value={quoteattr(str(value))}/>' for key, value in pairs.items())
 
@@ -273,11 +280,13 @@ def _settings_xml(name: str, solids: list[Solid], names: dict[str, str]) -> str:
         for number, solid in enumerate(solids, 1)
     )
     whole = len(solids) + 1
+    # Each copy has the number its pictures give it, by which the printer can skip it.
+    copies = "".join(f"<model_instance>{values(object_id=whole, instance_id=i, identify_id=i + 1)}</model_instance>" for i in range(count))
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n<config>'
         f'<object id="{whole}">{values(name=name, extruder=solids[0].slot)}{parts}</object>'
         f'<plate>{values(plater_id=1, plater_name="", locked="false", **names)}'
-        f"<model_instance>{values(object_id=whole, instance_id=0, identify_id=1)}</model_instance></plate></config>"
+        f"{copies}</plate></config>"
     )
 
 

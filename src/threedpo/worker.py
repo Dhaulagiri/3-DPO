@@ -49,7 +49,7 @@ from pathlib import Path
 
 import build123d
 
-from . import faces, spots, viewport
+from . import copies, faces, spots, viewport
 from .bodies import Printing, assign, bodies_of, saved
 from .colourcost import colour_cost
 from .config import ConfigError, load_config
@@ -126,7 +126,7 @@ def op_full(request: dict) -> dict:
     folder = workdir / "designs" / _need(request, "name")
     script = _script(folder / "part.py")
     mesh_out = Path(_need(request, "mesh_out"))
-    config, (bed, layer) = load_config(workdir), _printer(workdir)
+    config, (bed, layer, _) = load_config(workdir), _printer(workdir)
     # A project sliced as its designer set it up is printed with the designer's supports.
     project = request.get("project")
     supports = designers_supports(Path(project)) if project else config.supports
@@ -281,8 +281,20 @@ def op_trace(request: dict) -> dict:
 # ---------------------------------------------------------------- slicing
 
 
+def op_place(request: dict) -> dict:
+    """Where the copies of an object of a `size` stand, as `slice` prints them."""
+    workdir, size = Path(_need(request, "workdir")), _need(request, "size")
+    if not (isinstance(size, list) and len(size) == 3 and all(isinstance(v, (int, float)) and v >= 0 for v in size)):
+        raise RequestError("`size` is the width, depth and height of the object in mm.")
+    room = _printer(workdir)[2]
+    layout = copies.lay_out(room, size, _copies(request), int(request.get("filaments") or 1), load_config(workdir).supports)
+    return {"fits": layout.fits, "offsets": layout.offsets}
+
+
 def op_slice(request: dict) -> dict:
     if request.get("project"):
+        if _copies(request) > 1:
+            raise RequestError("A project is sliced as its designer set it up, in one copy.")
         if "slice_project" not in OPS:
             raise RequestError("This worker cannot slice a 3MF project.")
         return OPS["slice_project"](request)
@@ -292,21 +304,21 @@ def op_slice(request: dict) -> dict:
     out = workdir / "designs" / name / "out"
     if not (out / "part.stl").is_file():
         raise RequestError(f"Nothing to slice: there is no build of '{name}' yet.")
-    sliced = slice_model(load_config(workdir), out / "part.stl", out, name, bodies=saved(out))
+    sliced = slice_model(load_config(workdir), out / "part.stl", out, name, bodies=saved(out), copies=_copies(request))
     filaments = [asdict(used) | {"name": used.name.split(" @")[0]} for used in sliced.filaments]
     return {
         "file": str(sliced.file), "seconds": sliced.seconds, "grams": sliced.grams, "metres": sliced.metres,
         "layers": sliced.layers, "machine": sliced.machine, "process": sliced.process, "plate": sliced.plate,
         "warning": sliced.warning, "supports": sliced.supports, "filaments": filaments,
         "filament_changes": sliced.filament_changes, "wasted_grams": sliced.wasted_grams,
-        "change_seconds": sliced.change_seconds, "bodies": sliced.bodies,
+        "change_seconds": sliced.change_seconds, "bodies": sliced.bodies, "copies": sliced.copies,
         "wall_seconds": time.perf_counter() - started,
     }
 
 
 OPS: dict[str, Callable[[dict], dict]] = {
     "live": op_live, "full": op_full, "params": op_params, "apply": op_apply,
-    "describe": op_describe, "resolve": op_resolve, "help": op_help, "slice": op_slice, "trace": op_trace,
+    "describe": op_describe, "resolve": op_resolve, "help": op_help, "place": op_place, "slice": op_slice, "trace": op_trace,
 }
 
 
@@ -317,6 +329,13 @@ def _need(request: dict, field: str):
     if field not in request:
         raise RequestError(f"The request has no `{field}`.")
     return request[field]
+
+
+def _copies(request: dict) -> int:
+    count = request.get("copies", 1)
+    if type(count) is not int or not 1 <= count <= copies.MOST:
+        raise RequestError(f"`copies` is a whole number from 1 to {copies.MOST}.")
+    return count
 
 
 def _overrides(request: dict) -> dict:
@@ -341,14 +360,16 @@ def _last():
 _printers: dict = {}
 
 
-def _printer(workdir: Path) -> tuple[tuple[float, float, float], float]:
-    """The printer's build volume and the height of a layer, read again only when printer.toml changes."""
+def _printer(workdir: Path) -> tuple[tuple[float, float, float], float, copies.Room]:
+    """The printer's build volume, the height of a layer and where on its bed objects can stand, read
+    again only when printer.toml changes."""
     config = load_config(workdir)
     key = (config.root, (config.root / "printer.toml").stat().st_mtime_ns)
     if key not in _printers:
         _printers.clear()
         library = PresetLibrary(config.profiles_dir)
-        _printers[key] = bed_size(library.flatten("machine", config.machine_preset)), layer_height(library, config)
+        machine = library.flatten("machine", config.machine_preset)
+        _printers[key] = bed_size(machine), layer_height(library, config), copies.Room.of(machine)
     return _printers[key]
 
 

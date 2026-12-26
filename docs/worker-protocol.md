@@ -406,6 +406,8 @@ To slice the design's last full build with the process, the filament and the sup
 
 A design in more than one filament is sliced with Bambu Studio's `flush_into_infill` on, so that part of what is purged becomes the object's infill. The amount purged at each change is Bambu Studio's own. A design in one filament is sliced without the setting, and a project keeps its designer's choice.
 
+`copies`, 1 to 200 and 1 if left out, prints that many of the object at once, each where `place` says it stands. The reply's `seconds`, `grams` and the rest are for all of them. When they do not all fit, nothing is sliced and the error says how many do. A `project` is sliced in one copy, so `copies` with one is a `request` error.
+
 To slice a 3MF project as its designer set it up, changing only the machine:
 
 ```json
@@ -420,6 +422,7 @@ To slice a 3MF project as its designer set it up, changing only the machine:
 | `seconds` | Print time. |
 | `grams`, `metres` | Filament, summed over every filament. |
 | `layers` | |
+| `copies` | How many of the object the file prints. |
 | `machine`, `process`, `plate` | The preset names used. |
 | `warning` | The slicer's warning, or `""`. |
 | `supports` | What it was sliced with: `none`, `tree` or `normal`. For a project that is its designer's choice. |
@@ -431,6 +434,23 @@ To slice a 3MF project as its designer set it up, changing only the machine:
 | `wall_seconds` | How long the slice took. |
 
 A slicer failure is an error reply with `kind` `slice`. When Bambu Studio reports `T65535`, the message says that the slicer was probably run inside a sandbox.
+
+### `place`
+
+Say where the copies of an object stand on the bed, and how many fit, without slicing. It reads nothing but `printer.toml`, and takes a few milliseconds:
+
+```json
+{"id": 10, "op": "place", "workdir": "/work", "size": [40.0, 20.0, 10.0], "copies": 4, "filaments": 1}
+```
+
+`size` is the object's, in mm. `filaments` is how many filaments it is printed in, 1 if left out: more than one needs a prime tower, which takes room on the bed.
+
+| Reply field | |
+|---|---|
+| `fits` | How many fit, up to 200. |
+| `offsets` | `[[x, y], …]`: how far each stands from the first, in mm. The first is the object itself, `[0, 0]`, at the front right, and the others are to the left of it and behind it. There are `copies` of them, or `fits` if that is fewer. |
+
+`slice` puts the copies in the same places, with all of them together in the middle of the bed.
 
 Nothing here sends a job to a printer. The file is the end of it.
 
