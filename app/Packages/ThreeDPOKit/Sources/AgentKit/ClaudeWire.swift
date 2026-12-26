@@ -162,7 +162,12 @@ struct ClaudeWire: AgentWire {
             let event = message["event"]
             switch event?["type"]?.stringValue {
             case "content_block_start":
-                if event?["content_block"]?["type"] == "text" { step.events += turn.newMessage() }
+                switch event?["content_block"]?["type"]?.stringValue {
+                case "text": step.events += turn.newMessage()
+                // Said at the start: Claude may keep its thinking to itself and send none of it.
+                case "thinking", "redacted_thinking": step.events.append(.thinking(""))
+                default: break
+                }
             case "content_block_delta":
                 step.events += turn.text(event?["delta"]?["text"]?.stringValue ?? "")
                 if let thinking = event?["delta"]?["thinking"]?.stringValue, !thinking.isEmpty {
