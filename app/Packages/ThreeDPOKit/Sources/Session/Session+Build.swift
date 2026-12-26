@@ -72,7 +72,7 @@ extension Session {
             state.faces = report.faces
             state.bodies = report.bodies
             state.colourCost = report.colourCost
-            await placeCopies(of: report.mesh, size: report.size)
+            await placeCopies(ofSize: report.size)
             show(report.mesh, size: report.size, whole: showingWhole)
             state.checks = report.checks
             state.buildError = nil

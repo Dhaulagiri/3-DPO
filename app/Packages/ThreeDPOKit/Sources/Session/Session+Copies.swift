@@ -44,7 +44,7 @@ extension Session {
                 await build(renderPreview: false, sameCode: true)
                 if let built { attach(nil, to: built.hash) }
             } else {
-                if let current { await placeCopies(of: current.mesh, size: current.size) }
+                if let current { await placeCopies(ofSize: current.size) }
                 showFigures()
             }
             rest()
@@ -67,7 +67,7 @@ extension Session {
 
     /// Asks where the copies of a part this size stand, before the part is shown. One copy stands
     /// where it is modeled, so nothing is asked.
-    func placeCopies(of mesh: ViewportMesh, size: [Double]) async {
+    func placeCopies(ofSize size: [Double]) async {
         guard record.copies > 1, let engine else {
             if state.placement != nil { state.placement = nil }
             return

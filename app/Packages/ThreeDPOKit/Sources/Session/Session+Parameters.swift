@@ -40,7 +40,7 @@ extension Session {
             // Back at the values in the code.
             state.failedValue = nil
             state.colourCost = built?.report?.colourCost
-            if let current { await placeCopies(of: current.mesh, size: current.size) }
+            if let current { await placeCopies(ofSize: current.size) }
             if state.previewing == nil, let current {
                 state.mesh = current.mesh
                 state.size = current.size
@@ -55,7 +55,7 @@ extension Session {
                 state.failedValue = nil
                 state.sliceIsCurrent = false
                 state.colourCost = live.colourCost
-                await placeCopies(of: live.mesh, size: live.size)
+                await placeCopies(ofSize: live.size)
                 if state.previewing == nil {
                     state.mesh = live.mesh
                     state.size = live.size
