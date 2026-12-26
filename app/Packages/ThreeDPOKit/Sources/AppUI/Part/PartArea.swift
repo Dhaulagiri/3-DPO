@@ -38,7 +38,7 @@ struct PartArea: View {
         }
         .onChange(of: [state.size ?? [], [Double(state.pendingValues.count)]], initial: true) { model.partChanged() }
         .onChange(of: state.placement?.offsets.count) { model.copiesChanged() }
-        .overlay { if !state.hasPart { NoPart(model: model).allowsHitTesting(state.buildError != nil) } }
+        .overlay { if !state.hasPart { NoPart(model: model).allowsHitTesting(state.buildError != nil || model.offersStarters) } }
         .overlay(alignment: .top) {
             VStack(spacing: 8) {
                 if state.hasPart, state.previewing == nil {

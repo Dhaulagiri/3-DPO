@@ -6,6 +6,7 @@
 
 ```
 src/threedpo/              the Python toolkit and its worker
+  starters/                the ready-made designs a new window offers, each with a picture drawn from it
 tests/                     toolkit tests
 designs/                   example designs; designs/<name>/out/ is generated
 app/

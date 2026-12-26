@@ -2,6 +2,8 @@ import json
 import sys
 from pathlib import Path
 
+from . import starters
+
 PART_TEMPLATE = '''"""{name}: describe what the part is for and how it is used."""
 
 from build123d import *
@@ -71,7 +73,7 @@ def guides() -> dict[str, str]:
 
 
 def app_templates(name: str) -> dict:
-    """What the app needs to set up a design's working folder.
+    """What the app needs to set up a design's working folder, and the ready-made designs it offers.
 
     `printer` is this repository's printer.toml, which describes the user's printer until the app
     has settings of its own. It is None when the toolkit is not running from its repository.
@@ -81,6 +83,7 @@ def app_templates(name: str) -> dict:
         "part": PART_TEMPLATE.format(name=name),
         "instructions": {units: app_instructions(name, units) for units in UNITS},
         "guides": guides(),
+        "starters": starters.as_json(),
         "printer": printer.read_text() if printer.is_file() else None,
     }
 
