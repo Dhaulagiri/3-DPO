@@ -1,3 +1,4 @@
+import base64
 import json
 import re
 import subprocess
@@ -6,7 +7,7 @@ import sys
 import pytest
 from PIL import Image, ImageDraw
 
-from threedpo import outlines
+from threedpo import outlines, starters
 from threedpo.design import build, run_design
 from threedpo.params import expect_is_parametric, extract
 from threedpo.template import PART_TEMPLATE, app_instructions, color_guide, picture_guide, sculpt_guide
@@ -121,6 +122,10 @@ def test_the_app_can_ask_for_its_templates_as_json():
     assert templates["instructions"] == {"imperial": app_instructions("tray"), "metric": app_instructions("tray", "metric")}
     assert templates["guides"] == {"COLOR-GUIDE.md": color_guide(), "PICTURE-GUIDE.md": picture_guide(), "SCULPT-GUIDE.md": sculpt_guide()}
     assert "[printer]" in templates["printer"]
+    assert [starter["id"] for starter in templates["starters"]] == list(starters.NAMES)
+    for starter in templates["starters"]:
+        assert starter["name"] and starter["code"] == starters.script(starter["id"]).read_text()
+        assert base64.b64decode(starter["picture"]) == starters.picture(starter["id"]).read_bytes()
 
 
 def test_the_apps_instructions_send_an_agent_with_a_picture_to_its_guide():
