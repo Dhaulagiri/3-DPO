@@ -53,6 +53,46 @@ import Testing
         #expect(notes.relevant(to: mine).map(\.text) == (8..<20).reversed().map(String.init))
     }
 
+    @Test func aFitTestPieceIsRememberedAndItsAnswerIsOneNote() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let design = UUID(), notes = PrintNotes(file: file)
+        notes.sent(SentFitTest(print: print(), parameter: "LID_CLEARANCE", clearances: [0.1, 0.15, 0.2, 0.25, 0.3]), of: design)
+        #expect(notes.lastSent(of: design) == nil, "it is not the design's print")
+        #expect(PrintNotes(file: file).lastFitTest(of: design)?.answer == nil)
+        #expect(!notes.answer(.fits(5), of: design) && !notes.answer(.fits(0), of: UUID()) && notes.notes.isEmpty)
+
+        #expect(notes.answer(.fits(3), of: design))
+        #expect(notes.notes.map(\.fit) == [FitResult(.fits, clearance: 0.25)])
+        #expect(notes.notes.first?.print.clearances == ["LID_CLEARANCE": 0.25])
+        // Another answer about the same piece takes the place of the first.
+        #expect(notes.answer(.allTooTight, of: design))
+        #expect(notes.notes.map(\.fit) == [FitResult(.tooTight, clearance: 0.3)])
+
+        let again = PrintNotes(file: file)
+        #expect(again.notes == notes.notes && again.lastFitTest(of: design)?.answer == .allTooTight)
+    }
+
+    @Test func aFileFromBeforeFitTestPiecesIsRead() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(#"{"notes": [], "sent": []}"#.utf8).write(to: file)
+        let notes = PrintNotes(file: file)
+        #expect(notes.problem == nil && notes.lastFitTest(of: UUID()) == nil)
+    }
+
+    @Test func theNextFitTestPieceBeginsWhereThisOneEnded() {
+        func next(_ clearances: [Double], _ answer: SentFitTest.Answer) -> Double? {
+            SentFitTest(print: print(), parameter: "A_CLEARANCE", clearances: clearances, answer: answer).nextMiddle
+        }
+        #expect(next([0.1, 0.15, 0.2, 0.25, 0.3], .allTooTight) == 0.45, "0.35 to 0.55")
+        #expect(next([0.35, 0.4, 0.45, 0.5, 0.55], .allTooTight) == 0.7, "0.5 to 0.9")
+        #expect(next([0.35, 0.4, 0.45, 0.5, 0.55], .allTooLoose) == 0.2, "0.1 to 0.3")
+        #expect(next([1, 1.1, 1.2, 1.3, 1.4], .allTooLoose) == 0.7)
+        #expect(next([0.1, 0.15, 0.2, 0.25, 0.3], .allTooLoose) == 0, "0 to 0.2")
+        #expect(next([0, 0.05, 0.1, 0.15, 0.2], .allTooLoose) == nil)
+        #expect(next([0.1, 0.15, 0.2, 0.25, 0.3], .fits(1)) == nil)
+    }
+
     @Test func aFileThatCannotBeReadIsLeftAloneUntilTheNotesAreDeleted() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)

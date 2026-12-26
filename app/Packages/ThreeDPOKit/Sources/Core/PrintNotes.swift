@@ -36,11 +36,7 @@ public struct SentPrint: Codable, Hashable, Sendable {
         for name in summary.filaments.map(\.shortName) where !filaments.contains(name) {
             filaments.append(name)
         }
-        let clearances = state.parameters.compactMap { parameter -> (String, Double)? in
-            guard parameter.name.wholeMatch(of: /([A-Z0-9_]*_)?CLEARANCE/) != nil, parameter.unit == nil || parameter.unit == "mm",
-                  let value = parameter.value.number else { return nil }
-            return (parameter.name, value)
-        }
+        let clearances = state.parameters.filter(\.isClearance).compactMap { parameter in parameter.value.number.map { (parameter.name, $0) } }
         self.init(
             date: date, design: state.title, printer: printer.model, nozzle: printer.nozzle,
             filament: filaments.isEmpty ? printer.filament : filaments.joined(separator: ", "),
@@ -102,6 +98,8 @@ public final class PrintNotes {
         /// The last print sent of each design, so that a note can be added when the design is opened
         /// again, by which time it may have been printed.
         var sent: [UUID: SentPrint] = [:]
+        /// The last fit test piece sent of each design. `nil` in a file from before there were any.
+        var fitTests: [UUID: SentFitTest]?
     }
 
     /// As many of the designs that were sent as are remembered.
@@ -146,6 +144,38 @@ public final class PrintNotes {
     }
 
     public func lastSent(of design: UUID) -> SentPrint? { contents.sent[design] }
+
+    // MARK: fit test pieces
+
+    /// Remembers that a fit test piece of a design was handed to Bambu Connect, in place of the last
+    /// one, so that the user can say which piece fitted when the design is opened again.
+    public func sent(_ test: SentFitTest, of design: UUID) {
+        var changed = contents, tests = changed.fitTests ?? [:]
+        tests[design] = test
+        if tests.count > Self.mostSent, let oldest = tests.min(by: { $0.value.print.date < $1.value.print.date }) { tests[oldest.key] = nil }
+        changed.fitTests = tests
+        if !save(changed) { contents = changed }
+    }
+
+    public func lastFitTest(of design: UUID) -> SentFitTest? { contents.fitTests?[design] }
+
+    /// Keeps what the user said of the last fit test piece, and notes it for later designs in place of
+    /// what they said of the same one before. Says whether it was saved; `problem` says why not.
+    @discardableResult
+    public func answer(_ answer: SentFitTest.Answer, of design: UUID, at date: Date = .now) -> Bool {
+        guard var test = lastFitTest(of: design), let result = test.result(of: answer) else { return false }
+        let earlier = contents.notes, print = test.print
+        test.print.clearances = [test.parameter: result.clearance]
+        test.answer = answer
+        // The answer is shown while the app is open, saved or not. The note saves it with itself.
+        contents.fitTests?[design] = test
+        contents.notes.removeAll { $0.print == print }
+        guard record(result, of: test.print, at: date) else {
+            contents.notes = earlier
+            return false
+        }
+        return true
+    }
 
     // MARK: notes
 
