@@ -118,7 +118,8 @@ def _cubic_points(p0, p1, p2, p3, tolerance: float) -> np.ndarray:
 def _arc_points(arc: Arc, tolerance: float) -> np.ndarray:
     radius = max(np.linalg.norm(arc.along), np.linalg.norm(arc.across))
     step = min(TURN, 2 * math.sqrt(2 * tolerance / radius)) if radius > 0 else TURN
-    count = min(2000, max(1, math.ceil(abs(arc.sweep) / step)))
+    # In fours, so that a whole circle has a point at each side and is as wide as it says.
+    count = min(2000, 4 * max(1, math.ceil(abs(arc.sweep) / step / 4)))
     t = arc.start + arc.sweep * np.arange(1, count + 1)[:, None] / count
     points = arc.centre + np.cos(t) * arc.along + np.sin(t) * arc.across
     points[-1] = arc.end

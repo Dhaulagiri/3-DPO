@@ -37,7 +37,7 @@ LARGEST_READ = 4000  # a larger picture is made this size along its long side be
 SPECK_FRACTION = 0.0005  # a piece smaller than this share of the largest is a speck
 SPECK_MM2 = 0.3  # and so is one smaller than this
 DRAWN_SPECK_MM2 = 0.01  # in a drawing nothing is there by accident, so only what no nozzle can print
-DRAWN_SIMPLIFY = 0.005  # mm that a drawing's outline may stray from its curves to save points
+DRAWN_SIMPLIFY = 0.002  # mm that a drawing's outline may stray from its curves to save points
 TOUCHING = 0.004  # mm that parts which only touch are drawn in by
 MAX_DRAWN_POINTS = 200_000
 
