@@ -342,6 +342,31 @@ import TestSupport
         }
     }
 
+    /// Where the object is cut is in the document, and in one saved without its history. One that says
+    /// what the app never writes is reported.
+    @Test func whereTheObjectIsCutIsKeptAndLookedAt() throws {
+        editor.agentTurn("clip", code: clip)
+        #expect(try open(try save()).split == nil)
+        let choice = SplitChoice(cuts: [SplitCut(.z, at: 4), SplitCut(.x, at: 12.5)], pegs: .tight)
+        #expect(choice.cuts.map(\.axis) == [.x, .z])
+        package.setSplit(choice)
+        let url = try save(), file = url.appending(path: PackageLayout.split)
+        #expect(try open(url).split == choice)
+        #expect(try DesignPackage(fileWrapper: package.fileWrapperWithoutHistory()).split == choice)
+
+        let many = (0..<13).map { SplitCut(.x, at: Double($0) * 10) }
+        for wrong in [[], [SplitCut(.x, at: 1), SplitCut(.x, at: 1)], [SplitCut(.x, at: 1e9)], many, many.prefix(4) + [SplitCut(.y, at: 0), SplitCut(.y, at: 9), SplitCut(.z, at: 9)]] {
+            try JSONEncoder().encode(SplitChoice(cuts: wrong)).write(to: file)
+            #expect(throws: DesignPackageError.damaged(file: PackageLayout.split)) { try self.open(url) }
+        }
+        for text in [#"{"cuts": [{"axis": "w", "at": 1}], "pegs": "normal"}"#, ##"{"cuts": [{"axis": "x", "at": "#nan"}], "pegs": "normal"}"##, "[]"] {
+            try Data(text.utf8).write(to: file)
+            #expect(throws: DesignPackageError.damaged(file: PackageLayout.split)) { try self.open(url) }
+        }
+        package.setSplit(nil)
+        #expect(try open(try save()).split == nil)
+    }
+
     /// The next save would otherwise write the history without what could not be read.
     @Test func aHistoryFolderThatCannotBeReadIsReported() throws {
         editor.agentTurn("clip", code: clip)

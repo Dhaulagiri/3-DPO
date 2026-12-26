@@ -47,6 +47,8 @@ public final class DesignPackage {
     /// What is kept of each, by file name. One that was taken off the print stays here while the
     /// document is open, so that undoing brings it back, and is not written.
     var addedData: [AddedDesign.ID: [String: Data]] = [:]
+    /// Where the object is cut into pieces to be printed, if it is.
+    public internal(set) var split: SplitChoice?
     /// Kept as wrappers so that opening a document does not read its meshes.
     var cache: [Iteration.ID: [String: FileWrapper]] = [:]
     /// The tree that was last read or written, edited in place by `fileWrapper()`.
@@ -239,6 +241,14 @@ public final class DesignPackage {
     public func setAdded(_ designs: [AddedDesign]) {
         guard added != designs else { return }
         added = designs
+        onChange?(.details)
+    }
+
+    /// Cuts the object into pieces when it is printed, or prints it in one piece with `nil`. The code
+    /// stays the whole object.
+    public func setSplit(_ split: SplitChoice?) {
+        guard self.split != split else { return }
+        self.split = split
         onChange?(.details)
     }
 

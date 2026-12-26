@@ -95,6 +95,12 @@ extension DesignPackage {
             }
             for design in added { addedData[design.id] = try files(in: PackageLayout.added(design.id)) }
         }
+        // Nor of this, before an object could be split.
+        if root.child(PackageLayout.split) != nil {
+            let choice = try decode(SplitChoice.self, data(PackageLayout.split), from: PackageLayout.split)
+            guard choice.isPossible else { throw DesignPackageError.damaged(file: PackageLayout.split) }
+            split = SplitChoice(cuts: choice.cuts, pegs: choice.pegs)
+        }
         tree = root
     }
 
@@ -116,6 +122,7 @@ extension DesignPackage {
         let conversation = try transcript.reduce(into: Data()) { $0 += try Self.lineEncoder.encode($1) + Data("\n".utf8) }
         let attribution = try sourceAttribution.map { try Self.encoder.encode($0) }
         let addedIndex = try added.isEmpty ? nil : Self.encoder.encode(added)
+        let cuts = try split.map { try Self.encoder.encode($0) }
 
         let root = tree ?? FileWrapper(directoryWithFileWrappers: [:])
         // These change under the same name, so they are always written. `FileWrapper` would
@@ -126,6 +133,7 @@ extension DesignPackage {
         root.put(index, at: PackageLayout.historyIndex)
         root.put(printerSettings.map { Data($0.utf8) }, at: PackageLayout.printer)
         root.put(attribution, at: PackageLayout.sourceAttribution)
+        root.put(cuts, at: PackageLayout.split)
         writeQuickLook(to: root)
 
         // These never change under one name, so what is there already is left to be linked.
@@ -148,6 +156,7 @@ extension DesignPackage {
         let copy = DesignPackage(code: code, printerSettings: printerSettings)
         copy.sourceAttribution = sourceAttribution
         copy.sourceData = sourceData
+        copy.split = split
         copy.added = added
         copy.addedData = addedData.filter { id, _ in added.contains { $0.id == id } }
         let wrapper = try copy.fileWrapper()
