@@ -120,7 +120,11 @@ Look at each picture the user gives you before anything else: open it with the R
 uv run 3dpo trace <name> <picture> --width 50      # or --height
 ```
 
-This writes `designs/<name>/<picture>.outline.json` beside `part.py` and says how many pieces and holes it found. After that the design no longer needs the picture. If the count is not what the picture shows, because it took the background, lost a thin line or kept specks, run it again with `--invert` or another `--threshold` (0 black to 1 white). Read the outline in `part.py`:
+This writes `designs/<name>/<picture>.outline.json` beside `part.py` and says how many pieces and holes it found. After that the design no longer needs the picture. If the count is not what the picture shows, because it took the background, lost a thin line or kept specks, run it again with `--invert` or another `--threshold` (0 black to 1 white).
+
+If the user has the logo as an SVG, trace the SVG: its own outlines are exact. Overlapping shapes are joined and white on top cuts; `--threshold` cuts lighter colours too, and `--transparency shape` takes everything drawn. Read the whole line it prints, which says what was left out or joined. If it refuses the SVG, because of text or an embedded picture for example, tell the user what it said, and trace a PNG of it if they have one.
+
+Read the outline in `part.py`:
 
 ```python
 from build123d import *

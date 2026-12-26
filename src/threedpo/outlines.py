@@ -12,7 +12,8 @@ data file, and the design reads that, not the picture:
         extrude(amount=THICKNESS)
 
 The picture is only read, by Pillow, and nothing in it is run. A picture of more than MAX_PIXELS
-pixels is refused before it is decoded.
+pixels is refused before it is decoded. An SVG has outlines of its own, which `svg.py` reads as they
+are, without pixels.
 """
 
 import json
@@ -34,6 +35,11 @@ WORKING_MM = 0.04  # the size of a pixel the outline is traced at, once its size
 WORKING_PIXELS = 3000  # but never more than this along the long side
 LARGEST_READ = 4000  # a larger picture is made this size along its long side before it is traced
 SPECK_FRACTION = 0.0005  # a piece smaller than this share of the largest is a speck
+SPECK_MM2 = 0.3  # and so is one smaller than this
+DRAWN_SPECK_MM2 = 0.01  # in a drawing nothing is there by accident, so only what no nozzle can print
+DRAWN_SIMPLIFY = 0.005  # mm that a drawing's outline may stray from its curves to save points
+TOUCHING = 0.004  # mm that parts which only touch are drawn in by
+MAX_DRAWN_POINTS = 200_000
 
 
 class TraceError(ValueError):
@@ -141,7 +147,7 @@ def faces(path: str | Path, width: float | None = None, height: float | None = N
 def trace(
     picture: str | Path, width: float | None = None, height: float | None = None, *,
     threshold: float | None = None, invert: bool = False, transparency: str = "auto",
-    min_area: float = 0.3, smooth: float = 0.15, simplify: float = 0.03,
+    min_area: float | None = None, smooth: float = 0.15, simplify: float | None = None,
 ) -> tuple[Outline, str]:
     """Traces a picture and returns the outline, `width` or `height` mm across, and a sentence on
     what was traced.
@@ -155,6 +161,11 @@ def trace(
       and "ignore" puts the picture on white first.
     - `min_area` in mm2: smaller pieces and holes are dropped. `smooth` in mm evens out the
       edge, and `simplify` in mm is how far the outline may stray from it to save points.
+
+    An SVG gives its own outlines. Its background is the colour that fills it to the edge, or white
+    if none does; what is near that colour cuts what is under it. `transparency` as "shape" takes
+    everything drawn, whatever its colour. `threshold` parts light from dark, and there is nothing
+    to `smooth`.
     """
     if (width is None) == (height is None):
         raise TraceError("Give the outline's width or its height in mm, not both.")
@@ -164,6 +175,13 @@ def trace(
         raise TraceError("The threshold is between 0 and 1.")
     if transparency not in ("auto", "shape", "ignore"):
         raise TraceError("transparency is auto, shape or ignore.")
+    from . import svg  # here, because a design that only loads an outline has no use for it
+
+    if svg.is_svg(Path(picture)):
+        return _drawn(svg.read(Path(picture), threshold, invert, transparency), Path(picture).name, width, height,
+                      DRAWN_SPECK_MM2 if min_area is None else min_area, DRAWN_SIMPLIFY if simplify is None else simplify)
+    min_area = SPECK_MM2 if min_area is None else min_area
+    simplify = 0.03 if simplify is None else simplify
     image = read_picture(Path(picture))
     values, level, what = _shape_values(image, threshold, invert, transparency)
 
@@ -183,15 +201,52 @@ def trace(
     if not shapes:
         raise TraceError(f"Everything traced in {Path(picture).name} was smaller than {min_area:g} mm2.")
 
-    outline = Outline(shapes, Path(picture).name)
+    outline = _centred(shapes, Path(picture).name).scaled(width, height)
+    return outline, _summary(what, outline)
+
+
+def _drawn(drawing, name: str, width: float | None, height: float | None, min_area: float, simplify: float) -> tuple[Outline, str]:
+    """The outline of a drawing that `svg.read` has read, at the size asked for."""
+    x, y, right, bottom = drawing.region.bounds()
+    mm = _factor(right - x, bottom - y, width, height)
+    # Every ring is one piece's edge or one of its holes; y goes up from here on.
+    pieces = [sorted((ring * [mm, -mm] for ring in part.to_polygons()), key=lambda ring: -abs(_area(ring)))
+              for part in _parted(drawing.region, TOUCHING / mm).decompose()]
+    rings = [ring for piece in pieces for ring in piece]
+    kept = [[piece[0], *(hole for hole in piece[1:] if abs(_area(hole)) >= min_area)] for piece in pieces if abs(_area(piece[0])) >= min_area]
+    shapes = _shapes(kept, simplify)
+    if not shapes:
+        raise TraceError(f"Everything traced in {name} was smaller than {min_area:g} mm2.")
+    if sum(len(ring) for shape in shapes for ring in (shape.outer, *shape.holes)) > MAX_DRAWN_POINTS:
+        raise TraceError(f"{name} is too detailed for a part at this size. Trace a PNG picture of it instead.")
+    outline = _centred(shapes, name).scaled(width, height)
+    notes = ["These are the drawing's own outlines.", *drawing.notes]
+    if dropped := len(rings) - sum(1 + len(shape.holes) for shape in shapes):
+        notes.append(f"{dropped} piece{'s' if dropped != 1 else ''} or hole{'s' if dropped != 1 else ''} smaller than {min_area:g} mm2 "
+                     f"{'were' if dropped != 1 else 'was'} left out.")
+    return outline, " ".join([_summary(drawing.what, outline), *notes])
+
+
+def _parted(region, gap: float):
+    """The region with parts that meet only in a point, like the tips of a star with a hollow
+    middle, drawn in by `gap`, so that they are apart: no solid can hold together there."""
+    from manifold3d import JoinType
+
+    drawn_in, let_out = (region.offset(by, JoinType.Miter, 10) for by in (-gap, gap))
+    return region if drawn_in.num_contour() == region.num_contour() == let_out.num_contour() or drawn_in.is_empty() else drawn_in
+
+
+def _centred(shapes: list[Shape], name: str) -> Outline:
+    outline = Outline(shapes, name)
     centre = (outline._low + outline._high) / 2
-    outline = Outline([Shape(s.outer - centre, [h - centre for h in s.holes]) for s in shapes], outline.picture)
-    outline = outline.scaled(width, height)
-    pieces = f"{len(shapes)} piece{'s' if len(shapes) != 1 else ''}"
+    return Outline([Shape(s.outer - centre, [h - centre for h in s.holes]) for s in shapes], name)
+
+
+def _summary(what: str, outline: Outline) -> str:
+    pieces = f"{len(outline.shapes)} piece{'s' if len(outline.shapes) != 1 else ''}"
     holes = f"{outline.holes} hole{'s' if outline.holes != 1 else ''}"
-    summary = (f"Traced {what} of {outline.picture}: {pieces} with {holes}, "
-               f"{outline.width:.2f} x {outline.height:.2f} mm, covering {outline.area:.1f} mm2.")
-    return outline, summary
+    return (f"Traced {what} of {outline.picture}: {pieces} with {holes}, "
+            f"{outline.width:.2f} x {outline.height:.2f} mm, covering {outline.area:.1f} mm2.")
 
 
 def read_picture(path: Path) -> Image.Image:
@@ -208,7 +263,7 @@ def read_picture(path: Path) -> Image.Image:
         raise TraceError(f"There is no picture at {path}.") from None
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
         names = ", ".join(FORMATS)
-        raise TraceError(f"{path.name} could not be read as a picture. It can be in {names}.") from None
+        raise TraceError(f"{path.name} could not be read as a picture. It can be in {names} or SVG.") from None
     return upright
 
 
