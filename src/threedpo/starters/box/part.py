@@ -11,15 +11,15 @@ HEIGHT = 38.1  # 19.05..101.6, without the lid
 
 WALL = 2.032  # 1.27..3.81, and the floor and the lid
 CORNER_RADIUS = 6.35  # 2.54..12.7
-LID_GAP = 0.254  # 0.127..0.381, around the lid's rim, so more is looser
+LID_CLEARANCE = 0.254  # 0.127..0.381, around the lid's rim, so more is looser
 
 apart = 6  # between the box and its lid on the printer
 inner_radius = max(CORNER_RADIUS - WALL, 1)
 rim_height = 6
 rim_wall = 1.6
-rim_length = LENGTH - 2 * WALL - 2 * LID_GAP
-rim_width = WIDTH - 2 * WALL - 2 * LID_GAP
-rim_radius = inner_radius - LID_GAP
+rim_length = LENGTH - 2 * WALL - 2 * LID_CLEARANCE
+rim_width = WIDTH - 2 * WALL - 2 * LID_CLEARANCE
+rim_radius = inner_radius - LID_CLEARANCE
 rim_inner_radius = max(rim_radius - rim_wall, 0.4)
 groove = 0.4 * WALL  # off both edges where the box and its lid meet, for a fingernail
 
