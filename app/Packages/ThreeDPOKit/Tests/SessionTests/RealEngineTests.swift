@@ -245,4 +245,54 @@ enum Toolkit {
         #expect((try? Data(contentsOf: file.file))?.isEmpty == false)
         await session.close()
     }
+
+    /// The whole way with the toolkit itself: another design's document is read, its code is built by
+    /// the worker for this design's printer, what is kept of it is what the worker's slicing reads, and
+    /// both stand where its layout puts them.
+    @Test(.enabled(if: Toolkit.isUsable, Toolkit.missing))
+    func aSavedDesignIsBuiltByTheRealEngineAndPrintedWithThisOne() async throws {
+        let slicer = try StandInSlicer(toolkit: Toolkit.repository, configuration: Toolkit.configuration)
+        defer { slicer.remove() }
+        let (session, undo, folder) = try session("block-claude", slicer: slicer)
+        let (other, _, otherFolder) = try self.session("block-claude", slicer: slicer)
+        defer { for folder in [folder, otherFolder] { try? FileManager.default.removeItem(at: folder) } }
+        for design in [session, other] { design.send(Prompt(firstPrompt)) }
+        try await settle(session)
+        try await settle(other)
+        var blue = try #require(other.printer)
+        blue.colour = "#2F5FD0"
+        other.setPrinter(blue)
+        try await settle(other)
+        let alone = try #require(session.state.sliceSummary), size = try #require(session.state.size)
+
+        let file = folder.appending(component: "Lid.3dpo")
+        let saved = try other.package.fileWrapper()
+        saved.addRegularFile(withContents: try JSONEncoder().encode(other.record), preferredFilename: PackageLayout.session)
+        try saved.write(to: file, options: .atomic, originalContentsURL: nil)
+        await other.close()
+
+        session.printWith(file)
+        try await settle(session)
+        let state = session.state
+        let lid = try #require(state.added.first, "\(state.addProblem ?? "not added")")
+        #expect(lid.name == "Lid" && lid.size == size && lid.filaments.map(\.colour) == ["#2F5FD0"] && lid.origin == other.record.workingFolder)
+        #expect(state.addedMeshes[lid.id]?.triangleCount == state.mesh?.triangleCount)
+        // Beside the design and clear of it, as the toolkit lays them out.
+        let offset = try #require(state.addedPlacement?.first?.offsets.first)
+        #expect(state.bedProblem == nil && state.addedPlacement?.first?.fits == 1)
+        #expect(abs(Double(offset.x)) >= size[0] || abs(Double(offset.y)) >= size[1], "\(offset)")
+        let together = try #require(state.sliceSummary, "\(state.activity)")
+        #expect(state.sliceIsCurrent && together.others == [PrintedOther(name: "Lid", copies: 1, id: lid.id)])
+        #expect(together.filaments.count == 2 && together.filaments.last?.colour == "#2F5FD0" && together.grams > alone.grams, "\(together.filaments)")
+        #expect((try? Data(contentsOf: #require(state.printFile).file))?.isEmpty == false)
+
+        session.setCount(2, ofAdded: lid.id)
+        try await settle(session)
+        #expect(state.addedPlacement?.first?.offsets.count == 2 && state.sliceSummary?.others?.first?.copies == 2)
+        undo.undo()
+        undo.undo()
+        try await settle(session)
+        #expect(state.added.isEmpty && state.sliceSummary?.others == nil && state.sliceIsCurrent)
+        await session.close()
+    }
 }
