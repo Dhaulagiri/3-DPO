@@ -86,19 +86,19 @@ macOS asks for your password or Touch ID, perhaps twice. 3-DPO then opens and cl
 
 `scripts/acceptance.sh claude|codex <report-folder>` runs these steps inside the app with a live agent; `--rehearse` plays the agent's part with a stand-in. A live run uses your own Claude or Codex plan.
 
-1. New design from the prompt "A small-parts tray, 100 x 60 x 25 mm, with three compartments." The part appears, every check passes, and time, grams and meters show.
+1. New design from the prompt "A small-parts tray, 100 x 60 x 25 mm, with three compartments." The design appears, every check passes, and time, grams and meters show.
 2. Raise one parameter with its stepper. A new iteration appears and the figures update within 3 seconds.
-3. Click a face, choose Ask About This, and ask for a change to that feature. `scripts/acceptance/features.py` checks that the feature changed as asked and that the part's outer size did only what was expected.
+3. Click a face, choose Ask About This, and ask for a change to that feature. `scripts/acceptance/features.py` checks that the feature changed as asked and that the design's outer size did only what was expected.
 4. Go back two iterations. A new iteration appears on top; none is removed.
 5. Undo, then redo.
-6. Save, quit, reopen. History, conversation and the current part are as they were.
+6. Save, quit, reopen. History, conversation and the current design are as they were.
 7. Wait for the print file, then press Send to Bambu Connect with the fake link opener in place. The sliced file exists, and the opener received the right Bambu Connect link.
 8. Open a generated STL and ask for a 2 mm base. Checks pass.
-9. Open a generated part that overhangs and press Turn On Tree Supports. The part is sliced again, the figures say "with supports", the filament goes up, and the overhang check stops warning. No agent turn.
+9. Open a generated design that overhangs and press Turn On Tree Supports. The design is sliced again, the figures say "with supports", the filament goes up, and the overhang check stops warning. No agent turn.
 
 ### Other scripts
 
-- `scripts/viewport-benchmark.sh` measures the 3D view on a dense part from `scripts/viewport-parts`. It needs a screen that is awake.
+- `scripts/viewport-benchmark.sh` measures the 3D view on a dense object from `scripts/viewport-parts`. It needs a screen that is awake.
 - `scripts/quicklook.sh` checks that the Finder can draw, preview and open a saved design.
 - `scripts/unregister.sh` takes a built copy of the app off the Mac's lists again.
 - `scripts/release.sh` makes a release: `scripts/release-build.sh` builds the app, `scripts/release-notarize.sh` has it notarized and puts it in a disk image, and Sparkle offers it to installed copies; see [release.md](release.md).

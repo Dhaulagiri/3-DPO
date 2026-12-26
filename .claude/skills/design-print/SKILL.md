@@ -1,17 +1,17 @@
 ---
 name: design-print
-description: Design a 3D-printable part from a description, check it, slice it for the user's Bambu Lab printer, and hand it to Bambu Connect for printing. Use when the user asks to design, model, make or print a physical part or object.
+description: Design a 3D-printable object from a description, check it, slice it for the user's Bambu Lab printer, and hand it to Bambu Connect for printing. Use when the user asks to design, model, make or print a physical object or design.
 ---
 
-# Design a part and send it to the printer
+# Design an object and send it to the printer
 
-This project turns a description into a print on the user's Bambu Lab printer without opening a slicer. You write the part as build123d code; the `3dpo` command checks it, slices it, and hands the result to Bambu Connect, where the user clicks Send. Run every command from the project root with `uv run 3dpo ...`.
+This project turns a description into a print on the user's Bambu Lab printer without opening a slicer. You write the design as build123d code; the `3dpo` command checks it, slices it, and hands the result to Bambu Connect, where the user clicks Send. Run every command from the project root with `uv run 3dpo ...`.
 
-A CAD kernel will happily report a wrong part as valid. The checks in this workflow exist to catch that before plastic is used, so do not skip or weaken them.
+A CAD kernel will happily report a wrong object as valid. The checks in this workflow exist to catch that before plastic is used, so do not skip or weaken them.
 
-## 1. Pin down what the part must be
+## 1. Pin down what the object must be
 
-Work out the purpose, the dimensions that matter, and how the part is loaded or attached. If the part must fit an existing object (a cable, a screw, a shelf edge), you need measured numbers: ask for them instead of guessing. Infer everything that does not affect fit, and say what you assumed.
+Work out the purpose, the dimensions that matter, and how the object is loaded or attached. If the object must fit an existing object (a cable, a screw, a shelf edge), you need measured numbers: ask for them instead of guessing. Infer everything that does not affect fit, and say what you assumed.
 
 If the user gave a picture, read "Pictures" below first.
 
@@ -32,7 +32,7 @@ These lines become the user's controls in the 3-DPO app, and they are what makes
 - `size`: the finished bounding box in mm, from the parameters that set the outer dimensions.
 - `volume`: your hand estimate in mm3 (add up the main solids, subtract the main holes), written as arithmetic on the parameters, with a margin: `(0.95 * v, 1.05 * v)`.
 
-Work the formulas out from the requirements, not from the model. An estimate made independently is what catches a part that is the right size but the wrong shape, such as a missing pocket or a boss that became a hole. Written over the parameters, it goes on catching that when a parameter changes. Never adjust `EXPECT` to match the model unless you have found an error in your own arithmetic.
+Work the formulas out from the requirements, not from the model. An estimate made independently is what catches an object that is the right size but the wrong shape, such as a missing pocket or a boss that became a hole. Written over the parameters, it goes on catching that when a parameter changes. Never adjust `EXPECT` to match the model unless you have found an error in your own arithmetic.
 
 ## 3. Model it for printing
 
@@ -40,9 +40,9 @@ Model with build123d from the parameters, and assign the finished shape to `part
 
 - Give it a flat underside that rests on the bed.
 - Keep overhangs to 45 degrees or less. Under a ledge use a chamfer, not a fillet; give round profiles straight sides down to the base.
-- If the part has a front, such as a creature, a sign or a stand, say which side it faces with `FRONT = "-Y"` below `EXPECT`: `"+X"`, `"-X"`, `"+Y"` or `"-Y"`. The app and the preview then show it from there. Otherwise leave the line out.
+- If the object has a front, such as a creature, a sign or a stand, say which side it faces with `FRONT = "-Y"` below `EXPECT`: `"+X"`, `"-X"`, `"+Y"` or `"-Y"`. The app and the preview then show it from there. Otherwise leave the line out.
 - Walls at least 1.2 mm; 2 mm or more for anything that takes load.
-- Layers bond weakly to each other. Orient the part so hooks, clips and snap arms flex along the layers, not across them.
+- Layers bond weakly to each other. Orient the object so hooks, clips and snap arms flex along the layers, not across them.
 - Clearances for parts that mate: about 0.2 mm per side for a sliding fit, 0.1 mm for a press fit. Small holes print slightly undersized, so add 0.2 mm to a hole's diameter.
 
 **Several colours.** Only when the request needs them. Make one body for each piece of colour, cut each out of the one it sits in so that they touch and never overlap, and gather them:
@@ -55,11 +55,11 @@ part = Compound(children=[body, eyes])
 - Write `Compound(children=[...])`; without `children=` the names and colours are lost. Cutting, joining and mirroring lose them too, so set the label and colour last.
 - Read `src/threedpo/templates/COLOR-GUIDE.md` before you design or change anything in more than one colour. It has layouts that cost little.
 - At most four colours, one for each slot of the AMS, and fewer if the request allows. Bodies in the same colour share a filament.
-- If you know which filaments are loaded in the printer, for instance because the 3-DPO app listed them, take the colours from those, with their `#RRGGBB` exactly, so the print uses what is loaded. A colour that is not loaded is allowed; tell the user to load it before printing. A part in one piece takes its colour from `colour = "#RRGGBB"` under `[defaults]` in its `printer.toml`.
-- Every layer with two colours in it costs about one change of filament, and every change half a gram to a gram and one and a half to two minutes. A band right across the part costs one change however tall it is, so stack the colours in bands, keep details such as a face or lettering within a few shared layers, and start and end each colour where a layer starts. The same colour spread up a tall side costs hours. Read `designs/bumblebee` for how: it takes an hour and a half with 23 changes, just over the 20 above which the check `colour changes` warns, and with wings that share 8 mm more of its height with the head it took 2 hours 40 minutes with 63. After a build read the check `colour changes`, which counts the changes and names the piece that costs most. If it warns, rework the layout, or if the request needs it, tell the user what it costs and offer a cheaper layout.
+- If you know which filaments are loaded in the printer, for instance because the 3-DPO app listed them, take the colours from those, with their `#RRGGBB` exactly, so the print uses what is loaded. A colour that is not loaded is allowed; tell the user to load it before printing. An object in one piece takes its colour from `colour = "#RRGGBB"` under `[defaults]` in its `printer.toml`.
+- Every layer with two colours in it costs about one change of filament, and every change half a gram to a gram and one and a half to two minutes. A band right across the object costs one change however tall it is, so stack the colours in bands, keep details such as a face or lettering within a few shared layers, and start and end each colour where a layer starts. The same colour spread up a tall side costs hours. Read `designs/bumblebee` for how: it takes an hour and a half with 23 changes, just over the 20 above which the check `colour changes` warns, and with wings that share 8 mm more of its height with the head it took 2 hours 40 minutes with 63. After a build read the check `colour changes`, which counts the changes and names the piece that costs most. If it warns, rework the layout, or if the request needs it, tell the user what it costs and offer a cheaper layout.
 - A small feature in another colour, such as an eye, costs a change on every layer it passes through: its height sets the cost, not its size. Keep it short, or show it by shape alone.
-- Eyes, spots and lettering are inlays in a face that shows, at least 0.6 mm deep and with no line under 0.8 mm wide. Do not wrap a part in a thin shell of colour.
-- `EXPECT` is about the whole part. Leave out `solids`.
+- Eyes, spots and lettering are inlays in a face that shows, at least 0.6 mm deep and with no line under 0.8 mm wide. Do not wrap an object in a thin shell of colour.
+- `EXPECT` is about the whole object. Leave out `solids`.
 
 When you change one copy of a repeated feature, such as one hole of four, give that copy its own parameter: either an absolute value (`CENTER_BOSS_HEIGHT = 12`) or an offset (`CENTER_BOSS_EXTRA = 4`) with a `lower_case` derived value. Do not write `BOSS_HEIGHT + 4` in the model.
 
@@ -73,11 +73,11 @@ uv run 3dpo build <name>
 
 This exports `designs/<name>/out/part.step` and `part.stl`, runs the checks, and draws `out/preview.png`. Then:
 
-- A part too big for the printer's build volume is not built at all: the error gives its size and the printer's. Make it smaller.
+- An object too big for the printer's build volume is not built at all: the error gives its size and the printer's. Make it smaller.
 - Read every line of the check report. Fix every `FAIL`. Fix each `WARN` or decide why it is acceptable and tell the user.
 - Open `out/preview.png` with the Read tool. It shows top, front and right views with millimetre axes, plus an isometric view, or one from the front if the design marks it. Compare it feature by feature against the request: are the holes where they should be, is anything missing, mirrored or upside down?
 
-Repeat steps 3 and 4 until the part is right.
+Repeat steps 3 and 4 until the design is right.
 
 ## 5. Slice
 
@@ -90,7 +90,7 @@ uv run 3dpo slice <name> --set enable_support=1
 
 The printer, nozzle, build plate and default filament come from `printer.toml`. `uv run 3dpo presets` lists the filaments and processes available. `--set` overrides any slicer setting by its Bambu Studio key; an unknown key gets suggestions. The default filament is whatever `printer.toml` names, so if the user mentions a different material, pass `--filament`.
 
-For a design in several colours the slicer also reports each filament's use, the number of changes, and how much of the filament is wasted on them. Tell the user the waste. Such a design is sliced with `flush_into_infill` on: part of what is purged goes into the part's infill. That saves little, so it does not replace a layout with few changes. If the walls are transparent and the mixed colours inside would show, turn it off with `--set flush_into_infill=0`.
+For a design in several colours the slicer also reports each filament's use, the number of changes, and how much of the filament is wasted on them. Tell the user the waste. Such a design is sliced with `flush_into_infill` on: part of what is purged goes into the object's infill. That saves little, so it does not replace a layout with few changes. If the walls are transparent and the mixed colours inside would show, turn it off with `--set flush_into_infill=0`.
 
 ## 6. Show the user, then hand off
 
@@ -142,9 +142,9 @@ part = model.part
 - Stencil: the shape cut through a sheet 1.2 to 2 mm thick with a margin round it. Say which islands, such as the middle of an O, would fall out, and leave bridges if the user wants them.
 - Cookie cutter: a wall 0.8 to 1.2 mm thick and 12 to 15 mm tall along the outer edge, with a flange at the top for the hand. Small holes and details of the picture do not cut.
 
-**A photo of an object** to copy or replace, such as a broken clip or a bracket. Do not trace a photo. Look for something of known size in it: a ruler, a coin (a US quarter is 24.26 mm across, a 1 euro coin 23.25 mm) or a card (85.60 x 53.98 mm). A photo is foreshortened, so sizes taken from it are rough. Ask the user for the one or two measurements that decide whether the part fits, such as a hole's diameter or the gap a clip grips, rather than guessing them. Take the rest from the photo, and say which sizes you measured from it and which you assumed.
+**A photo of an object** to copy or replace, such as a broken clip or a bracket. Do not trace a photo. Look for something of known size in it: a ruler, a coin (a US quarter is 24.26 mm across, a 1 euro coin 23.25 mm) or a card (85.60 x 53.98 mm). A photo is foreshortened, so sizes taken from it are rough. Ask the user for the one or two measurements that decide whether the object fits, such as a hole's diameter or the gap a clip grips, rather than guessing them. Take the rest from the photo, and say which sizes you measured from it and which you assumed.
 
-**A sketch with sizes written on it.** Use the written sizes, not the proportions of the drawing where the two disagree. Ask about any size the part needs that is missing or that you cannot read, and do not guess those.
+**A sketch with sizes written on it.** Use the written sizes, not the proportions of the drawing where the two disagree. Ask about any size the design needs that is missing or that you cannot read, and do not guess those.
 
 Give sizes to the user in the units they use.
 
@@ -159,6 +159,6 @@ The first build in a sandbox takes about ten seconds longer than later ones, whi
 
 ## Limits
 
-- One part per design, in as many filaments as the AMS has slots. An imported mesh is in one.
+- One object per design, in as many filaments as the AMS has slots. An imported mesh is in one.
 - Nothing in several colours has been printed yet, or sent through Bambu Connect.
-- Dimensional accuracy is unproven until a part is printed and measured. For anything that must fit, suggest a quick test print of the mating feature first.
+- Dimensional accuracy is unproven until an object is printed and measured. For anything that must fit, suggest a quick test print of the mating feature first.

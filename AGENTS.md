@@ -1,8 +1,8 @@
 # 3-DPO
 
-Design a part in build123d, slice it for a Bambu Lab printer without the slicer GUI, and hand it to Bambu Connect.
+Design anything in build123d, slice it for a Bambu Lab printer without the slicer GUI, and hand it to Bambu Connect.
 
-- To design or print a part, read `.claude/skills/design-print/SKILL.md` and follow it step by step. It is written for any agent, not only Claude.
+- To design or print something, read `.claude/skills/design-print/SKILL.md` and follow it step by step. It is written for any agent, not only Claude.
 - Designs live in `designs/<name>/part.py`; everything under `designs/<name>/out/` is generated.
 - Run the tests with `uv run pytest`.
 - Tool versions are in `mise.toml` (Node in `site/.node-version`); `mise install` gets them. Change a version there, not on its own somewhere else.
@@ -37,7 +37,7 @@ Each of these is easy to break from inside one file, and most were broken more t
 | No file is read as a mapping, and only `DesignPackage+Files.swift` touches a `FileWrapper`'s raw contents. | `ArchitectureTests/FileReadingRulesTests.swift` |
 | A mesh file whose numbers cannot be true is refused when it is read. | `ViewportMesh.init(data:)`, and its tests in `CoreTests` |
 | Every slice is checked against the AMS slots by `too_many_filaments` in `config.py`, and Bambu Studio is never started with more filaments than that. | `headless.run`; `tests/test_project_slice.py`, `tests/test_slicer.py` |
-| The 3D view is fitted to a new part only when the design marks it with `DesignState.meshShownWhole`. | There is no other way to ask for a fit. |
+| The 3D view is fitted to a new design only when the design marks it with `DesignState.meshShownWhole`. | There is no other way to ask for a fit. |
 
 ## Site
 

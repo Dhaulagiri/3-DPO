@@ -63,7 +63,7 @@ A reply to one that did not:
 
 | `kind` | Meaning | What the client does |
 |---|---|---|
-| `build` | The design's own code raised, or made no solid. | Reports "does not build" and keeps the last good part. |
+| `build` | The design's own code raised, or made no solid. | Reports "does not build" and keeps the last good design. |
 | `slice` | The slicer failed. | Reports the message. |
 | `request` | The request was malformed or named something that does not exist. | Treats it as a bug. |
 | `internal` | Anything else. | Reports the message. |
@@ -154,7 +154,7 @@ It is `null` for a design in one filament. If it has bodies, a full build also h
 
 ## The front
 
-A design can say which side of the part is its front, with one line at module level in `part.py`:
+A design can say which side of the object is its front, with one line at module level in `part.py`:
 
 ```python
 FRONT = "-Y"
@@ -164,13 +164,13 @@ It is one of `"+X"`, `"-X"`, `"+Y"` and `"-Y"`: the way the front faces, as a fa
 
 `live` and `full` reply with it as `front`, which is `null` for a design that does not say, and the viewport mesh has it in its header. The design that `import_mesh` writes does not say.
 
-A part with a front is first shown, and drawn in pictures, from 20 degrees to the right of its front, as seen by someone facing it, and 20 degrees above the bed. A part without one is shown from the corner between -Y and +X. "Front", "back", "left" and "right" in the app's standard views and in the text about a spot go by the marked front, and where there is none the front is -Y.
+An object with a front is first shown, and drawn in pictures, from 20 degrees to the right of its front, as seen by someone facing it, and 20 degrees above the bed. An object without one is shown from the corner between -Y and +X. "Front", "back", "left" and "right" in the app's standard views and in the text about a spot go by the marked front, and where there is none the front is -Y.
 
 ## Building
 
-### A part too big for the printer
+### An object too big for the printer
 
-`live` and `full` refuse a part that does not fit the printer's build volume, turned a quarter turn if it fits that way, with a `build` error that gives its size and the printer's: "The part would be 300 x 10 x 5 mm, too big for the printer’s 256 x 256 x 256 mm build volume. Make it smaller." Nothing is written. So a parameter value that would make the part too big is refused like one that does not build, and the app keeps the last part that fit. `live` does without the check when there is no `printer.toml` to say what the printer is.
+`live` and `full` refuse an object that does not fit the printer's build volume, turned a quarter turn if it fits that way, with a `build` error that gives its size and the printer's: "The object would be 300 x 10 x 5 mm, too big for the printer’s 256 x 256 x 256 mm build volume. Make it smaller." Nothing is written. So a parameter value that would make the object too big is refused like one that does not build, and the app keeps the last object that fit. `live` does without the check when there is no `printer.toml` to say what the printer is.
 
 ### `live`
 
@@ -201,7 +201,7 @@ The toolkit's own build: STEP, STL, every check, the viewport mesh, and on reque
 
 `tweaked` says the user has changed parameters since the agent last wrote the code. If the code's `EXPECT` is written as fixed numbers, a size or volume check that then fails is reported with status `stale`, not `fail`.
 
-`project`, which may be left out, is the 3MF project that the part will be sliced from as its designer set it up, as `slice` takes it. The overhang check then goes by the designer's supports instead of those in `printer.toml`, and a warning says to slice with 3-DPO's own settings to add supports.
+`project`, which may be left out, is the 3MF project that the design will be sliced from as its designer set it up, as `slice` takes it. The overhang check then goes by the designer's supports instead of those in `printer.toml`, and a warning says to slice with 3-DPO's own settings to add supports.
 
 | Reply field | |
 |---|---|
@@ -313,7 +313,7 @@ For a mesh design there are no CAD faces. The reply describes the clicked point,
 {"id": 5, "op": "describe", "face": 5, "point": [12.0, 5.0, 10.0], "normal": [0, 0, 1], "spot": true}
 ```
 
-The reply then has one more field, and the others are as they are without it. `spot` is an object, or `null` if the point is more than 0.5 mm away from that face, which happens when the part has been built again since the point was chosen:
+The reply then has one more field, and the others are as they are without it. `spot` is an object, or `null` if the point is more than 0.5 mm away from that face, which happens when the design has been built again since the point was chosen:
 
 | `spot` field | |
 |---|---|
@@ -321,7 +321,7 @@ The reply then has one more field, and the others are as they are without it. `s
 | `normal` | The way the surface faces there, of length 1. For a mesh design it is the request's own, or `null`. |
 | `text` | What the agent is told about the spot, as lines that begin `- `. |
 
-`text` has, for a designed part:
+`text` has, for a designed object:
 
 - the face as in the description above: its number, type, size, place and neighbors, and the body it is on;
 - the position and the way the surface faces there;
@@ -402,7 +402,7 @@ To slice the design's last full build with the process, the filament and the sup
 
 `supports` under `[defaults]` in that file is `none`, `tree` or `normal`, and `none` if it is left out. `full` reads it too: with supports on, its `overhangs` check is `ok`.
 
-A design in more than one filament is sliced with Bambu Studio's `flush_into_infill` on, so that part of what is purged becomes the part's infill. The amount purged at each change is Bambu Studio's own. A design in one filament is sliced without the setting, and a project keeps its designer's choice.
+A design in more than one filament is sliced with Bambu Studio's `flush_into_infill` on, so that part of what is purged becomes the object's infill. The amount purged at each change is Bambu Studio's own. A design in one filament is sliced without the setting, and a project keeps its designer's choice.
 
 To slice a 3MF project as its designer set it up, changing only the machine:
 
@@ -423,7 +423,7 @@ To slice a 3MF project as its designer set it up, changing only the machine:
 | `supports` | What it was sliced with: `none`, `tree` or `normal`. For a project that is its designer's choice. |
 | `filaments` | `[{"slot", "name", "grams", "metres", "colour", "wasted_grams"}]`, one per filament used. `colour` is `#RRGGBB` or `null`. |
 | `filament_changes` | How many times the printer changes filament during the print, 0 for one filament. |
-| `wasted_grams` | How much of `grams` does not end up in the part or its supports: what is flushed out of the nozzle at each change, and the prime tower. What is purged into the infill is in the part, so it is not counted. Each filament's own share is in `filaments`. |
+| `wasted_grams` | How much of `grams` does not end up in the object or its supports: what is flushed out of the nozzle at each change, and the prime tower. What is purged into the infill is in the object, so it is not counted. Each filament's own share is in `filaments`. |
 | `change_seconds` | How much of `seconds` goes on the changes: flushing the nozzle, and the prime tower. |
 | `bodies` | As under "Bodies and filaments". Empty for a project. |
 | `wall_seconds` | How long the slice took. |
@@ -474,7 +474,7 @@ Measure a mesh design as it stands. Changes nothing.
 | Reply field | |
 |---|---|
 | `size`, `volume_mm3`, `triangles`, `bodies` | |
-| `flat_bottom_area_mm2` | Area of the flat face the part rests on. |
+| `flat_bottom_area_mm2` | Area of the flat face the object rests on. |
 | `openings` | `[{"axis", "centre", "diameter"}]`: circular openings found in sections along `x`, `y` and `z`. |
 
 ### `scale`
@@ -488,7 +488,7 @@ Give `factor` or `longest_mm`, not both.
 
 ### `add_base`
 
-A slab under the hull of the part's footprint, joined to it.
+A slab under the hull of the object's footprint, joined to it.
 
 ```json
 {"id": 14, "op": "add_base", "design": "/work/designs/knob/part.py", "thickness": 2.0, "margin": 0.0}
@@ -534,7 +534,7 @@ Blobs:
 
 Header fields:
 
-- `cad`: `true` for a build123d part, `false` for a plain mesh.
+- `cad`: `true` for a build123d design, `false` for a plain mesh.
 - `faces`: one entry per CAD face, in face-index order:
   `{index, triStart, triCount, type, area}`. The triangles of face *i* are the contiguous
   range `indices[triStart … triStart+triCount)`; vertices are never shared between faces, so
@@ -546,7 +546,7 @@ Header fields:
   `smooth` marks a tangent (G1) edge such as a fillet boundary. Edge points coincide with
   mesh vertices, so lines sit exactly on the surface.
 - `vertexCount`, `triangleCount`, `edgePointCount`, `buffers`, `bounds`, `units`, `source`,
-  and for CAD parts `tolerance` and `angularTolerance` (the tessellation settings).
+  and for CAD designs `tolerance` and `angularTolerance` (the tessellation settings).
 
 **Face indices**: face *i* is the *i*-th element of `part.faces()` and edge *j* the *j*-th
 element of `part.edges()`, in build123d's own order, so other tools can refer to the same

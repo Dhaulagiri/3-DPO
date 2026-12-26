@@ -14,10 +14,10 @@ export const page = {
   name: '3-DPO',
   title: '3-DPO — Brian Runnells',
   description:
-    'A Mac app Brian Runnells is building for his 3D printer: describe a part to an AI agent or drop in a picture, adjust it in 3D, and send it to print without opening the slicer.',
-  heading: 'Describe a part, then print it.',
+    'A Mac app Brian Runnells is building for his 3D printer: describe anything to an AI agent or drop in a picture, adjust it in 3D, and send it to print without opening the slicer.',
+  heading: 'Describe anything, then print it.',
   introduction:
-    '3-DPO is a Mac app I’m building for my Bambu Lab printer. You describe the part you need to Claude or Codex, or start from a picture. Then you see it in 3D, adjust it, and send it to the printer without opening the slicer.',
+    '3-DPO is a Mac app I’m building for my Bambu Lab printer. You describe the thing you need to Claude or Codex, or start from a picture. Then you see it in 3D, adjust it, and send it to the printer without opening the slicer.',
 };
 
 export const demo = {
@@ -42,7 +42,7 @@ export const demo = {
   print: { seconds: 3094, grams: 38.9, metres: 12.83 },
   printSource: 'From a real slice for a Bambu Lab P2S in PLA.',
   printStale:
-    'The app would slice the part again here to get a new time and weight. This page can’t do that.',
+    'The app would slice the design again here to get a new time and weight. This page can’t do that.',
   reset: 'Back to the starting tray',
 };
 
@@ -91,7 +91,7 @@ export const toyCopy = {
       'The app would slice it again here to get a new time and weight. Only the middle horn length was sliced for this page.',
     reset: 'Back to the middle horns',
     readOnly:
-      'The horns come in three lengths here, each built with the same tools the app uses. In the app you can change every number below, and the part is rebuilt on your Mac.',
+      'The horns come in three lengths here, each built with the same tools the app uses. In the app you can change every number below, and the design is rebuilt on your Mac.',
     loading: 'Loading the dinosaur…',
     failed: 'The dinosaur didn’t load.',
     choiceFailed: 'That horn length didn’t load, so the current one stays.',
@@ -105,7 +105,7 @@ export const toyCopy = {
       'The app would slice it again here to get a new time and weight. Only the bumblebee with three stripes was sliced for this page.',
     reset: 'Back to three stripes',
     readOnly:
-      'You can choose two, three or four stripes here, each built with the same tools the app uses. In the app you can change every number below, and the part is rebuilt on your Mac.',
+      'You can choose two, three or four stripes here, each built with the same tools the app uses. In the app you can change every number below, and the design is rebuilt on your Mac.',
     loading: 'Loading the bumblebee…',
     failed: 'The bumblebee didn’t load.',
     choiceFailed: 'That number of stripes didn’t load, so the current one stays.',
@@ -160,7 +160,7 @@ export const colourCopy = (inColour: boolean) => {
     { id: 'bigger', part: 'dinosaur', text: 'Give it bigger horns' },
     { id: 'smaller', part: 'dinosaur', text: 'Make the horns shorter' },
   ];
-  if (!inColour) return { parts, asks, limit: 'It prints one part in one filament at a time.' };
+  if (!inColour) return { parts, asks, limit: 'It prints one object in one filament at a time.' };
   return {
     parts: [...parts, ['bee', 'Bumblebee'] as [PartName, string]],
     asks: [
@@ -169,7 +169,7 @@ export const colourCopy = (inColour: boolean) => {
       { id: 'more-stripes', part: 'bee', text: 'Add another stripe' },
       { id: 'fewer-stripes', part: 'bee', text: 'Use one less stripe' },
     ] as Request[],
-    limit: 'It prints one part at a time, in up to four colors if your printer has an AMS.',
+    limit: 'It prints one object at a time, in up to four colors if your printer has an AMS.',
   };
 };
 export const shown = colourCopy(printsInColour);
@@ -193,11 +193,11 @@ export const pictures = {
   kinds: [
     {
       name: 'A logo or a drawing',
-      body: 'The app traces its outline, so the part has the shape you drew. Ask for a keychain, a sign, a stamp or a cookie cutter.',
+      body: 'The app traces its outline, so the object has the shape you drew. Ask for a keychain, a sign, a stamp or a cookie cutter.',
     },
     {
       name: 'A photo of an object',
-      body: 'Claude or Codex uses the photo to model a similar part. Give it the measurements that have to fit, because sizes read from a photo are rough.',
+      body: 'Claude or Codex uses the photo to model a similar object. Give it the measurements that have to fit, because sizes read from a photo are rough.',
     },
     {
       name: 'A sketch with sizes on it',
@@ -211,7 +211,7 @@ export const steps = {
   items: [
     {
       name: 'Describe',
-      body: 'Describe the part: what it holds, what it has to fit, and how big it is. You can add a picture. Claude or Codex writes it as build123d code, so each design is a Python file you can read and edit.',
+      body: 'Describe the object: what it holds, what it has to fit, and how big it is. You can add a picture. Claude or Codex writes it as build123d code, so each design is a Python file you can read and edit.',
     },
     {
       name: 'Adjust',
@@ -219,7 +219,7 @@ export const steps = {
     },
     {
       name: 'Check',
-      body: 'The app checks the part and slices it, so you see the print time and how much filament it uses before you print.',
+      body: 'The app checks the design and slices it, so you see the print time and how much filament it uses before you print.',
     },
     {
       name: 'Send',
@@ -279,15 +279,15 @@ export const releaseCopy = (isReleased: boolean): Release =>
             ],
           },
           {
-            heading: 'Make your first part',
+            heading: 'Make your first design',
             steps: [
               ['Choose File > New.'],
-              ['Describe the part you need, with its measurements, and press Return.'],
+              ['Describe the object you need, with its measurements, and press Return.'],
               [
-                'Turn the part to look at it. Click a face to ask for a change to it, or change a measurement in the Design tab.',
+                'Turn the design to look at it. Click a face to ask for a change to it, or change a measurement in the Design tab.',
               ],
               [
-                'The print time and filament appear beside the part after each change. When they look right, click Send to Bambu Connect, then click Send there to start the print.',
+                'The print time and filament appear beside the design after each change. When they look right, click Send to Bambu Connect, then click Send there to start the print.',
               ],
             ],
           },
