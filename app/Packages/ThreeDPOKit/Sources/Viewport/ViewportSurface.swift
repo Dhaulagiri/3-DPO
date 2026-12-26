@@ -28,9 +28,15 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
     /// The side of one square of the bed grid, in millimetres. Changing it leaves the camera alone.
     var gridSpacing = 10.0 {
         didSet {
-            guard gridSpacing != oldValue, let mesh, let ruled = try? geometry(of: mesh) else { return }
-            geometry = ruled
-            needsDisplay = true
+            if gridSpacing != oldValue { standCopies() }
+        }
+    }
+    /// How far each copy of the part stands from it, in millimetres. The camera stays put.
+    var copies: [SIMD2<Float>] = [] {
+        didSet {
+            guard copies != oldValue else { return }
+            standCopies()
+            hiddenPinsAreOf = nil
         }
     }
     /// The box the camera was last fitted to, until the user pans or zooms. While it is set,
@@ -151,14 +157,20 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
     }
 
     private func geometry(of mesh: ViewportMesh) throws -> MeshGeometry {
-        try MeshGeometry(mesh, gridSpacing: gridSpacing, device: renderer.device)
+        try MeshGeometry(mesh, copies: copies, gridSpacing: gridSpacing, device: renderer.device)
     }
 
+    private func standCopies() {
+        geometry?.stand(copies: copies, gridSpacing: gridSpacing, device: renderer.device)
+        needsDisplay = true
+    }
+
+    /// Shows the part and its copies whole.
     func fit() {
-        guard let mesh else { return }
-        framed = mesh.box
+        guard let whole = geometry?.whole else { return }
+        framed = whole
         aimedFace = nil
-        camera.frame(mesh.box, lens: lens)
+        camera.frame(whole, lens: lens)
     }
 
     func show(_ view: StandardView) {
@@ -168,9 +180,9 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
     }
 
     func zoom(_ factor: Float) {
-        guard let mesh, factor > 0 else { return }
+        guard let geometry, factor > 0 else { return }
         (framed, aimedFace) = (nil, nil)
-        camera.zoom(factor, radius: mesh.box.radius)
+        camera.zoom(factor, radius: geometry.whole.radius)
     }
 
     private func orbit(dx: CGFloat, dy: CGFloat) {
@@ -380,14 +392,15 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
 
     // MARK: picking
 
-    /// What is drawn under a point of the view.
+    /// What is drawn under a point of the view. A click on a copy is one on the part, at the same
+    /// place on it.
     func pick(at point: CGPoint) -> FacePick? {
         guard let geometry, bounds.contains(point) else { return nil }
         let pixels = convertToBacking(bounds).size, at = convertToBacking(point)
         let size = SIMD2(Float(pixels.width), Float(pixels.height))
         let centre = (SIMD2(Float(at.x), Float(at.y)).rounded(.down) + 0.5) / size * 2 - 1
-        guard let triangle = try? renderer.triangle(at: centre, pixels: size, geometry, camera: camera, lens: lens) else { return nil }
-        return geometry.mesh.pick(triangle: triangle, eye: camera.eye, direction: camera.direction(through: centre, lens: lens))
+        guard let seen = try? renderer.triangle(at: centre, pixels: size, geometry, camera: camera, lens: lens) else { return nil }
+        return geometry.mesh.pick(triangle: seen.triangle, eye: seen.eye(camera), direction: camera.direction(through: centre, lens: lens))
     }
 
     /// Where a point of the part lands in the view, or `nil` if it is behind the eye.

@@ -18,6 +18,7 @@ struct Uniforms {
     float4 hatch;          // the hatching over a face: its colour, and pixels from line to line; 0 for none
     float hatchWidth;      // pixels
     uint lightStep;        // every direction of the light, or every so many while the part turns
+    uint firstTriangle;    // the ID buffer's number for the first triangle of this copy
 };
 
 static float3 linear(float3 c) { return select(pow((c + 0.055) / 1.055, 2.4), c / 12.92, c <= 0.04045); }
@@ -27,7 +28,7 @@ static float3 linear(float3 c) { return select(pow((c + 0.055) / 1.055, 2.4), c 
 vertex float4 id_vertex(uint id [[vertex_id]], const device packed_float3* positions [[buffer(0)]], constant Uniforms& u [[buffer(1)]]) {
     return u.projection * (u.view * float4(float3(positions[id]), 1));
 }
-fragment uint id_fragment(uint triangle [[primitive_id]]) { return triangle; }
+fragment uint id_fragment(uint triangle [[primitive_id]], constant Uniforms& u [[buffer(1)]]) { return u.firstTriangle + triangle; }
 
 struct LineVertex {
     float4 position [[position]];

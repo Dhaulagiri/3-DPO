@@ -59,7 +59,7 @@ public final class ViewportController {
             let shot = SceneRenderer.Shot(camera: surface.camera, lens: surface.lens, scale: Float(scale), theme: surface.theme,
                                           highlight: surface.highlight, bodyColours: surface.bodyColours, showsBed: true)
             picture.contents = try renderer.image(
-                MeshGeometry(mesh, gridSpacing: surface.gridSpacing, device: renderer.device), shot,
+                MeshGeometry(mesh, copies: surface.copies, gridSpacing: surface.gridSpacing, device: renderer.device), shot,
                 width: Int(surface.bounds.width * scale), height: Int(surface.bounds.height * scale))
         } else {
             picture.contents = try SceneRenderer.shared.get().emptyImage(surface.theme, width: Int(surface.bounds.width * scale), height: Int(surface.bounds.height * scale))

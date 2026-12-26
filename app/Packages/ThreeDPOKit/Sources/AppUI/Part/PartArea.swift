@@ -18,6 +18,7 @@ struct PartArea: View {
             ViewportView(
                 mesh: state.mesh,
                 shownWhole: state.meshShownWhole,
+                copies: state.shownCopies,
                 // Nil for a plain mesh, whose one face is the whole body.
                 highlight: state.selection?.face,
                 bodyColours: model.bodyColours,
@@ -35,6 +36,7 @@ struct PartArea: View {
                 .ignoresSafeArea()
         }
         .onChange(of: [state.size ?? [], [Double(state.pendingValues.count)]], initial: true) { model.partChanged() }
+        .onChange(of: state.placement?.offsets.count) { model.copiesChanged() }
         .overlay { if !state.hasPart { NoPart(model: model).allowsHitTesting(state.buildError != nil) } }
         .overlay(alignment: .top) {
             VStack(spacing: 8) {

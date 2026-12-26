@@ -129,13 +129,19 @@ extension FacePick {
 /// One mesh on the GPU, with the grid of the bed it stands on.
 struct MeshGeometry {
     let mesh: ViewportMesh
-    /// The part and the grid together, for the clipping planes.
-    let scene: Box
     let positions, normals, indices: MTLBuffer
-    let edges, grid: Lines
+    let edges: Lines
     let bodyRuns: [(triangles: Range<Int>, body: Int?)]
+    /// How far each part that is drawn stands from where the mesh has it: the part itself, which is
+    /// first, and its copies. They are all drawn from the same buffers.
+    private(set) var places: [SIMD3<Float>] = [.zero]
+    /// The part with its copies.
+    private(set) var whole: Box
+    /// All that and the grid together, for the clipping planes.
+    private(set) var scene: Box
+    private(set) var grid: Lines
     /// Finer lines between the grid's, as graph paper has.
-    let fineGrid: Lines
+    private(set) var fineGrid: Lines
     let light = SoftLight()
     private let selected = SelectedFace()
 
@@ -164,7 +170,7 @@ struct MeshGeometry {
         }
     }
 
-    init(_ mesh: ViewportMesh, gridSpacing: Double = 10, device: MTLDevice) throws {
+    init(_ mesh: ViewportMesh, copies: [SIMD2<Float>] = [], gridSpacing: Double = 10, device: MTLDevice) throws {
         func copy(_ name: ViewportMesh.BufferName) throws -> MTLBuffer {
             let buffer = mesh.withBytes(of: name) { bytes in
                 // Metal refuses an empty buffer, and an empty mesh is not worth a special case.
@@ -179,13 +185,22 @@ struct MeshGeometry {
         normals = try copy(.normals)
         indices = try copy(.indices)
         edges = Lines(mesh.edgeSegments, device: device)
-        let bed = Self.bedGrid(under: mesh.box, spacing: Float(gridSpacing))
+        (whole, scene) = (mesh.box, mesh.box)
+        (grid, fineGrid) = (Lines([], device: device), Lines([], device: device))
+        stand(copies: copies, gridSpacing: gridSpacing, device: device)
+    }
+
+    /// Puts the copies where they stand now, with the grid under all of them. The part is not copied.
+    mutating func stand(copies: [SIMD2<Float>], gridSpacing: Double, device: MTLDevice) {
+        places = [.zero] + copies.map { SIMD3($0, 0) }
+        whole = places.reduce(mesh.box) { Box(low: simd_min($0.low, mesh.boundsMin + $1), high: simd_max($0.high, mesh.boundsMax + $1)) }
+        let bed = Self.bedGrid(under: whole, spacing: Float(gridSpacing))
         grid = Lines(bed.points, device: device)
         // Quarters of an inch, halves of a centimetre.
         let step = Float(gridSpacing), parts: Float = gridSpacing > 20 ? 4 : 2
         let finer = Self.bedGrid(under: Box(low: bed.box.low + 2 * step / parts, high: bed.box.high - 2 * step / parts), spacing: step / parts)
         fineGrid = Lines(finer.points.map { SIMD3($0.x, $0.y, mesh.boundsMin.z) }, device: device)
-        scene = Box(low: simd_min(mesh.boundsMin, bed.box.low), high: simd_max(mesh.boundsMax, bed.box.high))
+        scene = Box(low: simd_min(whole.low, bed.box.low), high: simd_max(whole.high, bed.box.high))
     }
 
     /// A grid of squares `step` millimetres wide at the part's lowest point, two squares larger

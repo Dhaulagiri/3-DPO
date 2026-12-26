@@ -287,6 +287,12 @@ final class WindowModel {
         Task { viewport.fit() }
     }
 
+    /// There is another number of copies on the bed: all of them are shown.
+    func copiesChanged() {
+        guard state.previewing == nil else { return }
+        Task { viewport.fit() }
+    }
+
     static let modelTypes = ["stl", "3mf"].compactMap { UTType(filenameExtension: $0) }
 
     /// Imports the first model file among `files`, dropped on the part.

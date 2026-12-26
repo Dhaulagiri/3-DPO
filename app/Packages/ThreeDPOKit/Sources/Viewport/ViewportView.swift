@@ -11,6 +11,7 @@ import SwiftUI
 public struct ViewportView<MenuContent: View>: View {
     private let mesh: ViewportMesh?
     private let shownWhole: ViewportMesh?
+    private let copies: [SIMD2<Float>]
     private let highlight: Int?
     private let bodyColours: [String?]?
     private let hasSelection: Bool
@@ -30,6 +31,8 @@ public struct ViewportView<MenuContent: View>: View {
     /// - Parameters:
     ///   - shownWhole: A mesh that is fitted to the view when it replaces another, such as a
     ///     model that has just been imported.
+    ///   - copies: How far each copy of the part stands from it on the bed, in millimetres. They are
+    ///     drawn as the part is, and a click on one is a click on the part.
     ///   - highlight: The index of the face to colour, in this mesh. Face 0 of a plain mesh is
     ///     the whole body.
     ///   - bodyColours: The filament colours of the mesh's bodies, `#RRGGBB`, where they have been
@@ -50,22 +53,23 @@ public struct ViewportView<MenuContent: View>: View {
     ///   - menu: The context menu for the face under the pointer, or for `nil` beside the part.
     ///     It does not change the selection. Return nothing to show no menu.
     public init(
-        mesh: ViewportMesh?, shownWhole: ViewportMesh? = nil, highlight: Int? = nil, bodyColours: [String?]? = nil, hasSelection: Bool = false, appearance: ViewportAppearance? = nil, style: ViewportLook = .standard,
+        mesh: ViewportMesh?, shownWhole: ViewportMesh? = nil, copies: [SIMD2<Float>] = [], highlight: Int? = nil, bodyColours: [String?]? = nil, hasSelection: Bool = false, appearance: ViewportAppearance? = nil, style: ViewportLook = .standard,
         gridSpacing: Double = 10, obscured: EdgeInsets = EdgeInsets(), controller: ViewportController,
         summary: String = "", marks: [String] = [], pins: ViewportPins = ViewportPins(), faceName: @escaping (ViewportMesh.Face) -> String, onPick: @escaping (FacePick?) -> Void,
         @ViewBuilder menu: @escaping (FacePick?) -> MenuContent
     ) {
-        self.init(mesh: mesh, shownWhole: shownWhole, highlight: highlight, bodyColours: bodyColours, hasSelection: hasSelection, appearance: appearance, style: style, gridSpacing: gridSpacing,
+        self.init(mesh: mesh, shownWhole: shownWhole, copies: copies, highlight: highlight, bodyColours: bodyColours, hasSelection: hasSelection, appearance: appearance, style: style, gridSpacing: gridSpacing,
                   obscured: obscured, controller: controller, summary: summary, marks: marks, pins: pins, faceName: faceName, onPick: onPick, optionalMenu: menu)
     }
 
     private init(
-        mesh: ViewportMesh?, shownWhole: ViewportMesh?, highlight: Int?, bodyColours: [String?]?, hasSelection: Bool, appearance: ViewportAppearance?, style: ViewportLook, gridSpacing: Double,
+        mesh: ViewportMesh?, shownWhole: ViewportMesh?, copies: [SIMD2<Float>], highlight: Int?, bodyColours: [String?]?, hasSelection: Bool, appearance: ViewportAppearance?, style: ViewportLook, gridSpacing: Double,
         obscured: EdgeInsets, controller: ViewportController, summary: String, marks: [String], pins: ViewportPins, faceName: @escaping (ViewportMesh.Face) -> String,
         onPick: @escaping (FacePick?) -> Void, optionalMenu: ((FacePick?) -> MenuContent)?
     ) {
         self.mesh = mesh
         self.shownWhole = shownWhole
+        self.copies = copies
         self.highlight = highlight
         self.bodyColours = bodyColours
         self.hasSelection = hasSelection
@@ -122,6 +126,7 @@ public struct ViewportView<MenuContent: View>: View {
             surface.hasSelection = view.hasSelection
             surface.pins = view.pins
             surface.gridSpacing = view.gridSpacing
+            surface.copies = view.copies
             // Comparing meshes is cheap: the same mesh shares its bytes, and another one almost
             // always differs in length or in its header.
             if surface.mesh != view.mesh {
@@ -135,11 +140,11 @@ public struct ViewportView<MenuContent: View>: View {
 public extension ViewportView where MenuContent == EmptyView {
     /// A view without a context menu.
     init(
-        mesh: ViewportMesh?, shownWhole: ViewportMesh? = nil, highlight: Int? = nil, bodyColours: [String?]? = nil, hasSelection: Bool = false, appearance: ViewportAppearance? = nil, style: ViewportLook = .standard,
+        mesh: ViewportMesh?, shownWhole: ViewportMesh? = nil, copies: [SIMD2<Float>] = [], highlight: Int? = nil, bodyColours: [String?]? = nil, hasSelection: Bool = false, appearance: ViewportAppearance? = nil, style: ViewportLook = .standard,
         gridSpacing: Double = 10, obscured: EdgeInsets = EdgeInsets(), controller: ViewportController,
         summary: String = "", marks: [String] = [], faceName: @escaping (ViewportMesh.Face) -> String, onPick: @escaping (FacePick?) -> Void
     ) {
-        self.init(mesh: mesh, shownWhole: shownWhole, highlight: highlight, bodyColours: bodyColours, hasSelection: hasSelection, appearance: appearance, style: style, gridSpacing: gridSpacing,
+        self.init(mesh: mesh, shownWhole: shownWhole, copies: copies, highlight: highlight, bodyColours: bodyColours, hasSelection: hasSelection, appearance: appearance, style: style, gridSpacing: gridSpacing,
                   obscured: obscured, controller: controller, summary: summary, marks: marks, pins: ViewportPins(), faceName: faceName, onPick: onPick, optionalMenu: nil)
     }
 }

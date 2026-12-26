@@ -215,16 +215,16 @@ extension ViewportMesh {
 }
 
 extension SceneRenderer {
-    /// Whether the part itself is between the eye and a pin's tip.
+    /// Whether the part itself or a copy of it is between the eye and a pin's tip.
     func isHidden(_ pin: ViewportPin, _ geometry: MeshGeometry, camera: OrbitCamera, lens: Lens) -> Bool {
         if Self.facesAway(pin, from: camera) { return true }
         let clip = lens.projection(near: 1, far: 2) * camera.viewMatrix * SIMD4(pin.point, 1)
         guard clip.w > 0 else { return true }
         let at = SIMD2(clip.x, clip.y) / clip.w
-        guard let triangle = try? triangle(at: at, pixels: SIMD2(lens.width, lens.height) * 2, geometry, camera: camera, lens: lens),
-              let seen = geometry.mesh.pick(triangle: triangle, eye: camera.eye, direction: camera.direction(through: at, lens: lens))?.point else { return false }
+        guard let found = try? triangle(at: at, pixels: SIMD2(lens.width, lens.height) * 2, geometry, camera: camera, lens: lens),
+              let seen = geometry.mesh.pick(triangle: found.triangle, eye: found.eye(camera), direction: camera.direction(through: at, lens: lens))?.point else { return false }
         let distance = simd_distance(camera.eye, pin.point)
-        return simd_distance(camera.eye, SIMD3(seen.map(Float.init))) < distance - max(0.1, distance * 0.003)
+        return simd_distance(found.eye(camera), SIMD3(seen.map(Float.init))) < distance - max(0.1, distance * 0.003)
     }
 
     static func facesAway(_ pin: ViewportPin, from camera: OrbitCamera) -> Bool {
