@@ -119,6 +119,7 @@ public final class Session: DesignActions {
         editor = DesignEditor(package: package, undoManager: undoManager)
         state = DesignState(agent: record.agent, planIsWaiting: record.planIsWaiting, source: package.sourceAttribution, units: environment.units())
 
+        state.designID = record.workingFolder
         state.chosenModel = record.models[record.agent]
         state.copies = record.copies
         if package.printerSettings == nil { package.setPrinterSettings(environment.template.printerSettings) }
