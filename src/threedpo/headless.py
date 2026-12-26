@@ -170,9 +170,9 @@ def write_project(
     tower: dict[str, list[str]] | None = None,
 ) -> Path:
     """Write a project with one object, standing at each of the `places` on the bed, and pictures of it
-    there. The solids are the object's parts, each in its own filament, which is how Bambu Studio itself saves an object in
-    several colours. `tower` is where the prime tower goes, as `tower_in` has it. The tower itself and
-    what is flushed at each change are left to Bambu Studio."""
+    there. The solids are the object's parts, each in its own filament, which is how Bambu Studio itself
+    saves an object in several colours. `tower` is where the prime tower goes, as `tower_in` has it. The
+    tower itself and what is flushed at each change are left to Bambu Studio."""
     shapes = [
         pictures.Shape((solid.vertices + place)[solid.faces], colours[solid.slot - 1], number=number, slot=solid.slot)
         for number, place in enumerate(places, 1)
@@ -252,7 +252,7 @@ def _model_xml(version: str, solids: list[Solid], places: Sequence[np.ndarray]) 
     components = "".join(f'<component objectid="{number}"/>' for number in range(1, len(solids) + 1))
     whole = len(solids) + 1
     items = "".join(
-        f'<item objectid="{whole}" transform="1 0 0 0 1 0 0 0 1 {x} {y} {z}" printable="1"/>' for x, y, z in (np.asarray(place).tolist() for place in places)
+        f'<item objectid="{whole}" transform="1 0 0 0 1 0 0 0 1 {x} {y} {z}" printable="1"/>' for x, y, z in (place.tolist() for place in places)
     )
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" '
