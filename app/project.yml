@@ -169,3 +169,6 @@ schemes:
   3-DPO:
     build: { targets: { 3-DPO: all, UITests: [test] } }
     test: { targets: [UITests] }
+    # Xcode builds the app outside this folder, so the app could not find the toolkit's Python by
+    # looking in the folders above itself. This tells it where the toolkit is.
+    run: { environmentVariables: { THREEDPO_ROOT: "$(SRCROOT)/.." } }
