@@ -60,7 +60,7 @@ from .presets import PresetError, PresetLibrary
 from .project_slice import designers_supports
 from .quality import Offer, layer_height, offers
 from .render import render
-from .slicer import SliceError, slice_model
+from .slicer import Piece, SliceError, shared, slice_model
 from .outlines import save, trace
 
 IMPORT_SECONDS = time.perf_counter() - STARTED
@@ -127,7 +127,7 @@ def op_full(request: dict) -> dict:
     folder = workdir / "designs" / _need(request, "name")
     script = _script(folder / "part.py")
     mesh_out = Path(_need(request, "mesh_out"))
-    config, (bed, layer, _, qualities) = load_config(workdir), _printer(workdir)
+    config, (bed, layer, _, qualities, _) = load_config(workdir), _printer(workdir)
     # A project sliced as its designer set it up is printed with the designer's supports.
     project = request.get("project")
     supports = designers_supports(Path(project)) if project else config.supports
@@ -283,19 +283,41 @@ def op_trace(request: dict) -> dict:
 
 
 def op_place(request: dict) -> dict:
-    """Where the copies of an object of a `size` stand, as `slice` prints them."""
-    workdir, size = Path(_need(request, "workdir")), _need(request, "size")
-    if not (isinstance(size, list) and len(size) == 3 and all(isinstance(v, (int, float)) and v >= 0 for v in size)):
-        raise RequestError("`size` is the width, depth and height of the object in mm.")
-    room = _printer(workdir)[2]
-    layout = copies.lay_out(room, size, _copies(request), int(request.get("filaments") or 1), load_config(workdir).supports)
-    return {"fits": layout.fits, "offsets": layout.offsets}
+    """Where the copies of an object of a `size` stand, and what is printed with it, as `slice` prints them."""
+    workdir, size = Path(_need(request, "workdir")), _size(request)
+    config, (_, _, room, _, library) = load_config(workdir), _printer(workdir)
+    others, given = _with(request), request.get("filaments") or 1
+    if not others:
+        layout = copies.lay_out(room, size, _copies(request), given if isinstance(given, int) else len(given), config.supports)
+        return {"fits": layout.fits, "offsets": layout.offsets}
+    # Told only how many, the object's filaments are taken to be its own and nobody else's.
+    own = [(config.filament, f"filament {number}") for number in range(given)] if isinstance(given, int) else _filaments(request)
+    slots: dict[tuple[str, str | None], int] = {}
+    for filament in own + [filament for other in others for filament in _filaments(other)]:
+        slots.setdefault(filament, len(slots) + 1)
+    pieces = [copies.Footprint(tuple(size), _copies(request)), *(copies.Footprint(tuple(_size(other)), _copies(other)) for other in others)]
+    count, problem = len(slots), ""
+    if sum(piece.count for piece in pieces) > copies.MOST:
+        problem = f"That is more than can be printed at once. Together it can be up to {copies.MOST} objects."
+    try:
+        count = len(shared(library, config, slots)[0])
+    except SliceError as cannot:
+        problem = problem or str(cannot)
+    standing = copies.lay_out_pieces(room, pieces, count, config.supports)
+    names = [str(request.get("title") or request.get("name", "")), *(str(other.get("name", "")) for other in others)]
+    problem = problem or copies.does_not_fit(names, pieces, standing.left_out)
+    first, *rest = standing.offsets
+    return {
+        "fits": pieces[0].count - standing.left_out[0], "offsets": first,
+        "with": [{"fits": len(offsets), "offsets": offsets} for offsets in rest], "problem": problem,
+    }
 
 
 def op_slice(request: dict) -> dict:
+    others = _with(request)
     if request.get("project"):
-        if _copies(request) > 1:
-            raise RequestError("A project is sliced as its designer set it up, in one copy.")
+        if _copies(request) > 1 or others:
+            raise RequestError("A project is sliced as its designer set it up, in one copy and by itself.")
         if "slice_project" not in OPS:
             raise RequestError("This worker cannot slice a 3MF project.")
         return OPS["slice_project"](request)
@@ -305,7 +327,8 @@ def op_slice(request: dict) -> dict:
     out = workdir / "designs" / name / "out"
     if not (out / "part.stl").is_file():
         raise RequestError(f"Nothing to slice: there is no build of '{name}' yet.")
-    sliced = slice_model(load_config(workdir), out / "part.stl", out, name, bodies=saved(out), copies=_copies(request))
+    pieces = [Piece.read(Path(str(_need(other, "folder"))), _copies(other)) for other in others]
+    sliced = slice_model(load_config(workdir), out / "part.stl", out, name, bodies=saved(out), copies=_copies(request), others=pieces, title=request.get("title"))
     filaments = [asdict(used) | {"name": used.name.split(" @")[0]} for used in sliced.filaments]
     return {
         "file": str(sliced.file), "seconds": sliced.seconds, "grams": sliced.grams, "metres": sliced.metres,
@@ -313,6 +336,7 @@ def op_slice(request: dict) -> dict:
         "warning": sliced.warning, "quality": sliced.quality, "supports": sliced.supports, "filaments": filaments,
         "filament_changes": sliced.filament_changes, "wasted_grams": sliced.wasted_grams,
         "change_seconds": sliced.change_seconds, "bodies": sliced.bodies, "copies": sliced.copies,
+        "with": [{"name": other["name"], "copies": other["copies"]} for other in sliced.others],
         "wall_seconds": time.perf_counter() - started,
     }
 
@@ -330,6 +354,29 @@ def _need(request: dict, field: str):
     if field not in request:
         raise RequestError(f"The request has no `{field}`.")
     return request[field]
+
+
+def _size(request: dict) -> list[float]:
+    size = _need(request, "size")
+    if not (isinstance(size, list) and len(size) == 3 and all(isinstance(v, (int, float)) and v >= 0 for v in size)):
+        raise RequestError("`size` is the width, depth and height of the object in mm.")
+    return size
+
+
+def _with(request: dict) -> list[dict]:
+    """What else is printed with the design."""
+    others = request.get("with") or []
+    if not isinstance(others, list) or not all(isinstance(other, dict) for other in others):
+        raise RequestError("`with` is a list of what else is printed, each an object.")
+    return others
+
+
+def _filaments(request: dict) -> list[tuple[str, str | None]]:
+    """What an object is printed in: the name and the colour of each of its filaments."""
+    given = request.get("filaments")
+    if not (isinstance(given, list) and given and all(isinstance(filament, dict) and isinstance(filament.get("name"), str) for filament in given)):
+        raise RequestError("`filaments` lists what the object is printed in, each with a `name` and a `colour`.")
+    return [(filament["name"], filament.get("colour")) for filament in given]
 
 
 def _copies(request: dict) -> int:
@@ -361,8 +408,8 @@ def _last():
 _printers: dict = {}
 
 
-def _printer(workdir: Path) -> tuple[tuple[float, float, float], float, copies.Room, list[Offer]]:
-    """The printer's build volume, the height of a layer, where on its bed objects can stand and the choices of print quality, read
+def _printer(workdir: Path) -> tuple[tuple[float, float, float], float, copies.Room, list[Offer], PresetLibrary]:
+    """The printer's build volume, the height of a layer, where on its bed objects can stand, the choices of print quality and Bambu Studio's presets, read
     again only when printer.toml changes."""
     config = load_config(workdir)
     key = (config.root, (config.root / "printer.toml").stat().st_mtime_ns)
@@ -370,7 +417,7 @@ def _printer(workdir: Path) -> tuple[tuple[float, float, float], float, copies.R
         _printers.clear()
         library = PresetLibrary(config.profiles_dir)
         machine = library.flatten("machine", config.machine_preset)
-        _printers[key] = bed_size(machine), layer_height(library, config), copies.Room.of(machine), offers(library, config)
+        _printers[key] = bed_size(machine), layer_height(library, config), copies.Room.of(machine), offers(library, config), library
     return _printers[key]
 
 

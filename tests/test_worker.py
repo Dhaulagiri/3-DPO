@@ -18,10 +18,11 @@ from pathlib import Path
 import coloured_designs
 import model_files
 import pytest
+
 from conftest import REAL_STUDIO, set_mode
 from dock import DockWatch
 
-from threedpo import pkvm, worker
+from threedpo import copies, pkvm, worker
 from threedpo.design import build
 
 REPO = Path(__file__).parent.parent
@@ -537,6 +538,47 @@ def test_slice_takes_copies(session, clip):
     assert crowded["kind"] == "slice" and "of the 200 copies fit on the bed" in crowded["error"]
     refused = session.ask("slice", workdir=str(workdir), name="cable-clip", copies=2, project="/x.3mf")
     assert refused["kind"] == "request" and "in one copy" in refused["error"]
+
+
+def test_place_says_where_what_is_printed_with_the_design_stands(session, project):
+    white, blue = {"name": "Test PLA", "colour": "#FFFFFF"}, {"name": "Test PLA", "colour": "#2F5FD0"}
+    lid = {"name": "Lid", "size": [104, 64, 3], "copies": 2, "filaments": [blue]}
+    ask = lambda **fields: session.ask("place", **{"workdir": str(project), "name": "design", "title": "Tray", "size": [100, 60, 25], "filaments": [white]} | fields)
+
+    placed = ask(**{"with": [lid]})
+    standing = copies.lay_out_pieces(copies.Room((3, 3, 253, 253)), [copies.Footprint((100, 60, 25)), copies.Footprint((104, 64, 3), 2)], 2)
+    assert placed == {"ok": True, "id": session.sent, "fits": 1, "offsets": [[0.0, 0.0]], "with": [{"fits": 2, "offsets": standing.offsets[1]}], "problem": ""}
+    crowded = ask(copies=2, **{"with": [lid | {"copies": 5}]})
+    assert crowded["fits"] == 2 and crowded["with"][0]["fits"] == 4 == len(crowded["with"][0]["offsets"])
+    assert crowded["problem"] == "Only 4 of the 5 copies of “Lid” fit on the bed with the rest."
+    assert ask(**{"with": [lid | {"copies": 3}, lid | {"filaments": [white]}]})["problem"] == ""
+    many = [lid | {"filaments": [{"name": "Test PLA", "colour": colour}]} for colour in ("#111111", "#222222", "#333333", None)]
+    assert ask(**{"with": many})["problem"] == "Together, what is on the bed needs 5 filaments, and the printer can change between 4; use fewer colors, or print them separately."
+    assert "No filament preset 'Other PLA'" in ask(**{"with": [lid | {"filaments": [{"name": "Other PLA"}]}]})["problem"]
+    for wrong in ({"with": "lid"}, {"with": [lid | {"size": [1]}]}, {"with": [lid | {"copies": 0}]}, {"with": [lid | {"filaments": []}]}, {"with": [lid], "filaments": [{}]}):
+        assert ask(**wrong)["kind"] == "request"
+
+
+def test_slice_takes_what_is_printed_with_the_design(session, clip, tmp_path):
+    workdir, _ = clip
+    assert full(session, workdir)["ok"]
+    kept = tmp_path / "kept" / "lid"
+    kept.mkdir(parents=True)
+    shutil.copy(workdir / "designs" / "cable-clip" / "out" / "part.stl", kept / "part.stl")
+    (kept / "piece.json").write_text(json.dumps({"name": "Lid", "filament": "Test PLA", "colour": "#2F5FD0", "bodies": []}))
+    ask = lambda **fields: session.ask("slice", workdir=str(workdir), name="cable-clip", **fields)
+
+    sliced = ask(title="Clip", copies=2, **{"with": [{"folder": str(kept), "copies": 3}]})
+
+    assert sliced["copies"] == 2 and sliced["with"] == [{"name": "Lid", "copies": 3}]
+    assert [used["colour"] for used in sliced["filaments"]] == ["#00AE42", "#2F5FD0"]
+    assert ask()["with"] == []
+    crowded = ask(title="Clip", **{"with": [{"folder": str(kept), "copies": 199}]})
+    assert crowded["kind"] == "slice" and "copies of “Lid” fit on the bed with the rest. Nothing was sliced" in crowded["error"]
+    missing = ask(**{"with": [{"folder": str(tmp_path / "nothing")}]})
+    assert missing["kind"] == "slice" and "Remove it from the print and add it again" in missing["error"]
+    refused = ask(project="/x.3mf", **{"with": [{"folder": str(kept)}]})
+    assert refused["kind"] == "request" and "by itself" in refused["error"]
 
 
 def test_slice_reports_the_print_and_the_one_filament_it_uses(session, clip):

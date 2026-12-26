@@ -417,6 +417,15 @@ A design in more than one filament is sliced with Bambu Studio's `flush_into_inf
 
 `copies`, 1 to 200 and 1 if left out, prints that many of the object at once, each where `place` says it stands. The reply's `seconds`, `grams` and the rest are for all of them. When they do not all fit, nothing is sliced and the error says how many do. A `project` is sliced in one copy, so `copies` with one is a `request` error.
 
+`with`, which may be left out, lists what else is printed in the same file, beside the design:
+
+```json
+{"id": 8, "op": "slice", "workdir": "/work", "name": "design", "title": "Tray", "copies": 1,
+ "with": [{"folder": "/kept/3F2A", "copies": 2}]}
+```
+
+Each `folder` holds what the app keeps of another design, as under "Pieces on one bed", and `copies` of it are printed, 1 if left out. `title` is what the design itself is called in a message that names what does not fit, and in the print file; `name` if it is left out. Everything stands where `place` says. The printer, the plate, the print quality and the supports are the design's own, from its `printer.toml`, for all of them; each of the others keeps its filaments and colors, and those in the same filament and color share a slot. They are all sliced or none: more filaments together than the printer can change between, materials that cannot share a plate, and more than fits on the bed are each a `slice` error that says which, raised before Bambu Studio starts. A `project` is sliced by itself, so `with` with one is a `request` error.
+
 To slice a 3MF project as its designer set it up, changing only the machine:
 
 ```json
@@ -432,6 +441,7 @@ To slice a 3MF project as its designer set it up, changing only the machine:
 | `grams`, `metres` | Filament, summed over every filament. |
 | `layers` | |
 | `copies` | How many of the object the file prints. |
+| `with` | What else it prints: `[{"name", "copies"}]`, in the order of the request. `seconds`, `grams` and the rest are for everything. |
 | `machine`, `process`, `plate` | The preset names used. |
 | `warning` | The slicer's warning, or `""`. |
 | `quality` | The print quality it was sliced with. Left out for a project. |
@@ -461,6 +471,40 @@ Say where the copies of an object stand on the bed, and how many fit, without sl
 | `offsets` | `[[x, y], …]`: how far each stands from the first, in mm. The first is the object itself, `[0, 0]`, at the front right, and the others are to the left of it and behind it. There are `copies` of them, or `fits` if that is fewer. |
 
 `slice` puts the copies in the same places, with all of them together in the middle of the bed.
+
+With `with`, it says where what is printed beside the object stands too, and whether all of it can be printed:
+
+```json
+{"id": 10, "op": "place", "workdir": "/work", "title": "Tray", "size": [100.0, 60.0, 25.0], "copies": 1,
+ "filaments": [{"name": "Bambu PLA Basic", "colour": "#FFFFFF"}],
+ "with": [{"name": "Lid", "size": [104.0, 64.0, 3.0], "copies": 2, "filaments": [{"name": "Bambu PLA Basic", "colour": "#2F5FD0"}]}]}
+```
+
+`filaments` is then a list of what each is printed in, as in a build's reply: `name` and `colour`, which may be `null`. Each entry of `with` has its `size` and `filaments`, the `name` it is called in a message, and its `copies`, 1 if left out. The reply has two more fields:
+
+| Reply field | |
+|---|---|
+| `fits` | How many of the object itself found room. |
+| `with` | For each entry of the request: `{"fits", "offsets"}`. `offsets` are how far the middle of each of its copies stands from the middle of the object itself, `[x, y]` in mm; there are `fits` of them. |
+| `problem` | Why nothing would be sliced, as a sentence, or `""`: what does not fit, more filaments together than the printer can change between, or materials that cannot share a plate. |
+
+What stands where is `copies.lay_out_pieces`, for both operations. Several kinds stand in rows from the front right, the object itself first, with the others to its left and behind it, all together in the middle of the bed and clear of the prime tower.
+
+### Pieces on one bed
+
+A print file holds one or more pieces. A piece is whatever is printed as one object with a count: the design, a design added to its print, or one of the parts an object too big for the bed is cut into. Layout and slicing do not know which.
+
+- `copies.Footprint(size, count)` is a piece for the layout, and `copies.lay_out_pieces(room, footprints, filaments, supports)` returns where each stands (`Standing.places`), how many of each found no room (`left_out`) and where the prime tower goes.
+- `slicer.Piece(name, model, bodies, printing, copies)` is a piece for the slicer: an STL in one filament, or its bodies as `bodies.saved` reads them, with a `bodies.Printing` that says what it is printed in. `slicer.slice_pieces(config, pieces, out_dir, name)` slices any list of them into `<name>.gcode.3mf`. `slicer.slice_model(..., others=[…])` is the same with the design itself as the first piece.
+- Several meshes from one design are sliced by giving `slice_pieces` one `Piece` for each, with the design's own `Printing`. Nothing more is needed for them to share a bed: they are laid out, checked against the AMS slots and refused when they do not fit like any others.
+
+What the app keeps of an added design is a folder that `slicer.Piece.read` reads:
+
+| File | |
+|---|---|
+| `piece.json` | `{"name", "filament", "colour", "bodies": [{"label", "colour", "filament"}]}`. `filament` is the one it is printed in unless a body names its own. `colour` is that of a design in one filament, or `null`. `bodies` is empty for one. |
+| `part.stl` | The design in one filament, standing on the bed. |
+| `bodies/1.stl`, … | Each body of a design in several colors, in the order of `bodies`, as a build leaves them in `out/bodies/`. |
 
 Nothing here sends a job to a printer. The file is the end of it.
 
