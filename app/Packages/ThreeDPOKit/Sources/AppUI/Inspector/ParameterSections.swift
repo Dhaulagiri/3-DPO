@@ -50,6 +50,7 @@ struct ParameterSections: View {
                            problem: problem(in: group.parameters)) {
                 ForEach(group.parameters) { ParameterRow(model: model, parameter: $0) }
             } footer: {
+                if index == 0, let resizedNote { Text(resizedNote).font(.caption).foregroundStyle(.secondary) }
                 if index == 0, let lockedReason { Text(lockedReason).font(.caption).foregroundStyle(.secondary) }
             }
         }
@@ -59,6 +60,13 @@ struct ParameterSections: View {
     private func problem(in parameters: [Parameter]) -> String? {
         guard state.previewing == nil, let failed = state.failedValue, parameters.contains(where: { $0.name == failed.parameter }) else { return nil }
         return "\(failed.parameter): \(failed.message)"
+    }
+
+    /// The lengths of a design that was resized are those from before, which the object shows otherwise.
+    private var resizedNote: String? {
+        let steps = parameters.filter(\.resizesTheObject)
+        guard steps.count == 1, let percent = steps[0].value.number, percent != 100 else { return nil }
+        return "The object is resized to \(percent.formatted(.number.precision(.fractionLength(0...1))))% of the lengths here."
     }
 
     private var lockedReason: String? {

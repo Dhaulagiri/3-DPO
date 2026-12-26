@@ -5,7 +5,6 @@ import SwiftUI
 /// handed on in millimetres. Each change is one iteration, which Undo takes back.
 struct ChangeModelSection: View {
     let model: WindowModel
-    @State private var longest: Double?
     @State private var thickness: Double? = Self.usual.thickness
     @State private var margin: Double? = 0
     @State private var clearance: Double? = Self.usual.clearance
@@ -20,11 +19,6 @@ struct ChangeModelSection: View {
     var body: some View {
         FoldingSection(model: model, id: "change-model", title: "Change the Model") {
             Group {
-                    let side = state.size?.max() ?? 0
-                    LengthField(label: "Longest side", units: units, start: side, millimetres: $longest)
-                    Button("Scale to This Size") { scale() }
-                        .disabled(longest.map { $0 <= 0 || abs($0 - side) < 0.01 } ?? true)
-
                     LengthField(label: "Base thickness", units: units, start: Self.usual.thickness, millimetres: $thickness)
                     LengthField(label: "Base margin", units: units, start: 0, millimetres: $margin)
                     Button("Add Base") { addBase() }.disabled((thickness ?? 0) <= 0 || (margin ?? -1) < 0)
@@ -65,13 +59,6 @@ struct ChangeModelSection: View {
     static func place(of opening: CircularOpening, in units: DisplayUnits) -> String {
         let places = zip(["X", "Y", "Z"], opening.centre).map { "\($0) \(units.lengthText(millimetres: $1))" }
         return "Its center is at " + places.joined(separator: ", ")
-    }
-
-    private func scale() {
-        guard let longest, longest > 0 else { return }
-        model.changePart { [model] in
-            model.actions.changeModel(.scale(.longestSide(longest)))
-        }
     }
 
     private func addBase() {

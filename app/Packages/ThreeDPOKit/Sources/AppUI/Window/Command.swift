@@ -13,6 +13,7 @@ enum Command: String, CaseIterable {
     case nextFace, previousFace, askAboutThis, clearSelection
     case placePins, pinSelection, nextPin, previousPin, movePin, removePin
     case goBack, restoreShown, returnToCurrent, keepShown
+    case resize
     case importModel, sendToBambuConnect
     // Share, in the File menu
     case shareDesign, shareWithoutHistory, shareModel, shareCADModel, sharePrintFile
@@ -46,6 +47,7 @@ enum Command: String, CaseIterable {
         case .restoreShown: "Restore Shown Iteration"
         case .returnToCurrent: "Return to Current Iteration"
         case .keepShown: "Keep Iteration"
+        case .resize: "Resize…"
         case .importModel: "Import Model…"
         case .sendToBambuConnect: "Send to Bambu Connect"
         case .shareDesign, .shareWithoutHistory, .shareModel, .shareCADModel, .sharePrintFile: "\(sharedFile?.title ?? "")…"
@@ -104,6 +106,7 @@ enum Command: String, CaseIterable {
         case .movePin: ("m", [.command, .control])
         case .removePin: ("\u{8}", [.command, .control])
         case .goBack: ("[", .command)
+        case .resize: ("r", [.command, .option])
         case .sendToBambuConnect: ("p", [.command, .option])
         case .send: ("\r", .command)
         case .stop: (".", .command)
@@ -146,6 +149,7 @@ extension WindowModel {
         case .restoreShown: state.previewing.map(canRestore) ?? false
         case .returnToCurrent: state.previewing != nil
         case .keepShown: shownIteration != nil
+        case .resize: canResize
         case .importModel, .useClaude, .useCodex: !state.isTurnRunning
         case .sendToBambuConnect: printFileToSend != nil && setup.canHandOff
         case .shareDesign, .shareWithoutHistory, .shareModel, .shareCADModel, .sharePrintFile: command.sharedFile.map(sharing.offers) ?? false
@@ -211,6 +215,7 @@ extension WindowModel {
         case .restoreShown: if let id = state.previewing { restore(id) }
         case .returnToCurrent: if let head = state.head { show(head) }
         case .keepShown: if let shown = shownIteration { actions.setKept(!shown.kept, for: shown.id) }
+        case .resize: resizing = .x
         case .importModel: chooseModel()
         case .sendToBambuConnect:
             // Where what happened is said.

@@ -156,13 +156,10 @@ extension UnitsTests {
             #expect(window.actions.calls.last == .changeModel(.addBase(thickness: 4, margin: 12.7)))
         }
 
-        @Test func scalingAndMeasuring() async throws {
+        @Test func measuring() async throws {
             let window = await TestWindow(DesignFixtures.importedMesh(), layout: WindowLayout(segment: .design))
             try await window.press("Measure and Find Openings")
             #expect(window.actions.calls == [.changeModel(.measure)])
-            try await window.type("4", into: "Longest side")
-            try await window.press("Scale to This Size")
-            #expect(window.actions.calls.last == .changeModel(.scale(.longestSide(101.6))))
         }
 
         @Test func aPegIsMadeForTheOpeningThatWasMeasured() async throws {

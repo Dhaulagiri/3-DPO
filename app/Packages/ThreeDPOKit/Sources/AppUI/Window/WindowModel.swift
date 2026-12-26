@@ -35,6 +35,9 @@ final class WindowModel {
     /// Raised to ask for the keyboard focus to move to the prompt; lowered when it has.
     var promptWantsFocus = false
 
+    /// The side whose new length is being typed. See `Part/ResizeForm.swift`.
+    var resizing: SizeSide?
+
     /// The pins on the part. What is done with them is in `Pins/WindowPins.swift`.
     var pins = WindowPins()
     /// Has VoiceOver say something that was done here and is not in the state.

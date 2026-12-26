@@ -18,7 +18,7 @@ struct PartFooter: View {
     var body: some View {
         if isOneRow {
             HStack(spacing: 12) {
-                if state.hasPart { SizeCaption(size: state.size, units: state.units, showsGrid: true).fixedSize().accessibilitySortPriority(1) }
+                if state.hasPart { SizeCaption(model: model, showsGrid: true).fixedSize().accessibilitySortPriority(1) }
                 Spacer(minLength: 0)
                 selection
                 Spacer(minLength: 0)
@@ -42,7 +42,7 @@ struct PartFooter: View {
 
     private func row(showsGrid: Bool, showsViews: Bool) -> some View {
         HStack(spacing: 0) {
-            SizeCaption(size: state.size, units: state.units, showsGrid: showsGrid).fixedSize()
+            SizeCaption(model: model, showsGrid: showsGrid).fixedSize()
             Spacer(minLength: showsViews ? 12 : 0)
             if showsViews { ViewButtons(model: model).fixedSize(horizontal: true, vertical: false) }
         }
@@ -60,15 +60,15 @@ struct PartFooter: View {
 /// part, so that the grid is a ruler.
 private struct SizeCaption: View {
     @Environment(\.look) private var look
-    let size: [Double]?
-    let units: DisplayUnits
+    let model: WindowModel
     let showsGrid: Bool
+    private var size: [Double]? { model.state.size }
+    private var units: DisplayUnits { model.state.units }
 
     var body: some View {
         HStack(spacing: 0) {
             if let size {
-                TitleBlock(size: size, units: units)
-                    .help("The part’s overall size: width × depth × height")
+                ResizableTitleBlock(model: model, size: size)
             }
             if showsGrid || size == nil {
                 if size != nil { TitleBlock.rule(look) }
@@ -90,9 +90,9 @@ struct TitleBlock: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(Array(zip(["Width", "Depth", "Height"], size).enumerated()), id: \.offset) { index, side in
-                if index > 0 { Self.rule(look) }
-                Self.cell(side.0, units.lengthText(millimetres: side.1), look)
+            ForEach(Array(zip(SizeSide.allCases, size)), id: \.0) { side, length in
+                if side != .x { Self.rule(look) }
+                Self.cell(side.name, units.lengthText(millimetres: length), look)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -104,7 +104,7 @@ struct TitleBlock: View {
     static func cell(_ name: String, _ value: String, _ look: Look) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(name).font(look.type.detail).foregroundStyle(.secondary)
-            Text(value).font(look.type.size).monospacedDigit().textSelection(.enabled)
+            Text(value).font(look.type.size).monospacedDigit()
         }
         .padding(.horizontal, 10).padding(.vertical, 5)
     }
