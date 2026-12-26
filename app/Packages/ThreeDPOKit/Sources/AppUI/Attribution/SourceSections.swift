@@ -12,6 +12,7 @@ struct SourceSections: View {
         // A question that is holding up the slice comes first.
         if let print, print.choice == nil { ProjectPrintSection(print: print, model: model) }
         SourceSection(source: source, model: model)
+        if let plates = model.state.plateChoice { PlateSection(choice: plates, model: model) }
         if let print, print.choice != nil { ProjectPrintSection(print: print, model: model) }
         if model.state.isPlainMesh { ChangeModelSection(model: model) }
     }
@@ -107,6 +108,32 @@ private struct PageLinkRow: View {
         }
         model.actions.setSourcePageLink(link)
         pasted = ""
+    }
+}
+
+/// Which plate of a project with several the part is. Taking another is an iteration.
+private struct PlateSection: View {
+    let choice: PlateChoice
+    let model: WindowModel
+
+    var body: some View {
+        Section("Plate") {
+            Picker("Plate", selection: Binding(get: { choice.current }, set: { model.actions.choosePlate($0) })) {
+                ForEach(choice.plates, id: \.index) { plate in
+                    Text(verbatim: Self.name(of: plate)).tag(plate.index)
+                }
+            }
+            Text("The part is the objects on one plate of the project. Choosing another plate replaces it, and Undo brings this one back.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .disabled(model.state.parametersLocked)
+    }
+
+    /// The plate's name is the designer's and is shown as it is.
+    static func name(of plate: ProjectPlate) -> String {
+        let objects = "\(plate.objects) \(plate.objects == 1 ? "object" : "objects")"
+        guard let name = plate.name, !name.isEmpty else { return "Plate \(plate.index), \(objects)" }
+        return "Plate \(plate.index): \(name), \(objects)"
     }
 }
 

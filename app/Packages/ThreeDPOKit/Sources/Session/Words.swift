@@ -66,13 +66,20 @@ enum Words {
 
     /// What the user has to know about a project's print settings before it is sliced, if anything.
     static func project(_ project: ProjectInfo) -> String? {
-        let commands = "This project includes printer commands its designer added at certain layers, such as a pause, a change of filament or G-code of their own."
+        var said: [String] = []
         if project.plates.count > 1 {
-            return "This project has \(project.plates.count) plates. They came in together as one part, laid out side by side, and 3-DPO cannot print them one at a time yet. It uses its own print settings, not the designer’s."
-                + (project.layerCommands > 0 ? " \(commands) They are not used." : "")
+            said.append("This project has \(project.plates.count) plates, and plate 1 is open. To print another, choose it under Plate in the Design tab.")
         }
-        guard project.layerCommands > 0 else { return nil }
-        return "\(commands) 3-DPO has not checked what they do. Nothing is sliced until you choose, in the Design tab under Print Settings: the designer’s settings with these commands, or the shape alone with the app’s own settings."
+        if project.layerCommands > 0 {
+            said.append("This project includes printer commands its designer added at certain layers, such as a pause, a change of filament or G-code of their own. 3-DPO has not checked what they do. Nothing is sliced until you choose, in the Design tab under Print Settings: the designer’s settings with these commands, or the shape alone with the app’s own settings.")
+        }
+        return said.isEmpty ? nil : said.joined(separator: " ")
+    }
+
+    /// A plate as the iteration it makes is called.
+    static func plate(_ plate: Int, of plates: [ProjectPlate]) -> String {
+        guard let name = plates.first(where: { $0.index == plate })?.name, !name.isEmpty else { return "Plate \(plate)" }
+        return "Plate \(plate): \(name)"
     }
 
     /// What Undo is called after a change to an imported model.

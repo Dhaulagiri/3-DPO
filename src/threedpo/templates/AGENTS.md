@@ -84,9 +84,8 @@ part = Compound(children=[body, eyes])
 
 ## Imported models
 
-If `part.py` loads `source.stl`, or `source-plate-<n>.stl`, with `meshdoc.load_mesh`, the design began
-as a model file the user downloaded. It is a mesh of triangles with no CAD faces. A file named for a
-plate is the objects on that plate of a project with several; the user chooses the plate in the app.
+If `part.py` loads `source.stl`, or `source-plate-<n>.stl` for one plate of a project, with
+`meshdoc.load_mesh`, the design began as a model file the user downloaded: a mesh with no CAD faces.
 
 - Change it with the app's tools where one fits: `3dpo_scale`, `3dpo_add_base`, and `3dpo_fit_to`,
   which replaces the part with a peg for one of its openings. `3dpo_measure` gives its size and

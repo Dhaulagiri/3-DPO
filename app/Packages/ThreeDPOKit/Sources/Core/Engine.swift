@@ -53,8 +53,9 @@ public protocol Engine: Sendable {
     func resolve(_ signature: FaceSignature) async throws -> Int?
 
     /// Reads a model file the user supplied and makes it this design's source mesh. The file is
-    /// untrusted and is only ever read.
-    func importMesh(from file: URL) async throws -> MeshImport
+    /// untrusted and is only ever read. Of a project with several plates, only the objects on
+    /// `plate` come in, or those on the first.
+    func importMesh(from file: URL, plate: Int?) async throws -> MeshImport
 
     /// Measures or changes a mesh design.
     func meshOperation(_ operation: MeshOperation) async throws -> MeshOperationResult
@@ -69,6 +70,10 @@ public protocol Engine: Sendable {
 
     /// Stops the worker. The engine is not used again.
     func shutdown() async
+}
+
+extension Engine {
+    public func importMesh(from file: URL) async throws -> MeshImport { try await importMesh(from: file, plate: nil) }
 }
 
 public enum EngineError: Error, Equatable, Sendable {
@@ -249,10 +254,12 @@ public struct MeshImport: Sendable {
     public var descriptionText: String?
     /// Plates and filaments, when the file is a sliceable project and not just a mesh.
     public var project: ProjectInfo?
+    /// Which plate the part is, counted from 1, when the file has more than one.
+    public var plate: Int?
 
     public init(
         triangles: Int, size: [Double], volume: Double, bodies: Int = 1, repair: MeshRepair? = nil,
-        attribution: SourceAttribution? = nil, descriptionText: String? = nil, project: ProjectInfo? = nil
+        attribution: SourceAttribution? = nil, descriptionText: String? = nil, project: ProjectInfo? = nil, plate: Int? = nil
     ) {
         self.triangles = triangles
         self.size = size
@@ -262,6 +269,7 @@ public struct MeshImport: Sendable {
         self.attribution = attribution
         self.descriptionText = descriptionText
         self.project = project
+        self.plate = plate
     }
 }
 

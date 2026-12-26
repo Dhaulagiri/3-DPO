@@ -49,6 +49,9 @@ public protocol DesignActions: AnyObject {
     func changeModel(_ operation: MeshOperation)
     /// Chooses whose settings an imported project is sliced with, and slices it.
     func chooseProjectSettings(_ settings: ProjectSettings)
+    /// Makes the part the objects on another plate of the imported project, as one iteration, and
+    /// slices it. Ignored while `parametersLocked` is true.
+    func choosePlate(_ plate: Int)
 
     // MARK: printing
 

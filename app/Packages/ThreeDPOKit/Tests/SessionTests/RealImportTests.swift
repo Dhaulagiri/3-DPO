@@ -150,4 +150,23 @@ import Testing
             #expect(desk.state.source == source, "a changed model is still the designer's")
         }
     }
+
+    @Test(.enabled(if: Toolkit.isUsable, Toolkit.missing))
+    func aProjectOfTwoPlatesIsOnePlateAtATime() async throws {
+        try await withDesk("project.3mf") { desk in
+            expect(desk, size: [20, 20, 8])
+            #expect(desk.state.plateChoice?.current == 1 && desk.state.plateChoice?.plates.count == 2)
+            #expect(desk.state.projectPrint?.choice == .designers && desk.state.sliceIsCurrent, "\(desk.state.activity)")
+
+            desk.session.choosePlate(2)
+            try await desk.settle()
+            expect(desk, size: [40, 30, 10])
+            #expect(desk.state.plateChoice?.current == 2 && desk.iterations.map(\.kind) == [.imported, .imported])
+            #expect(desk.state.sliceIsCurrent, "\(desk.state.activity)")
+
+            try await desk.undoOnce()
+            expect(desk, size: [20, 20, 8])
+            #expect(desk.state.plateChoice?.current == 1)
+        }
+    }
 }

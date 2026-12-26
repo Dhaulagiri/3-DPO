@@ -123,7 +123,7 @@ public actor WorkerEngine: Engine {
     // MARK: model files
 
     /// The sandboxed worker cannot read a file from elsewhere, so it is given a copy.
-    public func importMesh(from file: URL) async throws -> MeshImport {
+    public func importMesh(from file: URL, plate: Int?) async throws -> MeshImport {
         let folder = exchangeFolder.appending(component: "import-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         let copy = folder.appending(component: file.lastPathComponent)
@@ -133,8 +133,9 @@ public actor WorkerEngine: Engine {
         } catch {
             throw EngineError.requestFailed(message: "The file could not be read: \(abbreviatingHome(error.localizedDescription))")
         }
-        return try await request(
-            .importMesh, designFields(["source": .string(copy.path)]), limit: configuration.timeLimits.build, as: ImportReply.self).result
+        var fields = designFields(["source": .string(copy.path)])
+        fields["plate"] = plate.map { .number(Double($0)) }
+        return try await request(.importMesh, fields, limit: configuration.timeLimits.build, as: ImportReply.self).result
     }
 
     public func meshOperation(_ operation: MeshOperation) async throws -> MeshOperationResult {

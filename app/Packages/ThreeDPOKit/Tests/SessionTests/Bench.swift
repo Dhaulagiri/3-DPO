@@ -269,7 +269,7 @@ actor FaceEngine: Engine {
 
     func parameters() async throws -> ParameterList { try await fake.parameters() }
     func apply(overrides: [String: ParameterValue]) async throws { try await fake.apply(overrides: overrides) }
-    func importMesh(from file: URL) async throws -> MeshImport { try await fake.importMesh(from: file) }
+    func importMesh(from file: URL, plate: Int?) async throws -> MeshImport { try await fake.importMesh(from: file, plate: plate) }
     func meshOperation(_ operation: MeshOperation) async throws -> MeshOperationResult { try await fake.meshOperation(operation) }
     func trace(_ request: TraceRequest) async throws -> TraceResult { try await fake.trace(request) }
     func slice(_ request: SliceRequest) async throws -> SliceResult { try await fake.slice(request) }
