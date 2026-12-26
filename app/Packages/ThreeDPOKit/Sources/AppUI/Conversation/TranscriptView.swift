@@ -21,6 +21,7 @@ struct TranscriptView: View {
                     case .item(let item):
                         TranscriptRow(model: model, item: item, isArriving: state.isTurnRunning && item.id == state.transcript.last?.id)
                     case .steps(let steps): StepsView(steps: steps)
+                    case .time(_, let worked, let total): TimeWorked(worked: worked, total: total)
                     }
                 }
                 if model.canGoAhead { PlanCard(model: model) }
@@ -44,6 +45,18 @@ struct TranscriptView: View {
         }
         .accessibilityLabel("Conversation")
         .accessibilityIdentifier("transcript")
+    }
+}
+
+private struct TimeWorked: View {
+    @Environment(\.look) private var look
+    let worked: TimeInterval
+    let total: TimeInterval?
+
+    var body: some View {
+        Text(["Took \(WorkClock.words(worked))", total.map { "\(WorkClock.words($0)) of work on this design" }]
+            .compactMap { $0 }.joined(separator: " · "))
+            .font(look.type.detail).foregroundStyle(.secondary)
     }
 }
 

@@ -48,13 +48,16 @@ final class Bench {
     /// - Parameter agents: What the session asks for its agents, when that is not `launcher` itself.
     init(
         folder: URL, launcher: ScriptedAgentLauncher, agents: (any AgentLauncher)? = nil, units: DisplayUnits = .imperial,
-        faces: Bool = false, picture: Bool = false, filaments: LoadedFilaments? = nil, package: DesignPackage?, record: SessionRecord?
+        faces: Bool = false, picture: Bool = false, filaments: LoadedFilaments? = nil, package: DesignPackage?, record: SessionRecord?,
+        now: @escaping @Sendable () -> Date = { .now }
     ) throws {
         self.folder = folder
         self.launcher = launcher
         let engines = Engines(faces: faces)
         self.engines = engines
-        environment = Self.environment(in: folder, agents: agents ?? launcher, engines: engines, units: units, picture: picture, filaments: filaments)
+        var environment = Self.environment(in: folder, agents: agents ?? launcher, engines: engines, units: units, picture: picture, filaments: filaments)
+        environment.now = now
+        self.environment = environment
         undo = UndoManager()
         session = Session(package: package ?? Session.newDesign(in: environment), record: record, undoManager: undo, environment: environment)
         session.onChange = { [weak self] in self?.changes += 1 }

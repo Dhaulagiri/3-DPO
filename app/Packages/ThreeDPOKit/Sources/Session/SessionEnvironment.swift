@@ -29,6 +29,8 @@ public struct SessionEnvironment: Sendable {
     /// The filaments in the user's printer, asked for before each prompt. `nil` where there is no
     /// Bambu account.
     public var filaments: @MainActor @Sendable () -> LoadedFilaments?
+    /// The time of day, which turns are timed by.
+    public var now: @Sendable () -> Date
 
     public init(
         agents: any AgentLauncher,
@@ -41,7 +43,8 @@ public struct SessionEnvironment: Sendable {
         models: @escaping @Sendable () -> [AgentKind: String] = { [:] },
         tweakPause: Duration = .milliseconds(900),
         designName: String = "part",
-        filaments: @escaping @MainActor @Sendable () -> LoadedFilaments? = { nil }
+        filaments: @escaping @MainActor @Sendable () -> LoadedFilaments? = { nil },
+        now: @escaping @Sendable () -> Date = { .now }
     ) {
         self.agents = agents
         self.makeEngine = makeEngine
@@ -54,6 +57,7 @@ public struct SessionEnvironment: Sendable {
         self.tweakPause = tweakPause
         self.designName = designName
         self.filaments = filaments
+        self.now = now
     }
 }
 

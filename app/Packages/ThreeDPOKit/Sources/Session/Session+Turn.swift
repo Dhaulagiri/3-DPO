@@ -58,6 +58,7 @@ extension Session {
         }
         turn = Turn(prompt: text, agent: state.agent, planFirst: prompt.planFirst, pinned: prompt.pins.isEmpty ? nil : prompt, ticket: ready.ticket)
         state.isTurnRunning = true
+        state.turnClock = WorkClock(startingAt: environment.now())
         state.planIsWaiting = false
         record.planIsWaiting = false
         state.rejectedModel = nil
@@ -148,6 +149,7 @@ extension Session {
     func abandonTurn() {
         turn = nil
         state.isTurnRunning = false
+        state.turnClock = nil
         if state.activity.phase != .failed { rest() }
     }
 
@@ -265,6 +267,7 @@ extension Session {
             log(.permission(PermissionCard(
                 id: request.id, tool: request.tool, summary: Words.shortened(request.summary),
                 headline: words.headline, reason: words.reason, note: words.note)))
+            state.turnClock?.pause(at: environment.now())
             state.activity = Activity(.waitingForUser, "\(name) is waiting for you")
         case .permissionWithdrawn(let id):
             setPermission(id, to: .withdrawn)
@@ -330,6 +333,7 @@ extension Session {
             card.state = state
             item.kind = .permission(card)
             package.update(item)
+            if !package.transcript.contains(where: \.isPendingPermission) { self.state.turnClock?.resume(at: environment.now()) }
             return true
         }
         return false
@@ -375,10 +379,20 @@ extension Session {
             state.planIsWaiting = true
             record.planIsWaiting = true
         }
+        keepTimeWorked()
         self.turn = nil
         state.isTurnRunning = false
         // Unchanged, it is sliced already, unless only its figures were known.
         startSlice()
+    }
+
+    /// Puts how long the turn took on its last entry, so that it is saved with the conversation.
+    private func keepTimeWorked() {
+        if let clock = state.turnClock, var last = package.transcript.last {
+            last.worked = clock.worked(at: environment.now())
+            package.update(last)
+        }
+        state.turnClock = nil
     }
 
     /// Whether the last build was of this code and what it exported is still as it left it. The
@@ -391,4 +405,5 @@ extension Session {
 
 extension TranscriptItem {
     var isFromUser: Bool { if case .user = kind { true } else { false } }
+    var isPendingPermission: Bool { if case .permission(let card) = kind { card.state == .pending } else { false } }
 }

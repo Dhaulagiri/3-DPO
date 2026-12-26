@@ -10,12 +10,15 @@ public struct TranscriptItem: Codable, Equatable, Sendable, Identifiable {
     /// The pins that went with what the user sent. `nil` for anything else, and in a document saved
     /// before there were pins.
     public var pinned: PinnedRequest?
+    /// On the last entry of a turn, the seconds the agent worked on that turn.
+    public var worked: TimeInterval?
 
-    public init(id: UUID = UUID(), date: Date = .now, _ kind: Kind, pinned: PinnedRequest? = nil) {
+    public init(id: UUID = UUID(), date: Date = .now, _ kind: Kind, pinned: PinnedRequest? = nil, worked: TimeInterval? = nil) {
         self.id = id
         self.date = date
         self.kind = kind
         self.pinned = pinned
+        self.worked = worked
     }
 
     public enum Kind: Codable, Equatable, Sendable {

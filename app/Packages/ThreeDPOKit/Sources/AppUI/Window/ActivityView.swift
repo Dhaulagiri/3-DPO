@@ -44,6 +44,12 @@ struct ActivityView: View {
             }
             .font(look.type.status).monospacedDigit().lineLimit(1)
             .minimumScaleFactor(0.75) // so that "with supports" at its end is not cut off
+            if let clock = model.state.turnClock {
+                TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                    Text(WorkClock.count(clock.worked(at: timeline.date)))
+                }
+                .font(look.type.status).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+            }
         }
         .padding(.horizontal, 10).padding(.vertical, 4)
     }

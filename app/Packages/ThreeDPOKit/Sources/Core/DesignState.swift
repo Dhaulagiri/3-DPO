@@ -36,6 +36,8 @@ public final class DesignState {
     /// or sent.
     public var rejectedModel: String?
     public var isTurnRunning: Bool
+    /// How long the turn in progress has taken. `nil` when there is none.
+    public var turnClock: WorkClock?
     /// True once the agent has answered a prompt sent in plan mode and has changed nothing: the
     /// plan is waiting for the user to say go ahead. Saved with the document.
     public var planIsWaiting: Bool

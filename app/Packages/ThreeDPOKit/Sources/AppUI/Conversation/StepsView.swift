@@ -6,30 +6,55 @@ import SwiftUI
 enum TranscriptEntry: Identifiable {
     case item(TranscriptItem)
     case steps([Step])
+    /// How long a turn took, after its last entry. `total` is the time of every turn so far, given
+    /// with the latest one when there has been more than one.
+    case time(after: UUID, worked: TimeInterval, total: TimeInterval?)
 
     struct Step: Identifiable {
         let id: UUID
         let activity: ToolActivity
     }
 
-    var id: UUID {
+    struct ID: Hashable {
+        let item: UUID
+        var isTime = false
+    }
+
+    var id: ID {
         switch self {
-        case .item(let item): item.id
-        case .steps(let steps): steps[0].id
+        case .item(let item): ID(item: item.id)
+        case .steps(let steps): ID(item: steps[0].id)
+        case .time(let item, _, _): ID(item: item, isTime: true)
         }
     }
 
     static func entries(of items: [TranscriptItem]) -> [TranscriptEntry] {
-        items.reduce(into: []) { entries, item in
-            // The sidebar lists the iterations, so they are not shown a second time here.
-            if case .iteration = item.kind { return }
-            guard case .activity(let activity) = item.kind, activity.state == .ok else { return entries.append(.item(item)) }
-            let step = Step(id: item.id, activity: activity)
-            if case .steps(let before)? = entries.last {
-                entries[entries.count - 1] = .steps(before + [step])
-            } else {
-                entries.append(.steps([step]))
-            }
+        var entries: [TranscriptEntry] = []
+        var total: TimeInterval = 0, turns = 0, latest: Int?
+        for item in items {
+            append(item, to: &entries)
+            // A turn stopped before it began has nothing worth saying.
+            guard let worked = item.worked, worked >= 1 else { continue }
+            total += worked
+            turns += 1
+            latest = entries.count
+            entries.append(.time(after: item.id, worked: worked, total: nil))
+        }
+        if turns > 1, let latest, case .time(let item, let worked, _) = entries[latest] {
+            entries[latest] = .time(after: item, worked: worked, total: total)
+        }
+        return entries
+    }
+
+    private static func append(_ item: TranscriptItem, to entries: inout [TranscriptEntry]) {
+        // The sidebar lists the iterations, so they are not shown a second time here.
+        if case .iteration = item.kind { return }
+        guard case .activity(let activity) = item.kind, activity.state == .ok else { return entries.append(.item(item)) }
+        let step = Step(id: item.id, activity: activity)
+        if case .steps(let before)? = entries.last {
+            entries[entries.count - 1] = .steps(before + [step])
+        } else {
+            entries.append(.steps([step]))
         }
     }
 }

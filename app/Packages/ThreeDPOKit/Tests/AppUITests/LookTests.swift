@@ -93,4 +93,14 @@ import Testing
         let counts = TranscriptEntry.entries(of: items).map { if case .steps(let steps) = $0 { steps.count } else { 0 } }
         #expect(counts == [2, 0, 1, 0, 1, 0])
     }
+
+    @Test func eachTurnSaysHowLongItTookAndTheLatestSaysTheTotal() {
+        let items = [TranscriptItem(.note("One"), worked: 130), TranscriptItem(.note("Stopped."), worked: 0.2), TranscriptItem(.note("Two"), worked: 8)]
+        let times = TranscriptEntry.entries(of: items).compactMap { if case .time(_, let worked, let total) = $0 { [worked, total ?? 0] } else { nil } }
+        #expect(times == [[130, 0], [8, 138.2 - 0.2]])
+        #expect(WorkClock.words(130) == "2 min 10 s")
+        #expect(WorkClock.words(3870) == "1 h 4 min")
+        #expect(WorkClock.count(42) == "0:42")
+        #expect(WorkClock.count(3723) == "1:02:03")
+    }
 }
