@@ -21,6 +21,8 @@ enum TranscriptEntry: Identifiable {
 
     static func entries(of items: [TranscriptItem]) -> [TranscriptEntry] {
         items.reduce(into: []) { entries, item in
+            // The sidebar lists the iterations, so they are not shown a second time here.
+            if case .iteration = item.kind { return }
             guard case .activity(let activity) = item.kind, activity.state == .ok else { return entries.append(.item(item)) }
             let step = Step(id: item.id, activity: activity)
             if case .steps(let before)? = entries.last {

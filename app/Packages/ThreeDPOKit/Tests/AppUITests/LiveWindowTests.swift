@@ -31,11 +31,10 @@ import Testing
 
         await window.settle()
         let words = window.words()
-        for text in ["Wrote part.py", "Built the part and ran the checks", "Send", "Show iteration 1, 58 min · 4.0 g · 4.4 ft",
-                     "Status: Sliced · 58 min · 4.0 g · 4.4 ft", "Overall size: 1.57 by 0.79 by 0.39 inches"] {
+        for text in ["Wrote part.py", "Built the part and ran the checks", "Send", "Status: Sliced · 58 min · 4.0 g · 4.4 ft", "Overall size: 1.57 by 0.79 by 0.39 inches"] {
             #expect(words.contains(text), "\(text)")
         }
-        // The heading and the iteration.
+        // The sidebar's heading and the one iteration.
         #expect(window.views(NSTableView.self).first?.numberOfRows == 2)
         #expect(!words.contains("Stop"))
         #expect(window.surface?.mesh == live.state.mesh && live.state.mesh != nil)
@@ -216,7 +215,8 @@ import Testing
     }
 
     @Test func aPartThatOutgrowsTheViewIsFittedOnceTheControlIsStill() async throws {
-        let live = try await LiveWindow("block-claude")
+        // With the sidebar open from the start: the second iteration would open it, which fits anew.
+        let live = try await LiveWindow("block-claude", layout: WindowLayout(sidebarShown: true))
         try await live.turn(Self.firstPrompt)
         let surface = try #require(live.window.surface)
         let near = surface.camera.distance

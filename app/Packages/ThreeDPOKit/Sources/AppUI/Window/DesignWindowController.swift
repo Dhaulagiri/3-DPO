@@ -17,6 +17,8 @@ public final class DesignWindowController: NSWindowController, NSToolbarDelegate
     let panes: DesignSplitViewController
     /// Told whenever the window's arrangement changes, for the document to remember.
     public var onLayoutChange: ((WindowLayout) -> Void)?
+    /// How many iterations there were when the window last looked.
+    private var iterationCount: Int
     private var lastLayout: WindowLayout
     private var announcer = Announcer()
     /// Has VoiceOver say something. Tests listen here.
@@ -27,6 +29,7 @@ public final class DesignWindowController: NSWindowController, NSToolbarDelegate
         model = WindowModel(state: state, actions: actions, layout: layout, links: links, files: files)
         panes = DesignSplitViewController(model: model)
         lastLayout = layout
+        iterationCount = state.iterations.count
         let window = DesignWindow(contentRect: CGRect(origin: .zero, size: WindowLayout.defaultContentSize),
                                   styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                   backing: .buffered, defer: true)
@@ -96,6 +99,9 @@ public final class DesignWindowController: NSWindowController, NSToolbarDelegate
     private func refresh() {
         guard let window else { return }
         let state = model.state
+        // The first change gives something to go back to, so the list of iterations opens, once.
+        if iterationCount == 1, state.iterations.count > 1 { model.layout.sidebarShown = true }
+        iterationCount = state.iterations.count
         model.followPins()
         // A document gives its window the title itself.
         if document == nil { window.title = state.title }

@@ -119,3 +119,18 @@ extension Iteration {
         return outcome(in: units) + (hasWarning ? ", passed with a warning" : "")
     }
 }
+
+/// An iteration's small picture, as light or as dark as what is around it. An iteration made
+/// before there were two has only the light one.
+struct IterationPicture: View {
+    let state: DesignState
+    let iteration: Iteration.ID
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        if let data = scheme == .dark ? state.darkPreviews[iteration] ?? state.previews[iteration] : state.previews[iteration],
+           let image = NSImage(data: data) {
+            Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+        }
+    }
+}

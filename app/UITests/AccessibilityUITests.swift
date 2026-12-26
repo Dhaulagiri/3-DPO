@@ -11,7 +11,7 @@ final class AccessibilityUITests: ScriptedAppTestCase {
         continueAfterFailure = true
         try step("An empty design") { try app.performAccessibilityAudit() }
         send("Make a block 40 x 20 x 10 mm with a 6 mm hole straight down through the middle.")
-        expect("Show iteration 1,", within: 60)
+        expect("Status: Sliced", within: 60)
         try step("The conversation, with the iterations") {
             choose("Show Iterations", in: "View")
             expect(iteration(1), "the first iteration")
@@ -27,7 +27,7 @@ final class AccessibilityUITests: ScriptedAppTestCase {
     func testTheKeyboardLeavesThePromptAndSelectsFaces() throws {
         try launch()
         send("Make a block 40 x 20 x 10 mm with a 6 mm hole straight down through the middle.")
-        expect("Show iteration 1,", within: 60)
+        expect("Status: Sliced", within: 60)
 
         prompt.click()
         app.typeText("one")

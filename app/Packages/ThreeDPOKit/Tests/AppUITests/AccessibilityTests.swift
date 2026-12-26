@@ -38,8 +38,8 @@ import Testing
         let names = window.accessibleElements().map(\.name)
         let expected = ["Iterations", "3D view", "Selected: Flat face facing up", "Ask About This", "Clear Selection",
                         "Overall size: 3.94 by 2.36 by 0.98 inches", "Inspector", "You: A small-parts tray, 100 x 60 x 25 mm, with three compartments.",
-                        "Show iteration 1, 47 min · 34.8 g · 37.6 ft, passed with a warning", "You: Round the inside corners of the compartments.",
-                        "Show iteration 3, 49 min · 36.2 g · 39.1 ft, passed with a warning", "Message to Claude", "Attach", "Agent", "Plan first", "Send"]
+                        "You: Round the inside corners of the compartments.",
+                        "Message to Claude", "Attach", "Agent", "Plan first", "Send"]
         #expect(names.filter(expected.contains) == expected)
     }
 

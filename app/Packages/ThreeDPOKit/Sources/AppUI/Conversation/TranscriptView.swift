@@ -1,8 +1,8 @@
 import Core
 import SwiftUI
 
-/// The conversation: what was said, what the agent did in plain words, what it asked, and the
-/// iterations that came of it.
+/// The conversation: what was said, what the agent did in plain words, and what it asked. The
+/// iterations that came of it are listed in the sidebar.
 struct TranscriptView: View {
     @Environment(\.look) private var look
     let model: WindowModel
@@ -14,8 +14,9 @@ struct TranscriptView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: look.space.transcript) {
-                if state.transcript.isEmpty { EmptyConversation(model: model) }
-                ForEach(TranscriptEntry.entries(of: state.transcript)) { entry in
+                let entries = TranscriptEntry.entries(of: state.transcript)
+                if entries.isEmpty { EmptyConversation(model: model) }
+                ForEach(entries) { entry in
                     switch entry {
                     case .item(let item):
                         TranscriptRow(model: model, item: item, isArriving: state.isTurnRunning && item.id == state.transcript.last?.id)
@@ -74,10 +75,8 @@ struct TranscriptRow: View {
         case .error(let text):
             Problem(model.shown(text), symbol: "exclamationmark.octagon.fill").font(look.type.event).textSelection(.enabled)
                 .spoken("Problem: \(model.spoken(text))")
-        case .iteration(let id):
-            if let iteration = model.state.iterations.first(where: { $0.id == id }) {
-                IterationEntry(model: model, iteration: iteration)
-            }
+        case .iteration:
+            EmptyView()
         }
     }
 

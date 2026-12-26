@@ -133,6 +133,27 @@ import Testing
         #expect(width(reopened.controller.panes.inspectorItem) == 430)
     }
 
+    @Test func theSecondIterationOpensTheSidebarOnce() async {
+        let state = DesignFixtures.tray()
+        let all = state.iterations
+        state.iterations = [all[0]]
+        let window = await TestWindow(state)
+        var saved: [WindowLayout] = []
+        window.controller.onLayoutChange = { saved.append($0) }
+        let sidebar = window.controller.panes.sidebarItem
+        #expect(sidebar.isCollapsed)
+        state.iterations = Array(all.prefix(2))
+        await window.settle()
+        #expect(!sidebar.isCollapsed)
+        #expect(saved.last?.sidebarShown == true)
+
+        window.model.perform(.toggleSidebar)
+        await window.settle()
+        state.iterations = all
+        await window.settle()
+        #expect(sidebar.isCollapsed, "what the user closed stays closed")
+    }
+
     @Test func openingAWindowDoesNotReportAChange() async {
         let window = await TestWindow(DesignFixtures.tray())
         var changes = 0
@@ -144,7 +165,7 @@ import Testing
     }
 
     @Test func conversationOpensAtItsEndAndFollowsIt() async throws {
-        let window = await TestWindow(DesignFixtures.trayTurnRunning())
+        let window = await TestWindow(DesignFixtures.trayTurnRunning(), size: CGSize(width: 880, height: 560))
         let scroll = try #require(window.views(NSScrollView.self, in: window.controller.panes.inspectorItem.viewController.view).first)
         func distanceFromEnd() -> Double { scroll.documentView!.bounds.height - scroll.documentVisibleRect.maxY }
         #expect(scroll.documentView!.bounds.height > scroll.documentVisibleRect.height)

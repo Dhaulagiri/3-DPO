@@ -13,9 +13,8 @@ final class MilestoneTests: ScriptedAppTestCase {
 
         step("1. New design from a prompt") {
             send("Make a block 40 x 20 x 10 mm with a 6 mm hole straight down through the middle.")
-            expect("Show iteration 1, 58 min · 4.0 g", within: 60)
+            expect("Status: Sliced · 58 min · 4.0 g · 4.4 ft", within: 60)
             expect("Overall size: 1.57 by 0.79 by 0.39 inches")
-            expect("Status: Sliced · 58 min · 4.0 g · 4.4 ft")
             expectChecksPassed()
         }
 
@@ -42,9 +41,8 @@ final class MilestoneTests: ScriptedAppTestCase {
             expect("Selected: Flat face on the top")
             choose("Ask About This", in: "Part")
             send("Make the hole 8 mm.")
-            expect("Show iteration 3,", within: 60)
+            expect(iteration(3, "current"), "the third iteration", within: 60)
             expect("About: Flat face on the top")
-            expect(iteration(3, "current"), "the third iteration")
             expectChecksPassed()
         }
 
@@ -67,7 +65,6 @@ final class MilestoneTests: ScriptedAppTestCase {
         let design = folder + "/Block.3dpo"
         try step("6. Save, quit and reopen") {
             showConversation()
-            expect("Show iteration 3,")
             let before = shown()
             app.typeKey("s", modifierFlags: .command)
             pause()
@@ -80,7 +77,6 @@ final class MilestoneTests: ScriptedAppTestCase {
             XCTAssertTrue(app.wait(for: .notRunning, timeout: 20), "The app did not quit.")
             try launch(opening: design)
             expect(iteration(4, "current"), "the fourth iteration as the current one")
-            expect("Show iteration 3,")
             XCTAssertEqual(shown(), before, "The history, the conversation or the part is not as it was.")
         }
 
@@ -107,7 +103,7 @@ final class MilestoneTests: ScriptedAppTestCase {
     func testThePartIsSavedAsAFileWithoutADrag() throws {
         try launch()
         send("Make a block 40 x 20 x 10 mm with a 6 mm hole straight down through the middle.")
-        expect("Show iteration 1,", within: 60)
+        expect("Status: Sliced", within: 60)
         step("File > Export Model…") {
             choose("Export Model", in: "File")
             pause()
@@ -132,7 +128,7 @@ final class MilestoneTests: ScriptedAppTestCase {
         step("8. Ask for a base") {
             expect("Overall size: 1.18 by 0.79 by 0.39 inches")
             send("Add a 2 mm thick base under this part.")
-            expect("Show iteration 2,", within: 60)
+            expect(iteration(2), "the second iteration", within: 60)
             expect("Overall size: 1.18 by 0.79 by 0.47 inches")
             expectChecksPassed()
         }

@@ -2,7 +2,8 @@ import CoreGraphics
 
 /// How one document's window is arranged. The window reports every change through
 /// `DesignWindowController.onLayoutChange`; the document stores the value and hands it back when
-/// it opens the window again. A new document starts from the defaults: sidebar hidden.
+/// it opens the window again. A new document starts from the defaults: sidebar hidden
+/// until the design has a second iteration.
 public struct WindowLayout: Codable, Equatable, Sendable {
     public var sidebarShown: Bool
     public var inspectorShown: Bool
