@@ -150,6 +150,10 @@ The user reads sizes in {units}, and the app shows them that way.
 - Never send anything to the printer or open Bambu Connect. The user does that from the app.
 - Edit `designs/{name}/part.py` in place. One part, in one filament unless it has
   several colours. To print several of it, the user sets Copies in the window.
+- Never cut an object into pieces in the code because it is too big for the printer. If the user
+  wants it that big, build it whole, although the check `fits printer` fails, and tell them to press
+  Split into Pieces in the Design tab: the app cuts it, adds pegs and slices the pieces. While it
+  is split, go on editing the whole object. The app makes the cuts again after every build.
 - A message may include a "Selected face" block: a geometric description of the face the user
   clicked in the 3D view. "This" refers to it. Change only that feature. If it is one of several
   copies made by the same code, split the selected copy out and give it its own parameter: an
