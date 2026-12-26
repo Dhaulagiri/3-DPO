@@ -61,12 +61,28 @@ def test_part_without_a_flat_underside_fails_bed_contact(tmp_path):
     assert statuses(result)["overhangs"] == "warn"
 
 
-def test_oversized_part_does_not_fit(tmp_path):
+def test_a_part_too_big_for_the_plate_is_not_built(tmp_path):
     script = design(tmp_path, "part = Box(300, 10, 5)\n")
 
-    result, _ = build(script, tmp_path / "out", BED)
+    with pytest.raises(DesignError, match="The part would be 300 x 10 x 5 mm, too big for the printer’s 256 x 256 x 256 mm build volume"):
+        build(script, tmp_path / "out", BED)
 
-    assert statuses(result)["fits printer"] == "fail"
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_part_too_tall_for_the_printer_is_not_built(tmp_path):
+    script = design(tmp_path, "part = Box(10, 10, 300)\n")
+
+    with pytest.raises(DesignError, match="too big"):
+        build(script, tmp_path / "out", BED)
+
+
+def test_a_part_as_long_as_the_plate_turned_a_quarter_turn_is_built(tmp_path):
+    script = design(tmp_path, "part = Box(10, 250, 5)\n")
+
+    result, _ = build(script, tmp_path / "out", (256, 200, 256))
+
+    assert statuses(result)["fits printer"] == "ok"
 
 
 def test_bed_size_reads_the_machine_preset():

@@ -72,6 +72,7 @@ uv run 3dpo build <name>
 
 This exports `designs/<name>/out/part.step` and `part.stl`, runs the checks, and draws `out/preview.png`. Then:
 
+- A part too big for the printer's build volume is not built at all: the error gives its size and the printer's. Make it smaller.
 - Read every line of the check report. Fix every `FAIL`. Fix each `WARN` or decide why it is acceptable and tell the user.
 - Open `out/preview.png` with the Read tool. It shows top, front and right views with millimetre axes, plus an isometric view, or one from the front if the design marks it. Compare it feature by feature against the request: are the holes where they should be, is anything missing, mirrored or upside down?
 

@@ -168,6 +168,10 @@ A part with a front is first shown, and drawn in pictures, from 20 degrees to th
 
 ## Building
 
+### A part too big for the printer
+
+`live` and `full` refuse a part that does not fit the printer's build volume, turned a quarter turn if it fits that way, with a `build` error that gives its size and the printer's: "The part would be 300 x 10 x 5 mm, too big for the printer’s 256 x 256 x 256 mm build volume. Make it smaller." Nothing is written. So a parameter value that would make the part too big is refused like one that does not build, and the app keeps the last part that fit. `live` does without the check when there is no `printer.toml` to say what the printer is.
+
 ### `live`
 
 The slider path. Rebuild with some parameter values replaced, and write the viewport mesh. No checks, no STL, and the code on disk is not changed. The budget is 100 ms for a warm rebuild of the cable clip (the prototype measured 34 ms).

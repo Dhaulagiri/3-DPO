@@ -116,6 +116,7 @@ def build(
     started = time.perf_counter()
     part, namespace = run_design(script, overrides)
     seconds["exec"] = time.perf_counter() - started
+    refuse_if_too_big(outer_size(part), bed)
     front = front_of(namespace)
     bodies = [] if is_mesh(part) else bodies_of(part)
     listed, filaments = assign(bodies, printing)
@@ -185,13 +186,19 @@ def build(
     return result, part
 
 
+def outer_size(part) -> tuple[float, float, float]:
+    if is_mesh(part):
+        return tuple(float(v) for v in part.extents)
+    size = part.bounding_box().size
+    return size.X, size.Y, size.Z
+
+
 def measure(part) -> tuple[tuple[float, float, float], float, int]:
     """(size, volume, number of solids) of a build123d part or a mesh design's mesh."""
     if is_mesh(part):
         bodies = trimesh.graph.connected_components(part.face_adjacency, nodes=np.arange(len(part.faces)))
-        return tuple(float(v) for v in part.extents), float(part.volume), len(bodies)
-    box = part.bounding_box()
-    return (box.size.X, box.size.Y, box.size.Z), part.volume, len(part.solids())
+        return outer_size(part), float(part.volume), len(bodies)
+    return outer_size(part), part.volume, len(part.solids())
 
 
 def check(part, mesh, expect: dict, bed: tuple[float, float, float], measured: tuple | None = None, supports: str = "none") -> list[Check]:
@@ -254,12 +261,26 @@ def _volume_check(volume: float, expect) -> Check:
     return Check("volume", "fail", f"{volume:.0f} mm3 is outside the estimated {low:.0f}-{high:.0f} mm3")
 
 
-def _fits_check(size, bed) -> Check:
+def fits(size, bed) -> bool:
     # The part may be turned a quarter turn on the plate, so compare sorted footprints.
     fits_flat = all(a <= b for a, b in zip(sorted(size[:2]), sorted(bed[:2])))
-    fits = fits_flat and size[2] <= bed[2]
+    return fits_flat and size[2] <= bed[2]
+
+
+def refuse_if_too_big(size, bed) -> None:
+    """A part that does not fit on the printer's plate is not built at all, so that none can be
+    designed: the app keeps the last part that did fit, and says why."""
+    if not fits(size, bed):
+        raise DesignError(f"The part would be {_mm(size)} mm, too big for the printer’s {_mm(bed)} mm build volume. Make it smaller.")
+
+
+def _mm(values) -> str:
+    return " x ".join(f"{round(v, 1):g}" for v in values)
+
+
+def _fits_check(size, bed) -> Check:
     bed_text = " x ".join(f"{v:.0f}" for v in bed)
-    return passed(fits, "fits printer", f"fits the {bed_text} mm build volume", f"does not fit the {bed_text} mm build volume")
+    return passed(fits(size, bed), "fits printer", f"fits the {bed_text} mm build volume", f"does not fit the {bed_text} mm build volume")
 
 
 def _mesh_checks(mesh, cad_volume: float, supports: str) -> list[Check]:

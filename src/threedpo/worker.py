@@ -53,7 +53,7 @@ from . import faces, spots, viewport
 from .bodies import Printing, assign, bodies_of, saved
 from .colourcost import colour_cost
 from .config import ConfigError, load_config
-from .design import bed_size, build, is_mesh, run_design
+from .design import bed_size, build, is_mesh, outer_size, refuse_if_too_big, run_design
 from .front import front_of
 from .params import apply_overrides, as_json, expect_is_parametric, extract
 from .presets import PresetError, PresetLibrary, layer_height
@@ -99,16 +99,17 @@ def op_live(request: dict) -> dict:
     part, namespace = run_design(script, _overrides(request))
     front = front_of(namespace)
     ran = time.perf_counter() - started
+    size = list(outer_size(part))
+    volume = float(part.volume) if is_mesh(part) else None  # the full build measures a CAD part's volume
+    if (bed := _bed(script.parent)) is not None:
+        refuse_if_too_big(size, bed)
     bodies = [] if is_mesh(part) else bodies_of(part)
     printing = _printing(script.parent)
     listed, filaments = assign(bodies, printing)
     if is_mesh(part):
         faces_written, triangles = viewport.write_mesh(part, mesh_out, str(script), front)
-        size, volume = part.extents.tolist(), float(part.volume)
     else:
         faces_written, triangles = viewport.write_cad(part, mesh_out, str(script), bodies, listed, front)
-        box = part.bounding_box()
-        size, volume = [box.size.X, box.size.Y, box.size.Z], None  # the full build measures the volume
     cost = colour_cost(bodies, listed, printing.layer, script.parent / "out")
     Last.part, Last.bodies, Last.listed, Last.front, Last.param_faces = part, bodies, listed, front, None
     return {
@@ -328,6 +329,14 @@ def _printer(workdir: Path) -> tuple[tuple[float, float, float], float]:
         library = PresetLibrary(config.profiles_dir)
         _printers[key] = bed_size(library.flatten("machine", config.machine_preset)), layer_height(library, config)
     return _printers[key]
+
+
+def _bed(folder: Path) -> tuple[float, float, float] | None:
+    """The printer's build volume, if there are settings to say what it is."""
+    try:
+        return _printer(folder)[0]
+    except (ConfigError, PresetError):
+        return None
 
 
 def _printing(folder: Path) -> Printing:
