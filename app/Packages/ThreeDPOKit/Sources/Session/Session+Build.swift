@@ -72,6 +72,7 @@ extension Session {
             state.faces = report.faces
             state.bodies = report.bodies
             state.colourCost = report.colourCost
+            state.qualities = report.qualities
             await placeCopies(ofSize: report.size)
             show(report.mesh, size: report.size, whole: showingWhole)
             state.checks = report.checks
@@ -257,11 +258,19 @@ extension Session {
                     return ToolResult(isError: true, text: "supports can be \(Supports.allCases.map(\.rawValue).joined(separator: ", ")). Nothing was changed.")
                 }
             }
+            var quality: PrintQuality?
+            if tool == AgentTools.slice.name, let given = arguments["quality"], given != .null {
+                quality = given.stringValue.flatMap(PrintQuality.init)
+                guard quality != nil else {
+                    return ToolResult(isError: true, text: "quality can be \(PrintQuality.allCases.map(\.rawValue).joined(separator: ", ")). Nothing was changed.")
+                }
+            }
+            let qualityAskedFor = arguments["quality_asked_for"]?.boolValue == true
             let colour = tool == AgentTools.build.name ? arguments["colour"]?.stringValue : nil
-            let job = work.add { [self, supports, asked = turn?.ticket] _ in
+            let job = work.add { [self, supports, quality, asked = turn?.ticket] _ in
                 guard asked?.isCurrent ?? true else { return SessionTools.restored }
                 if let colour, let problem = setPartColourForAgent(colour) { return ToolResult(isError: true, text: problem) }
-                return await buildForAgent(slicing: tool == AgentTools.slice.name, supports: supports)
+                return await buildForAgent(slicing: tool == AgentTools.slice.name, supports: supports, quality: quality, qualityAskedFor: qualityAskedFor)
             }
             // The agent stops waiting when its turn is stopped, and the slice it asked for stops too.
             return await withTaskCancellationHandler {
@@ -292,9 +301,17 @@ extension Session {
     }
 
     /// The build and slice tools. The report is the agent's to read, so it is in millimetres.
-    func buildForAgent(slicing: Bool, supports: Supports? = nil) async -> ToolResult {
+    func buildForAgent(slicing: Bool, supports: Supports? = nil, quality: PrintQuality? = nil, qualityAskedFor: Bool = false) async -> ToolResult {
         await prepare()
         if let supports, let problem = await setSupportsForAgent(supports) { return ToolResult(isError: true, text: problem) }
+        var qualityNote = ""
+        if let quality {
+            switch await setQualityForAgent(quality, askedFor: qualityAskedFor) {
+            case .taken: break
+            case .left(let why): qualityNote = "\nnote: \(why)"
+            case .failed(let problem): return ToolResult(isError: true, text: problem)
+            }
+        }
         // The agent has written the code since the user last touched a control.
         if let code = folder.code(), code != package.code, built?.hash != WorkingFolder.hash(code) { record.tweaked = false }
         guard let result = await build(renderPreview: true) else {
@@ -320,7 +337,7 @@ extension Session {
             if let sliced, sliced.hash == built?.hash {
                 let ignored = supports != nil && state.supportsAreTheDesigners
                     ? "\nnote: this project is printed as its designer set it up, so the choice of supports counts only once the part is changed." : ""
-                return ToolResult(text: text + "\n" + AgentText.sliced(sliced.result.summary) + ignored)
+                return ToolResult(text: text + "\n" + AgentText.sliced(sliced.result.summary) + ignored + qualityNote)
             }
             return ToolResult(isError: true, text: text + "\nslicing failed: \(sliceError ?? "it was stopped")")
         }

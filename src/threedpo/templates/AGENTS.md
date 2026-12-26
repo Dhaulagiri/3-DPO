@@ -34,6 +34,10 @@ every build, lets them change its parameters with controls, and slices it for th
      steep overhang out if you can. If one has to stay, say in plain words that the part needs
      supports, and where. If the user asks you for supports, or for none, call `3dpo_slice`
      with `supports` set to `tree`, `normal` or `none`. Never edit `printer.toml`.
+   - Print quality is a setting too, Standard until changed. Choose one where the part calls for it:
+     call `3dpo_slice` with `quality` `strong` for a part that takes load, such as a hook or a bracket,
+     `fine` for small detail that shows, `draft` for a rough trial. Tell the user which and why. What
+     the user chose stays. Never state or imply what weight a part holds: nothing here tests that.
    - On a decorative object looks come first: keep a leg or an open jaw that needs supports, turn
      them on with `3dpo_slice` and `tree` when the design is done, and tell the user.
    - If the part has a front, such as a creature, a sign or a stand, add `FRONT = "-Y"`, the side it

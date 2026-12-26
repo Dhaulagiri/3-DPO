@@ -100,6 +100,10 @@ public final class DesignState {
     /// from an older app's may.
     public var printer: PrinterSettings?
 
+    /// What each print quality comes to on the design's printer, as the last build that worked said.
+    /// Empty until there has been one.
+    public var qualities: [QualityOffer] = []
+
     /// How many of the design are printed at once. Everything else here is about one of them, except
     /// what the slicer reported.
     public var copies = 1
@@ -206,6 +210,9 @@ public final class DesignState {
     /// An imported project is printed as its designer set it up, supports included, so the design's
     /// own choice of them does nothing.
     public var supportsAreTheDesigners: Bool { projectPrint?.choice == .designers }
+
+    /// What a print quality comes to on the design's printer. `nil` until it is known.
+    public func offer(of quality: PrintQuality) -> QualityOffer? { qualities.first { $0.quality == quality } }
 
     /// Parameter controls are locked while the agent works and while an older iteration is
     /// being looked at.

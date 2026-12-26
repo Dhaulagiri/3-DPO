@@ -39,6 +39,7 @@ public final class RecordingDesignActions: DesignActions {
         case chooseProjectSettings(ProjectSettings)
         case choosePlate(Int)
         case setSupports(Supports)
+        case setQuality(PrintQuality)
         case setBody(String, BodyChoice)
         case setPartColour(String?)
         case setProjectSlot(Int, BodyChoice)
@@ -66,6 +67,7 @@ public final class RecordingDesignActions: DesignActions {
     public func changeModel(_ operation: MeshOperation) { calls.append(.changeModel(operation)) }
     public func chooseProjectSettings(_ settings: ProjectSettings) { calls.append(.chooseProjectSettings(settings)) }
     public func choosePlate(_ plate: Int) { calls.append(.choosePlate(plate)) }
+    public func setQuality(_ quality: PrintQuality) { calls.append(.setQuality(quality)) }
     public func setSupports(_ supports: Supports) { calls.append(.setSupports(supports)) }
     public func setBody(_ label: String, to choice: BodyChoice) { calls.append(.setBody(label, choice)) }
     public func setPartColour(_ colour: String?) { calls.append(.setPartColour(colour)) }

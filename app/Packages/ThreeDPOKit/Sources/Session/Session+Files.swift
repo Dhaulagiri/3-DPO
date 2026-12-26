@@ -89,6 +89,14 @@ extension Session {
         guard var settings = printer else { return "The design’s printer settings are not complete. The user has to choose a printer in Settings first." }
         guard settings.supports != supports else { return nil }
         settings.supports = supports
+        if let problem = await keepForAgent(settings) { return problem }
+        log(.note(Words.supports(supports, by: state.agent)))
+        return nil
+    }
+
+    /// Saves settings the agent has changed, for the build that follows in the same job. Returns what
+    /// the agent is to be told if it could not be done.
+    func keepForAgent(_ settings: PrinterSettings) async -> String? {
         await stopSlicing()
         keep(settings)
         sliced = nil
@@ -97,7 +105,6 @@ extension Session {
         } catch {
             return "The printer’s settings could not be written: \(error.localizedDescription)"
         }
-        log(.note(Words.supports(supports, by: state.agent)))
         return nil
     }
 
@@ -298,6 +305,9 @@ extension Session {
             startSlice()
         }
     }
+
+    /// Whether the part with this code is sliced with an imported project's own settings.
+    func isPrintedAsDesigned(_ hash: String) -> Bool { projectChoice == .designers && importedHashes.contains(hash) }
 
     /// The project that the part with this code is sliced from as its designer set it up, written
     /// out for the build to read the designer's supports from. `nil` while it is sliced with

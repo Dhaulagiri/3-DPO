@@ -180,11 +180,13 @@ public struct BuildReport: Sendable {
     public var filaments: [ProjectFilament]
     /// What the colours will cost. `nil` for one filament.
     public var colourCost: ColourCost?
+    /// What each print quality comes to on the design's printer.
+    public var qualities: [QualityOffer]
 
     public init(
         size: [Double], volume: Double, triangles: Int, checks: [Check], mesh: ViewportMesh, stl: URL,
         step: URL? = nil, preview: URL? = nil, parameterEffects: [ParameterEffect] = [], faces: [NamedFace] = [],
-        bodies: [DesignBody] = [], filaments: [ProjectFilament] = [], colourCost: ColourCost? = nil
+        bodies: [DesignBody] = [], filaments: [ProjectFilament] = [], colourCost: ColourCost? = nil, qualities: [QualityOffer] = []
     ) {
         self.size = size
         self.volume = volume
@@ -199,6 +201,7 @@ public struct BuildReport: Sendable {
         self.bodies = bodies
         self.filaments = filaments
         self.colourCost = colourCost
+        self.qualities = qualities
     }
 
     public var checksFailed: Bool { checks.contains { $0.status == .fail } }
