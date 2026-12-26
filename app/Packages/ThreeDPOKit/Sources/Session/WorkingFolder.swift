@@ -46,25 +46,32 @@ struct WorkingFolder: Sendable {
         try? String(contentsOf: design.script, encoding: .utf8)
     }
 
-    /// Copies files the user attached to where the agent can read them, and returns their paths
-    /// relative to the folder. A picture in a form it could not read is copied in one that it can.
-    func attach(_ files: [URL]) -> [String] {
+    /// Copies files the user attached to where the agent can read them. A picture in a form it
+    /// could not read is copied in one that it can. A drawing's own outlines are exact, so it is
+    /// there as well, for the trace, under the name its picture has.
+    func attach(_ files: [URL]) -> [AttachedFile] {
         let folder = url.appending(component: Self.attachmentsFolder)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return files.compactMap { file in
             let picture = ReadablePicture(copyOf: file)
             let base = file.deletingPathExtension().lastPathComponent
+            let isDrawing = AttachedFile.isDrawing(file)
             let ending = picture?.fileExtension ?? file.pathExtension
-            var name = ending.isEmpty ? base : "\(base).\(ending)"
+            let endings = isDrawing && picture != nil ? [ending, file.pathExtension] : [ending]
+            var stem = base
             var copy = 1
-            while FileManager.default.fileExists(atPath: folder.appending(component: name).path) {
+            func name(_ ending: String) -> String { ending.isEmpty ? stem : "\(stem).\(ending)" }
+            while endings.contains(where: { FileManager.default.fileExists(atPath: folder.appending(component: name($0)).path) }) {
                 copy += 1
-                name = ending.isEmpty ? "\(base) \(copy)" : "\(base) \(copy).\(ending)"
+                stem = "\(base) \(copy)"
             }
-            let place = folder.appending(component: name)
+            func path(_ ending: String) -> String { "./\(Self.attachmentsFolder)/\(name(ending))" }
             do {
-                if let picture { try picture.data.write(to: place) } else { try FileManager.default.copyItem(at: file, to: place) }
-                return "./\(Self.attachmentsFolder)/\(name)"
+                if let picture { try picture.data.write(to: folder.appending(component: name(ending))) }
+                if picture == nil || isDrawing {
+                    try FileManager.default.copyItem(at: file, to: folder.appending(component: name(file.pathExtension)))
+                }
+                return AttachedFile(path: path(ending), drawing: isDrawing ? path(file.pathExtension) : nil)
             } catch {
                 return nil
             }

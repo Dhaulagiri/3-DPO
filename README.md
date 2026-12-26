@@ -85,7 +85,9 @@ with BuildPart() as model:
     extrude(amount=THICKNESS)
 ```
 
-It traces what differs from the picture's background, or what is opaque in a picture with a clear background. `--invert`, `--threshold` and `--transparency` change that. It reads PNG, JPEG, GIF, BMP, TIFF and WebP, not SVG.
+It traces what differs from the picture's background, or what is opaque in a picture with a clear background. `--invert`, `--threshold` and `--transparency` change that. It reads PNG, JPEG, GIF, BMP, TIFF and WebP.
+
+It reads SVG too, and takes the drawing's own shapes instead of tracing pixels: paths, basic shapes, strokes, groups, transforms, `use`, clip paths and simple style sheets. Overlapping shapes are joined, and white on top of a darker shape cuts it. A drawing with something that has no exact edge, such as text that is not turned into outlines, an embedded picture, a mask or a blur, is refused, and the message says what to do. Tracing a PNG of it always works.
 
 ## Several colors
 

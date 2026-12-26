@@ -89,17 +89,40 @@ import Testing
         #expect((copy.pixelsWide, copy.pixelsHigh) == (40, 80))
     }
 
-    @Test func aDrawingInSVGIsCopiedAsAPNGOnAClearBackground() async throws {
+    @Test func aDrawingInSVGIsThereForTheTraceBesideAPictureOfIt() async throws {
         let bench = try Bench(scripts: [try Script.session(turns: [[Script.started("s"), Script.ended()]])])
         let logo = bench.folder.appending(component: "logo.svg")
-        try Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect x="5" width="10" height="10"/></svg>"#.utf8).write(to: logo)
+        let drawing = Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect x="5" width="10" height="10"/></svg>"#.utf8)
+        try drawing.write(to: logo)
         bench.session.send(Prompt("A keychain of this", attachments: [logo]))
         try await bench.settle()
-        #expect(try #require(await sent(bench)).contains("Attached picture: ./attachments/logo.png."))
+        let told = try #require(await sent(bench))
+        #expect(told.contains("Attached picture: ./attachments/logo.png. Look at it with Read"))
+        #expect(told.hasSuffix("""
+            ./attachments/logo.png shows the drawing ./attachments/logo.svg. Give 3dpo_trace the drawing, whose own outlines are exact, \
+            and the picture only if it refuses the drawing.
+            """))
+        #expect(try Data(contentsOf: bench.session.folder.url.appending(path: "attachments/logo.svg")) == drawing)
         let copy = try #require(NSBitmapImageRep(data: try Data(contentsOf: bench.session.folder.url.appending(path: "attachments/logo.png"))))
         #expect((copy.pixelsWide, copy.pixelsHigh) == (2048, 1024))
         #expect(copy.colorAt(x: 100, y: 500)?.alphaComponent == 0)
         #expect(copy.colorAt(x: 1024, y: 500)?.alphaComponent == 1)
+    }
+
+    @Test func aDrawingAndItsPictureKeepOneNameWhenEitherIsTaken() async throws {
+        let bench = try Bench(scripts: [try Script.session(turns: [[Script.started("s"), Script.ended()]])])
+        let logo = bench.folder.appending(component: "logo.svg")
+        try Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="10" height="10"/></svg>"#.utf8).write(to: logo)
+        bench.session.send(Prompt("A keychain of this", attachments: [try picture("logo.png", in: bench), logo]))
+        try await bench.settle()
+        #expect(try #require(await sent(bench)).contains("./attachments/logo 2.png shows the drawing ./attachments/logo 2.svg."))
+    }
+
+    @Test func aDrawingTheSystemCannotDrawIsStillGiven() async throws {
+        let bench = try Bench(scripts: [try Script.session(turns: [[Script.started("s"), Script.ended()]])])
+        bench.session.send(Prompt("A keychain of this", attachments: [try picture("logo.svg", in: bench)]))
+        try await bench.settle()
+        #expect(await sent(bench) == "A keychain of this\n\nAttached files, which you can open with Read: ./attachments/logo.svg")
     }
 
     // MARK: tracing
