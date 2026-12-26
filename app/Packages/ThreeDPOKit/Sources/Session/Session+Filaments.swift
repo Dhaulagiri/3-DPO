@@ -38,7 +38,7 @@ extension Session {
 extension AgentText {
     static let filamentsPrefix = "The filaments loaded in the user's printer now, from their Bambu account:"
 
-    /// "slot 1: PLA #FFF144; slot 2: empty; …", and what to do with them.
+    /// "slot 1: PLA #E8D44D; slot 2: empty; …", and what to do with them.
     static func filaments(_ loaded: LoadedFilaments) -> String {
         let spools = loaded.filaments.map { filament in
             let place = switch filament.place {

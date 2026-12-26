@@ -474,9 +474,9 @@ def test_one_solid_is_in_one_filament_that_has_no_colour(session, clip):
 
 def test_one_solid_has_the_colour_printer_toml_gives_it(session, clip):
     workdir, script = clip
-    (script.parent / "printer.toml").write_text((workdir / "printer.toml").read_text().replace("[defaults]\n", '[defaults]\ncolour = "#2850E0"\n'))
+    (script.parent / "printer.toml").write_text((workdir / "printer.toml").read_text().replace("[defaults]\n", '[defaults]\ncolour = "#3A6EA5"\n'))
 
-    assert live(session, script)["filaments"] == [{"slot": 1, "name": "Test PLA", "colour": "#2850E0"}]
+    assert live(session, script)["filaments"] == [{"slot": 1, "name": "Test PLA", "colour": "#3A6EA5"}]
 
 
 def test_a_colour_chosen_in_printer_toml_is_shown_at_once(session, project):

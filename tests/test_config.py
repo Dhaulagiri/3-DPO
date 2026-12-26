@@ -98,11 +98,11 @@ def test_the_colour_and_filament_of_a_body_are_a_choice_in_printer_toml(project)
 def test_a_design_in_one_filament_can_have_a_colour_in_printer_toml(project):
     assert load_config(project).colour is None
     settings = project / "printer.toml"
-    settings.write_text(settings.read_text().replace("[defaults]\n", '[defaults]\ncolour = "#2850e0"\n'))
+    settings.write_text(settings.read_text().replace("[defaults]\n", '[defaults]\ncolour = "#3a6ea5"\n'))
 
-    assert load_config(project).colour == "#2850E0"
+    assert load_config(project).colour == "#3A6EA5"
 
-    settings.write_text(settings.read_text().replace('colour = "#2850e0"', 'colour = "blue"'))
+    settings.write_text(settings.read_text().replace('colour = "#3a6ea5"', 'colour = "blue"'))
     with pytest.raises(ConfigError, match="A color is written as #RRGGBB"):
         load_config(project)
 

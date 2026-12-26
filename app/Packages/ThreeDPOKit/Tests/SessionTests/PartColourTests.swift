@@ -14,23 +14,23 @@ import Testing
         #expect(bench.state.bodies.isEmpty && bench.state.printer?.colour == nil)
         let slices = await bench.engine.sliceRequests.count
 
-        bench.session.setPartColour("#2850E0")
+        bench.session.setPartColour("#3A6EA5")
         try await bench.settle()
-        #expect(bench.state.printer?.colour == "#2850E0" && bench.state.sliceIsCurrent)
+        #expect(bench.state.printer?.colour == "#3A6EA5" && bench.state.sliceIsCurrent)
         #expect(await bench.engine.sliceRequests.count == slices + 1)
-        #expect(bench.package.printerSettings?.contains("colour = \"#2850E0\"") == true)
+        #expect(bench.package.printerSettings?.contains("colour = \"#3A6EA5\"") == true)
         #expect(bench.iterations.count == 1, "no iteration: the code is the same")
         #expect(bench.undo.undoActionName == "Change Color of Part")
-        #expect(bench.session.record.notesForAgent.last?.contains("A part in one piece is printed in #2850E0.") == true)
+        #expect(bench.session.record.notesForAgent.last?.contains("A part in one piece is printed in #3A6EA5.") == true)
 
-        bench.session.setPartColour("#2850E0")
+        bench.session.setPartColour("#3A6EA5")
         #expect(bench.undo.undoActionName == "Change Color of Part" && !bench.session.isBusy, "the same colour again does nothing")
 
         try await bench.undoOnce()
         #expect(bench.state.printer?.colour == nil)
         #expect(bench.package.printerSettings?.contains("colour =") == false)
         try await bench.redoOnce()
-        #expect(bench.state.printer?.colour == "#2850E0")
+        #expect(bench.state.printer?.colour == "#3A6EA5")
     }
 
     static let loaded = LoadedFilaments(source: .printer("Test printer"), filaments: [

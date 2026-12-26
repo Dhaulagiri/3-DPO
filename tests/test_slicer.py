@@ -57,10 +57,10 @@ def test_a_slice_reports_time_filament_and_the_presets_used(project, model):
 
 
 def test_a_design_in_one_filament_is_sliced_in_the_colour_printer_toml_gives_it(project, model):
-    sliced = slice_model(replace(load_config(project), colour="#2850E0"), model, model.parent, "widget")
+    sliced = slice_model(replace(load_config(project), colour="#3A6EA5"), model, model.parent, "widget")
     [preset] = [json.loads(path.read_text()) for path in (model.parent / "presets").glob("filament*.json")]
-    assert preset["filament_colour"] == ["#2850E0"]
-    assert [used.colour for used in sliced.filaments] == ["#2850E0"], "the app tells by this which colour a slice is in"
+    assert preset["filament_colour"] == ["#3A6EA5"]
+    assert [used.colour for used in sliced.filaments] == ["#3A6EA5"], "the app tells by this which colour a slice is in"
     assert [used.colour for used in slice_model(load_config(project), model, model.parent, "widget").filaments] == [None]
 
 

@@ -60,7 +60,7 @@ struct PrinterReport: Equatable {
         return spool.material == nil ? nil : spool
     }
 
-    /// "#FFF144" for "FFF144FF", which ends in its opacity.
+    /// "#E8D44D" for "E8D44DFF", which ends in its opacity.
     static func hex(_ reported: String) -> String? {
         let digits = reported.prefix(6).uppercased()
         guard digits.count == 6, digits.allSatisfy(\.isHexDigit) else { return nil }
