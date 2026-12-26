@@ -80,6 +80,12 @@ public protocol DesignActions: AnyObject {
     func setCopies(_ count: Int)
     /// Prints one more of the design than now, for a copy that was pasted. As `setCopies` otherwise.
     func pasteCopy()
+    /// Makes a small print that tries the design's clearance `DesignState.fitTestParameter` at five
+    /// steps, and slices it, beside the design and without an agent. The result is in
+    /// `DesignState.fitTest`; no iteration and no undo step. Ignored while `parametersLocked` is true,
+    /// and until an agent has written the design's `fit_test.py`.
+    /// - Parameter around: The clearance in the middle, in millimetres. `nil` is the design's own.
+    func makeFitTest(around: Double?)
 }
 
 /// What the prompt field sends.

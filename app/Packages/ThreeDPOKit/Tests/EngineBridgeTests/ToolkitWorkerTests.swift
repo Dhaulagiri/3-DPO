@@ -176,6 +176,47 @@ enum Toolkit {
         }
     }
 
+    /// The same as `makesAFitTestPieceAndSlicesIt`, with the toolkit, inside the sandbox.
+    @Test(.enabled(if: Toolkit.canSlice, "needs threedpo.worker and Bambu Studio"))
+    func makesAndSlicesAFitTestPieceBesideTheDesign() async throws {
+        let slicer = try StandInSlicer(toolkit: Toolkit.repository, configuration: Toolkit.configuration)
+        defer { slicer.remove() }
+        try await Toolkit.withEngine(configure: { $0.bambuStudio = slicer.app }) { engine in
+            let code = """
+                from build123d import *
+                DEPTH = 8
+                PEG_CLEARANCE = 0.2  # mm on each side
+                EXPECT = {"size": (20, 20, DEPTH)}
+                part = Pos(0, 0, DEPTH / 2) * (Box(20, 20, DEPTH) - Cylinder(5 + PEG_CLEARANCE, DEPTH))
+
+                """
+            try code.write(to: engine.design.script, atomically: true, encoding: .utf8)
+            await #expect(throws: EngineError.self, "it has no script yet") { try await engine.fitTest(around: nil) }
+            try """
+                from build123d import Cylinder, Pos
+                from threedpo import fittest
+                CLEARANCE = "PEG_CLEARANCE"
+                HOW = "Push the peg into each hole."
+
+                def piece(clearance):
+                    return fittest.design(DEPTH=5, PEG_CLEARANCE=clearance).part
+
+                def mate():
+                    return Pos(0, 0, 5) * Cylinder(5, 10)
+                """.write(to: engine.design.folder.appending(component: FitTest.script), atomically: true, encoding: .utf8)
+            let made = try await engine.fitTest(around: nil)
+            #expect(made.parameter == "PEG_CLEARANCE" && made.how == "Push the peg into each hole.")
+            #expect(made.clearances == [0.1, 0.15, 0.2, 0.25, 0.3])
+            #expect(!made.checks.isEmpty && !made.checks.contains { $0.status == .fail }, "\(made.checks)")
+            #expect(FileManager.default.fileExists(atPath: try #require(made.preview).path))
+            let sliced = try await engine.slice(SliceRequest(source: .fitTest))
+            #expect(sliced.file.lastPathComponent == "\(engine.design.name)-fit-test.gcode.3mf")
+            #expect(FileManager.default.fileExists(atPath: sliced.file.path))
+            #expect(!FileManager.default.fileExists(atPath: engine.design.outputFolder.appending(component: "part.stl").path))
+            #expect(try String(contentsOf: engine.design.script, encoding: .utf8) == code)
+        }
+    }
+
     @Test(.enabled(if: Toolkit.hasWorker, "the repository has no Python environment: run `uv sync`"))
     func importsAndChangesAMesh() async throws {
         try await Toolkit.withEngine { engine in

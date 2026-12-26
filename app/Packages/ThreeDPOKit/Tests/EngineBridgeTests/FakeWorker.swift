@@ -142,6 +142,12 @@ struct FakeWorker {
                         "openings": [{"axis": "z", "centre": [0, 0, 5], "diameter": 6.1}]}
             if op in ("scale", "add_base", "fit_to"):
                 return {"summary": "Did " + op + ".", "changed": True}
+            if op == "fit_test":
+                if r.get("around") == 9:
+                    return fail("build", "DesignError: fit_test.py, line 3: no")
+                shutil.copy(os.path.join(HERE, "box.pkvm"), r["mesh_out"])
+                return {"parameter": "LID_CLEARANCE", "clearances": [0.1, 0.15, 0.2, 0.25, 0.3], "how": "Try it.", "size": [92, 40, 6],
+                        "checks": [{"name": "valid solid", "status": "ok", "detail": "two"}], "preview": "/elsewhere/preview.png"}
             if op == "slice":
                 if r.get("plate") == 9:
                     return fail("slice", "T65535: the slicer was probably run inside a sandbox")

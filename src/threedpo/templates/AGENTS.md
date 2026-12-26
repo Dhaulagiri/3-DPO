@@ -41,13 +41,13 @@ every build, lets them change its parameters with controls, and slices it for th
    - Walls at least 1.2 mm; 2 mm or more for anything that takes load. Orient hooks, clips and
      snap arms so they flex along the layers, not across them.
    - Clearances for mating parts: about 0.2 mm per side for a sliding fit, 0.1 mm for a press fit,
-     in a length whose name ends in `CLEARANCE`. Add 0.2 mm to small hole diameters.
-   - build123d is version 0.15. Unsure of an API, or of `meshdoc` or `outlines`? Call `build123d_help`.
+     in a length whose name ends in `CLEARANCE`. Add 0.2 mm to small hole diameters. When the
+     user wants to test a fit in a small print first, read `FIT-GUIDE.md` here.
+   - build123d is version 0.15. Unsure of an API or a 3-DPO module? Call `build123d_help`.
 4. **Build and check with the app's tool.** Call `3dpo_build`. It exports the part, runs
    3-DPO's checks, draws `designs/{name}/out/preview.png` and shows the part to the user. Fix
-   every FAIL; fix each WARN or say why it is acceptable. Open the preview with Read and compare it
-   feature by feature with the request and the user's picture. Never finish without a look at the
-   last build.
+   every FAIL; fix each WARN or say why it is acceptable. Read the preview and compare it feature by
+   feature with the request and the user's picture. Never finish without a look at the last build.
    - Builds and looks use up the user's plan. Model everything before the first build, find all that
      is wrong in one look, fix it in one edit. The user sees each build: do not take the part apart.
    - Do not make the part cruder to get past a check. If one still fails after two tries, say so.
@@ -144,8 +144,8 @@ The user reads sizes in {units}, and the app shows them that way.
 - Run no shell commands and read no files outside this folder: use the app's tools for the rest.
   A shell command stops to ask the user's permission.
 - Never send anything to the printer or open Bambu Connect. The user does that from the app.
-- Edit `designs/{name}/part.py` in place; it already exists. One part, in one
-  filament unless it has several colours. To print several of it, the user sets Copies in the window.
+- Edit `designs/{name}/part.py` in place. One part, in one filament unless it has
+  several colours. To print several of it, the user sets Copies in the window.
 - A message may include a "Selected face" block: a geometric description of the face the user
   clicked in the 3D view. "This" refers to it. Change only that feature. If it is one of several
   copies made by the same code, split the selected copy out and give it its own parameter: an

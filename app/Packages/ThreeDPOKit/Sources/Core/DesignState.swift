@@ -117,6 +117,17 @@ public final class DesignState {
     /// sends a job to the printer.
     public var printFile: PrintFile?
 
+    // MARK: the fit test piece
+
+    /// The fit test piece of the design as it is now, once one has been made and sliced.
+    public var fitTest: FitTest?
+    /// The clearance that the design's `fit_test.py` tries. `nil` until an agent has written one:
+    /// before that the app cannot make a test piece by itself.
+    public var fitTestParameter: String?
+    public var isMakingFitTest = false
+    /// Why the last one could not be made.
+    public var fitTestProblem: String?
+
     // MARK: how it is shown
 
     /// The units sizes are shown and typed in. The numbers in this state are always millimetres.

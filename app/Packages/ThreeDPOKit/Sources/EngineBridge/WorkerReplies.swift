@@ -179,6 +179,21 @@ struct TraceReply: Decodable, Sendable {
     var summary: String
 }
 
+struct FitTestReply: Decodable, Sendable {
+    var parameter: String
+    var clearances: [Double]
+    var how: String
+    var size: [Double]
+    var checks: [Check]
+    var preview: String?
+
+    /// As in `FullReply.report`, only the preview's name is taken from the reply.
+    func build(mesh: ViewportMesh, folder: URL) -> FitTestBuild {
+        FitTestBuild(parameter: parameter, clearances: clearances, how: how, size: size, checks: checks, mesh: mesh,
+                     preview: preview.map { folder.appending(component: URL(filePath: $0).lastPathComponent) })
+    }
+}
+
 struct MeshChangeReply: Decodable, Sendable {
     var summary: String
     var changed: Bool

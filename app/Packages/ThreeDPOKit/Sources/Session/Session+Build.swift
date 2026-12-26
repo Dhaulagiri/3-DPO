@@ -123,6 +123,7 @@ extension Session {
     func startSlice() {
         guard slicing == nil else { return }
         showProjectPrint()
+        showFitTest()
         // Fewer than were asked for are never sliced in their place.
         guard !isProjectChoiceDue, state.copiesThatFit == nil else { return rest() }
         guard let engine, let built, let report = built.report, !report.checksFailed, sliced?.hash != built.hash else {
@@ -279,6 +280,8 @@ extension Session {
                 guard asked?.isCurrent ?? true else { return SessionTools.restored }
                 return await traceForAgent(arguments)
             }.value ?? SessionTools.closed
+        case AgentTools.fitTest.name:
+            return await fitTestForAgent(arguments)
         case AgentTools.help.name:
             guard let engine else { return ToolResult(isError: true, text: "The design is not ready yet.") }
             do {

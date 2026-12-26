@@ -93,7 +93,15 @@ public enum AgentTools {
             "required": ["picture"],
         ])
 
-    public static let all = [build, slice, help, measure, scale, addBase, fitTo, trace]
+    public static let fitTest = AgentTool(
+        name: "3dpo_fit_test",
+        description: "Make the fit test piece that designs/<name>/fit_test.py describes, check it, slice it, and show it to the "
+            + "user under Print: a small print that tries one clearance of the design at five steps. Read FIT-GUIDE.md before "
+            + "you write that file. Changes nothing in the design. Returns the clearance of each piece by its number of dots, "
+            + "the print time and the preview path. around_mm is the clearance in the middle; leave it out for the design's own.",
+        inputSchema: ["type": "object", "properties": ["around_mm": ["type": "number", "minimum": 0, "maximum": 10]]])
+
+    public static let all = [build, slice, help, measure, scale, addBase, fitTo, trace, fitTest]
 
     /// A tool's name as an agent reports it in its events: `mcp__3dpo__3dpo_build`.
     public static func qualifiedName(_ tool: AgentTool) -> String { "mcp__\(serverName)__\(tool.name)" }

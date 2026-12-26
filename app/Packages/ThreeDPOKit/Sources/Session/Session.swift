@@ -16,7 +16,8 @@ import Foundation
 ///
 /// The parts are in extensions: `Session+Turn` talks to the agent, `Session+Build` builds,
 /// slices and records, `Session+Parameters` handles the controls, `Session+Colours`
-/// what each body is printed in, `Session+Copies` how many are printed, `Session+Selection` the
+/// what each body is printed in, `Session+Copies` how many are printed, `Session+FitTest` the small
+/// print that tries a fit, `Session+Selection` the
 /// clicked face, `Session+Pins` the pins of a request, `Session+History` going back, previews and
 /// undo, `Session+Files` the print file and imported models, and `Session+Mesh` measuring and
 /// changing an imported model.
@@ -87,6 +88,11 @@ public final class Session: DesignActions {
     var earlierEngine: (any Engine)?
     var earlierBuild: Task<Void, Never>?
     var earlierBuildsRunning = 0
+
+    // The fit test piece. See Session+FitTest.
+    var fitTesting: Task<Void, Never>?
+    var fitTestEngine: (any Engine)?
+    var madeFitTest: MadeFitTest?
 
     private var unitsObserver: (any NSObjectProtocol)?
 
@@ -163,6 +169,7 @@ public final class Session: DesignActions {
                 try? FileManager.default.removeItem(at: folder.url)
                 try? FileManager.default.removeItem(at: folder.printFolder)
                 try? FileManager.default.removeItem(at: earlierFolder)
+                try? FileManager.default.removeItem(at: fitTestFolder)
             }
         }
         guard !isClosed else { return }
@@ -177,6 +184,7 @@ public final class Session: DesignActions {
         copiesTimer = nil
         slicing?.cancel()
         earlierBuild?.cancel()
+        fitTesting?.cancel()
         if let unitsObserver { NotificationCenter.default.removeObserver(unitsObserver) }
         unitsObserver = nil
         Self.foldersInUse.remove(record.workingFolder)
@@ -187,12 +195,13 @@ public final class Session: DesignActions {
         toolServer?.stop()
         await engine?.shutdown()
         await earlierEngine?.shutdown()
+        await fitTestEngine?.shutdown()
     }
 
     /// True while anything is in progress: a turn, a build, a slice, or a change made with a control
     /// that is not yet recorded.
     public var isBusy: Bool {
-        state.isTurnRunning || !work.isIdle || commitTimer != nil || colourTimer != nil || copiesTimer != nil || slicing != nil || earlierBuildsRunning > 0
+        state.isTurnRunning || !work.isIdle || commitTimer != nil || colourTimer != nil || copiesTimer != nil || slicing != nil || fitTesting != nil || earlierBuildsRunning > 0
     }
 
     /// Returns once nothing is in progress.
@@ -375,6 +384,7 @@ public final class Session: DesignActions {
     /// The status line when nothing is happening.
     func rest() {
         showProjectPrint()
+        showFitTest()
         guard !state.isTurnRunning else { return }
         offerPrintFile()
         if state.failedValue != nil {

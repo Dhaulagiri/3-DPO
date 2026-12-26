@@ -44,6 +44,7 @@ public final class RecordingDesignActions: DesignActions {
         case setProjectSlot(Int, BodyChoice)
         case setCopies(Int)
         case pasteCopy
+        case makeFitTest(around: Double?)
     }
 
     public private(set) var calls: [Call] = []
@@ -72,6 +73,7 @@ public final class RecordingDesignActions: DesignActions {
     public func setProjectSlot(_ slot: Int, to choice: BodyChoice) { calls.append(.setProjectSlot(slot, choice)) }
     public func setCopies(_ count: Int) { calls.append(.setCopies(count)) }
     public func pasteCopy() { calls.append(.pasteCopy) }
+    public func makeFitTest(around: Double?) { calls.append(.makeFitTest(around: around)) }
 }
 
 /// Finds the recordings and other files under `Sources/TestSupport/Fixtures`.

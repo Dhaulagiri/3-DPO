@@ -92,6 +92,24 @@ import Testing
         }
     }
 
+    @Test func makesAFitTestPieceAndSlicesIt() async throws {
+        try await withEngine { engine, fake in
+            let made = try await engine.fitTest(around: 0.2)
+            #expect(made.parameter == "LID_CLEARANCE" && made.clearances == [0.1, 0.15, 0.2, 0.25, 0.3] && made.how == "Try it.")
+            #expect(made.size == [92, 40, 6] && made.mesh.faces.count == 6 && made.checks.map(\.status) == [.ok])
+            #expect(made.preview?.path == fake.design.outputFolder.appending(components: "fit-test", "preview.png").path, "never where the reply says")
+            _ = try await engine.fitTest(around: nil)
+            let requests = try fake.requests("fit_test")
+            #expect(requests[0]["around"] == 0.2 && requests[0]["name"] == "tray" && requests[1]["around"] == nil)
+            await #expect(throws: EngineError.requestFailed(message: "DesignError: fit_test.py, line 3: no")) { try await engine.fitTest(around: 9) }
+
+            _ = try await engine.slice(SliceRequest(source: .fitTest))
+            _ = try await engine.slice(SliceRequest())
+            let slices = try fake.requests("slice")
+            #expect(slices[0]["fit_test"] == true && slices[1]["fit_test"] == nil)
+        }
+    }
+
     @Test func describesAndFindsFaces() async throws {
         try await withEngine { engine, fake in
             await #expect(throws: EngineError.requestFailed(message: "Nothing has been built yet.")) {

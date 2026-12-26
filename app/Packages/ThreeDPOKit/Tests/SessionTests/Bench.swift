@@ -283,6 +283,7 @@ actor FaceEngine: Engine {
     func place(copies: Int, size: [Double], filaments: Int) async throws -> CopyPlacement {
         try await fake.place(copies: copies, size: size, filaments: filaments)
     }
+    func fitTest(around: Double?) async throws -> FitTestBuild { try await fake.fitTest(around: around) }
     func slice(_ request: SliceRequest) async throws -> SliceResult { try await fake.slice(request) }
     func help(for name: String) async throws -> String { try await fake.help(for: name) }
     func shutdown() async { await fake.shutdown() }
