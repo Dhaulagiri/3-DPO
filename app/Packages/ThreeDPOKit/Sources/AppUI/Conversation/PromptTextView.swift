@@ -52,7 +52,7 @@ struct PromptTextView: NSViewRepresentable {
         }
     }
 
-    /// As tall as the text, between one line and eight.
+    /// As tall as the text, between two lines and ten.
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
         guard let width = proposal.width, width > 0, width.isFinite else { return nil }
         let font = NSFont.preferredFont(forTextStyle: .body)
@@ -60,7 +60,7 @@ struct PromptTextView: NSViewRepresentable {
         let text = model.draft.hasSuffix("\n") ? model.draft + " " : model.draft
         let height = NSAttributedString(string: text, attributes: [.font: font])
             .boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin).height
-        return CGSize(width: width, height: min(max(ceil(height), line), line * 8))
+        return CGSize(width: width, height: min(max(ceil(height), line * 2), line * 10))
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {

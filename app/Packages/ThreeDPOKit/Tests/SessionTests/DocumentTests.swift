@@ -100,6 +100,18 @@ import Testing
         #expect(desk.document.undoManager?.undoActionName == "Agent Change")
     }
 
+    @Test func aNewDocumentWithNothingMadeInItHasNothingToSave() async throws {
+        let desk = try desk("block-claude")
+        desk.session.start()
+        try await desk.settle()
+        desk.session.setWindow(.object(["sidebarShown": .bool(true)]))
+        desk.session.selectModel("opus")
+        #expect(!desk.document.isDocumentEdited, "closing it should not offer to save it")
+
+        try await desk.turn(firstPrompt)
+        #expect(desk.document.isDocumentEdited)
+    }
+
     @Test func aSavedDocumentKeepsItsFilesName() async throws {
         let desk = try desk("block-claude")
         desk.session.start()

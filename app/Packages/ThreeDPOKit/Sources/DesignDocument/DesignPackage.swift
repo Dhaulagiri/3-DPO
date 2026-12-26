@@ -65,6 +65,13 @@ public final class DesignPackage {
         iteration(id).flatMap { codeByHash[$0.codeHash] }.map { String(decoding: $0, as: UTF8.self) }
     }
 
+    /// Whether anything has been made in the design: a prompt sent, an iteration recorded or a
+    /// model imported. A new design that has none is as it began.
+    public var hasWork: Bool {
+        !history.isEmpty || sourceAttribution != nil || !sourceData.isEmpty
+            || transcript.contains { if case .user = $0.kind { true } else { false } }
+    }
+
     /// The iteration's small picture, as HEIC. A restore shows the picture of what it brought back.
     public func preview(of id: Iteration.ID) -> Data? { previews[resultsOwner(of: id)] }
 

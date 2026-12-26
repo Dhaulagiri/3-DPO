@@ -9,7 +9,7 @@ struct PromptField: View {
     private var state: DesignState { model.state }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             if let selection = state.selection {
                 Chip(model.name(of: selection), symbol: "scope", spoken: model.spokenName(of: selection), isOwn: true) {
                     model.perform(.clearSelection)
@@ -71,7 +71,7 @@ struct PromptField: View {
             }
             .controlSize(.small)
         }
-        .padding(10)
+        .padding(12)
         .background(look.colours.prompt, in: .rect(cornerRadius: look.shape.prompt))
         .overlay { RoundedRectangle(cornerRadius: look.shape.prompt).strokeBorder(look.colours.promptBorder) }
         .dropDestination(for: URL.self) { files, _ in

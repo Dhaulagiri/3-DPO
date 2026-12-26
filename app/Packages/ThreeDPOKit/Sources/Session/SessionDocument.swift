@@ -44,9 +44,17 @@ open class SessionDocument: NSDocument {
 
     private func adopt(_ session: Session) {
         opened = session
-        session.onChange = { [weak self] in self?.updateChangeCount(.changeDone) }
+        session.onChange = { [weak self] in self?.sessionChanged() }
         session.onTitleSuggested = { [weak self] in self?.name(from: $0) }
         session.setTitle(displayName)
+    }
+
+    /// A design that was never saved is not worth saving until something has been made in it, so
+    /// closing one that is as it began asks nothing. Until then the window's arrangement and the
+    /// like change it without marking it edited.
+    private func sessionChanged() {
+        guard fileURL != nil || opened?.package.hasWork != false else { return }
+        updateChangeCount(.changeDone)
     }
 
     /// A design that has not been saved under a name takes one from its first prompt. A saved
