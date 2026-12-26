@@ -43,7 +43,7 @@ def main() -> None:
 
     commands.add_parser("presets", help="list the filament and process presets for this printer")
 
-    tracing = commands.add_parser("trace", help="trace a picture into an outline file that the design's part.py reads")
+    tracing = commands.add_parser("trace", help="trace a picture or an SVG drawing into an outline file that the design's part.py reads")
     tracing.add_argument("design")
     tracing.add_argument("picture")
     size = tracing.add_mutually_exclusive_group(required=True)
@@ -52,8 +52,8 @@ def main() -> None:
     tracing.add_argument("--threshold", type=float, help="the level between dark and light, 0 black to 1 white; found from the picture if left out")
     tracing.add_argument("--invert", action="store_true", help="trace the background's color instead of the shape's")
     tracing.add_argument("--transparency", choices=("auto", "shape", "ignore"), default="auto", help="whether what is opaque is the shape")
-    tracing.add_argument("--min-area", type=float, default=0.3, help="drop pieces and holes smaller than this, in mm2")
-    tracing.add_argument("--smooth", type=float, default=0.15, help="how much to even out the edge, in mm")
+    tracing.add_argument("--min-area", type=float, help="drop pieces and holes smaller than this, in mm2; 0.3 by default, 0.01 for an SVG")
+    tracing.add_argument("--smooth", type=float, default=0.15, help="how much to even out the edge, in mm; an SVG's edges stay as they are")
     tracing.add_argument("--name", help="the outline file's name, without .outline.json; the picture's by default")
 
     args = parser.parse_args()

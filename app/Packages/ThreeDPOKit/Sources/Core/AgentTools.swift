@@ -88,7 +88,8 @@ public enum AgentTools {
             + "width_mm or height_mm across (give one). Writes designs/<name>/<picture>.outline.json beside part.py, "
             + "which part.py reads with threedpo.outlines, and the app keeps it with the design. It traces what differs from "
             + "the picture's background, or what is opaque on a clear one; invert traces the other part, threshold (0 black "
-            + "to 1 white) moves the line between dark and light, and transparency is auto, shape or ignore.",
+            + "to 1 white) moves the line between dark and light, and transparency is auto, shape or ignore. "
+            + "Give it the SVG where there is one: its own outlines are exact, and white on top of a darker shape cuts it.",
         inputSchema: [
             "type": "object",
             "properties": [

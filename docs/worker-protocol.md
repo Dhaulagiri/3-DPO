@@ -395,7 +395,7 @@ A file of that name that says something else is not replaced: the outline gets a
 | `width`, `height`, `area` | In mm and mm². |
 | `pieces`, `holes` | How many separate pieces, and how many holes in them. |
 
-A picture that cannot be read, has more than 50,000,000 pixels, or has nothing to trace is a `request` error whose message says which.
+A picture that cannot be read, has more than 50,000,000 pixels, or has nothing to trace is a `request` error whose message says which. An SVG is traced by its own shapes; one with something that has no exact outline, such as text, is refused in the same way, and the message says what it is and what to do.
 
 ## Slicing
 

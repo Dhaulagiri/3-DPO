@@ -3,7 +3,8 @@ import ImageIO
 import UniformTypeIdentifiers
 
 /// A copy of a picture in a form that both agents can look at and the toolkit can trace, for the
-/// ones they cannot read: a photo from an iPhone (HEIC), a logo in SVG and the like.
+/// ones they cannot read: a photo from an iPhone (HEIC), a logo in SVG and the like. The toolkit
+/// traces an SVG by its own shapes, and this picture of it only where those have no exact outline.
 struct ReadablePicture {
     let data: Data
     let fileExtension: String
