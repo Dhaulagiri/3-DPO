@@ -22,7 +22,13 @@ How the code is laid out and checked is in [docs/architecture.md](docs/architect
 
 ## Getting the app
 
-There is no download yet. To build it from this repository you also need Xcode and [mise](https://mise.jdx.dev), which installs the versions of Python, uv, XcodeGen, Node and pnpm in `mise.toml`:
+Download the disk image from [the latest release](https://github.com/Dhaulagiri/3-DPO/releases/latest), open it and drag 3-DPO into your Applications folder. The second time you open it, it asks whether to check for updates automatically; 3-DPO > Check for Updates… also checks. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
+
+The first time it opens, it checks for Bambu Studio, Bambu Connect and Claude Code or Codex, and says where to get any that are missing.
+
+### Building it yourself
+
+To build it from this repository you also need Xcode and [mise](https://mise.jdx.dev), which installs the versions of Python, uv, XcodeGen, Node and pnpm in `mise.toml`:
 
 ```
 mise install
@@ -33,9 +39,7 @@ xcodebuild -project app/3-DPO.xcodeproj -scheme 3-DPO -derivedDataPath app/build
 open app/build/Build/Products/Debug/3-DPO.app
 ```
 
-The `git config` line makes git remake the Xcode project after a pull, a checkout or a commit, so a project open in Xcode always has every source file.
-
-The first time it opens, it checks for Bambu Studio, Bambu Connect and Claude Code or Codex, and says where to get any that are missing.
+The `git config` line makes git remake the Xcode project after a pull, a checkout or a commit, so a project open in Xcode always has every source file. A copy built this way does not check for updates.
 
 ## Making a part
 
