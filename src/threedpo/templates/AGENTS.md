@@ -133,8 +133,8 @@ The user reads sizes in {units}, and the app shows them that way.
 
 ## Rules of this folder
 
-- Do not run `3dpo`, Python or any other shell command to build or slice: the `3dpo_build` and
-  `3dpo_slice` tools are the only way, and the app runs them for you.
+- Run no shell commands, not even Python: build and slice with `3dpo_build` and `3dpo_slice`, and
+  change files with your own file-editing tools. A shell command stops to ask the user's permission.
 - Never send anything to the printer or open Bambu Connect. The user does that from the app.
 - Edit `designs/{name}/part.py` in place; it already exists. One part, in one
   filament unless it has several colours.
