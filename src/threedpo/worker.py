@@ -56,8 +56,9 @@ from .config import ConfigError, load_config
 from .design import bed_size, build, is_mesh, outer_size, refuse_if_too_big, run_design
 from .front import front_of
 from .params import apply_overrides, as_json, expect_is_parametric, extract
-from .presets import PresetError, PresetLibrary, layer_height
+from .presets import PresetError, PresetLibrary
 from .project_slice import designers_supports
+from .quality import Offer, layer_height, offers
 from .render import render
 from .slicer import SliceError, slice_model
 from .outlines import save, trace
@@ -126,7 +127,7 @@ def op_full(request: dict) -> dict:
     folder = workdir / "designs" / _need(request, "name")
     script = _script(folder / "part.py")
     mesh_out = Path(_need(request, "mesh_out"))
-    config, (bed, layer, _) = load_config(workdir), _printer(workdir)
+    config, (bed, layer, _, qualities) = load_config(workdir), _printer(workdir)
     # A project sliced as its designer set it up is printed with the designer's supports.
     project = request.get("project")
     supports = designers_supports(Path(project)) if project else config.supports
@@ -165,7 +166,7 @@ def op_full(request: dict) -> dict:
         "stl": str(result.stl), "step": str(result.step) if result.step else None, "preview": str(preview) if preview else None,
         "bodies": result.bodies, "filaments": result.filaments, "colour_cost": result.colour_cost, "front": result.front,
         "faces": result.faces, "viewport_triangles": result.viewport_triangles, "param_faces": param_faces,
-        "face_list": face_list, "seconds": seconds,
+        "face_list": face_list, "qualities": [asdict(offer) for offer in qualities], "seconds": seconds,
     }
 
 
@@ -328,7 +329,7 @@ def op_slice(request: dict) -> dict:
     return {
         "file": str(sliced.file), "seconds": sliced.seconds, "grams": sliced.grams, "metres": sliced.metres,
         "layers": sliced.layers, "machine": sliced.machine, "process": sliced.process, "plate": sliced.plate,
-        "warning": sliced.warning, "supports": sliced.supports, "filaments": filaments,
+        "warning": sliced.warning, "quality": sliced.quality, "supports": sliced.supports, "filaments": filaments,
         "filament_changes": sliced.filament_changes, "wasted_grams": sliced.wasted_grams,
         "change_seconds": sliced.change_seconds, "bodies": sliced.bodies, "copies": sliced.copies,
         "wall_seconds": time.perf_counter() - started,
@@ -380,8 +381,8 @@ def _last():
 _printers: dict = {}
 
 
-def _printer(workdir: Path) -> tuple[tuple[float, float, float], float, copies.Room]:
-    """The printer's build volume, the height of a layer and where on its bed objects can stand, read
+def _printer(workdir: Path) -> tuple[tuple[float, float, float], float, copies.Room, list[Offer]]:
+    """The printer's build volume, the height of a layer, where on its bed objects can stand and the choices of print quality, read
     again only when printer.toml changes."""
     config = load_config(workdir)
     key = (config.root, (config.root / "printer.toml").stat().st_mtime_ns)
@@ -389,7 +390,7 @@ def _printer(workdir: Path) -> tuple[tuple[float, float, float], float, copies.R
         _printers.clear()
         library = PresetLibrary(config.profiles_dir)
         machine = library.flatten("machine", config.machine_preset)
-        _printers[key] = bed_size(machine), layer_height(library, config), copies.Room.of(machine)
+        _printers[key] = bed_size(machine), layer_height(library, config), copies.Room.of(machine), offers(library, config)
     return _printers[key]
 
 

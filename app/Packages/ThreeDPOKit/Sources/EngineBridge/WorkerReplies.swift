@@ -31,6 +31,7 @@ struct FullReply: Decodable, Sendable {
     var bodies: [DesignBody]?
     var filaments: [ProjectFilament]?
     var colour_cost: ColourCost?
+    var qualities: [QualityOffer]?
 
     /// The design's code runs in the worker and could forge this reply, so the paths in it are
     /// not followed: only the names of the files it says it made, in the design's own `folder`.
@@ -39,7 +40,7 @@ struct FullReply: Decodable, Sendable {
         return BuildReport(
             size: size, volume: volume_mm3, triangles: triangles, checks: checks, mesh: mesh, stl: file(stl),
             step: step.map(file), preview: preview.map(file), parameterEffects: param_faces ?? [], faces: face_list ?? [],
-            bodies: bodies ?? [], filaments: filaments ?? [], colourCost: colour_cost)
+            bodies: bodies ?? [], filaments: filaments ?? [], colourCost: colour_cost, qualities: qualities ?? [])
     }
 }
 
@@ -221,6 +222,7 @@ struct SliceReply: Decodable, Sendable {
     var change_seconds: Double?
     var bodies: [DesignBody]?
     var copies: Int?
+    var quality: PrintQuality?
 
     var result: SliceResult {
         SliceResult(
@@ -228,7 +230,7 @@ struct SliceReply: Decodable, Sendable {
                 seconds: seconds, grams: grams, metres: metres, layers: layers,
                 presets: SlicePresets(machine: machine, process: process, plate: plate),
                 warning: abbreviatingHome(warning), filaments: filaments, supports: supports,
-                filamentChanges: filament_changes, wastedGrams: wasted_grams, changeSeconds: change_seconds, bodies: bodies, copies: copies),
+                filamentChanges: filament_changes, wastedGrams: wasted_grams, changeSeconds: change_seconds, bodies: bodies, copies: copies, quality: quality),
             file: URL(filePath: file))
     }
 }

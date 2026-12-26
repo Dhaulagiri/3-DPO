@@ -268,6 +268,11 @@ enum Toolkit {
                 return
             }
             #expect(abs(report.size[0] - 30) < 0.01)
+            try Data(#"<svg xmlns="http://www.w3.org/2000/svg"><circle r="5"/><rect x="-1" y="-1" width="2" height="2" fill="white"/></svg>"#.utf8)
+                .write(to: attachments.appending(component: "Ring.svg"))
+            let drawing = try await engine.trace(TraceRequest(picture: "./attachments/Ring.svg", size: .width(30)))
+            #expect(drawing.file == "ring.outline.json")
+            #expect(drawing.summary.hasPrefix("Traced the shapes of Ring.svg: 1 piece with 1 hole, 30.00 x 30.00 mm"))
             await #expect(throws: EngineError.self) { try await engine.trace(TraceRequest(picture: "../elsewhere.png", size: .width(30))) }
         }
     }

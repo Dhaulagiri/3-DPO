@@ -278,10 +278,10 @@ extension AcceptanceRun {
         let finished = await WindowDriver.wait(.seconds(180)) {
             state.sliceIsCurrent && state.sliceSummary?.hasSupports == true && !document.session.isBusy
         }
-        await WindowDriver.wait(.seconds(5)) { driver.popUps == ["Tree"] && driver.control(named: button) == nil }
+        await WindowDriver.wait(.seconds(5)) { driver.popUps.contains("Tree") && driver.control(named: button) == nil }
         problems += part(state)
         evidence["supportsAfter"] = driver.popUps
-        if driver.popUps != ["Tree"] { problems.append("Supports did not read Tree in the window.") }
+        if !driver.popUps.contains("Tree") { problems.append("Supports did not read Tree in the window.") }
         if !driver.words.contains(where: { $0.contains("with supports") }) { problems.append("The window’s figures did not say “with supports”.") }
         if !finished { problems.append("The part was not sliced again with supports.") }
         if let after = state.sliceSummary, after.grams <= before.grams { problems.append("The filament did not go up.") }

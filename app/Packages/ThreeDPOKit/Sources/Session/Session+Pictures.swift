@@ -81,6 +81,15 @@ extension Session {
     }
 }
 
+/// A file attached to a prompt, where the agent finds it. Paths are relative to the working folder.
+struct AttachedFile: Equatable {
+    var path: String
+    /// The SVG that `path` is a picture of, or `path` itself if the system could not draw it.
+    var drawing: String?
+
+    static func isDrawing(_ file: URL) -> Bool { file.pathExtension.lowercased() == "svg" }
+}
+
 /// What the agent is told about the files attached to a prompt.
 enum Attachments {
     /// What the toolkit can trace, and what both agents can look at.
@@ -90,15 +99,19 @@ enum Attachments {
         pictureExtensions.contains((path as NSString).pathExtension.lowercased())
     }
 
-    /// `paths` are relative to the working folder.
-    static func text(_ paths: [String], for agent: AgentKind) -> String? {
-        let pictures = paths.filter(isPicture), others = paths.filter { !isPicture($0) }
+    static func text(_ files: [AttachedFile], for agent: AgentKind) -> String? {
+        let pictures = files.map(\.path).filter(isPicture), others = files.map(\.path).filter { !isPicture($0) }
         var parts: [String] = []
         if !pictures.isEmpty {
             let viewer = agent == .claude ? "Read" : "view_image"
             parts.append("Attached \(pictures.count == 1 ? "picture" : "pictures"): \(pictures.joined(separator: ", ")). "
                 + "Look at \(pictures.count == 1 ? "it" : "each") with \(viewer), then read PICTURE-GUIDE.md here: "
                 + "trace a logo or drawing with 3dpo_trace, never redraw it by eye.")
+        }
+        for file in files {
+            guard let drawing = file.drawing, drawing != file.path else { continue }
+            parts.append("\(file.path) shows the drawing \(drawing). Give 3dpo_trace the drawing, whose own outlines are exact, "
+                + "and the picture only if it refuses the drawing.")
         }
         if !others.isEmpty {
             let reader = agent == .claude ? "which you can open with Read" : "which you can read in the shell"

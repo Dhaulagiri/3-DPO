@@ -175,6 +175,10 @@ enum Words {
         }
     }
 
+    static func quality(_ quality: PrintQuality, by agent: AgentKind) -> String {
+        "\(agent.displayName) set Print Quality to \(quality.title) for this design."
+    }
+
     /// What the user has to know about a project's print settings before it is sliced, if anything.
     static func project(_ project: ProjectInfo) -> String? {
         var said: [String] = []
@@ -329,6 +333,7 @@ enum AgentText {
         var lines = [
             "sliced for \(summary.presets.machine), \(summary.presets.plate)",
             "  process:  \(summary.presets.process)",
+            "  quality:  \(summary.quality?.rawValue ?? "as the designer set it")",
             "  supports: \((summary.supports ?? .off).rawValue)",
             "  time:     \(summary.timeText)",
             "  copies:   \(summary.copies ?? 1)",
@@ -397,6 +402,12 @@ enum AgentText {
     /// The app lays the copies out, and an agent that adds them to the code would print them twice.
     static func copies(_ count: Int) -> String {
         "\(copiesPrefix) \(count == 1 ? "1 copy" : "\(count) copies, which the app lays out on the bed") of the design. The code stays one object, so do not add copies to it."
+    }
+
+    static let qualityPrefix = "The print quality of the design is now"
+
+    static func quality(_ choice: QualityChoice) -> String {
+        "\(qualityPrefix) \(choice.quality.title)" + (choice.isTheUsers ? ", which the user chose. Leave it unless they ask you for another." : ".")
     }
 
     static let movedPrefix = "The user moved the design through its history:"

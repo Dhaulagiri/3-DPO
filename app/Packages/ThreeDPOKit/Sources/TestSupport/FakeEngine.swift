@@ -35,6 +35,7 @@ public actor FakeEngine: Engine {
     /// Every slice that was asked for, in order.
     public private(set) var sliceRequests: [SliceRequest] = []
     private var fits = CopyPlacement.most
+    private var missingQualities: [PrintQuality: String] = [:]
     public private(set) var meshOperations: [MeshOperation] = []
     public private(set) var traces: [TraceRequest] = []
     private var lastBuildSucceeded = false
@@ -71,6 +72,9 @@ public actor FakeEngine: Engine {
 
     /// Has only so many copies fit on the bed, whatever their size.
     public func setCopiesThatFit(_ fits: Int) { self.fits = fits }
+
+    /// Has the printer lack a print quality, and says why.
+    public func setMissing(_ quality: PrintQuality, because problem: String) { missingQualities[quality] = problem }
 
     /// Makes the next slices fail with this message, or work again with `nil`.
     public func setSliceError(_ message: String?) {
@@ -155,7 +159,8 @@ public actor FakeEngine: Engine {
                                   mesh: isImported ? MeshFixtures.plainBox(size: size) : Self.box(size, bodies),
                                   stl: stl, step: nil, preview: preview, parameterEffects: isImported ? [] : effects,
                                   faces: isImported ? [] : Self.faceNames.map { NamedFace(label: "Flat face on the \($0)", place: "of the box") },
-                                  bodies: bodies, filaments: filaments, colourCost: cost))
+                                  bodies: bodies, filaments: filaments, colourCost: cost,
+                                  qualities: DesignFixtures.qualities.map { offer in missingQualities[offer.quality].map { QualityOffer(offer.quality, problem: $0) } ?? offer }))
     }
 
     public func parameters() async throws -> ParameterList {
@@ -342,8 +347,15 @@ public actor FakeEngine: Engine {
         let volume = Self.size(from: Self.numbers(in: code())).reduce(1, *) * Double(request.copies)
         // Like the toolkit, it reads the choice from the design's folder, and a project has its own.
         var supports = projectSupports
-        if case .design = request.source { supports = self.supports() }
-        let grams = (volume * 0.00124 * (supports == .off ? 0.4 : 0.5) * 10).rounded() / 10
+        var offer: QualityOffer?
+        if case .design = request.source {
+            supports = self.supports()
+            let quality = settings()?.quality ?? .standard
+            if let problem = missingQualities[quality] { throw EngineError.sliceFailed(message: problem) }
+            offer = DesignFixtures.qualities.first { $0.quality == quality }
+        }
+        let layer = offer?.layer ?? 0.2, solid = Double((offer?.walls ?? 2) * 5 + (offer?.infill ?? 15)) / 25
+        let grams = (volume * 0.00124 * (supports == .off ? 0.4 : 0.5) * solid * 10).rounded() / 10
         let metres = (grams / 2.98 * 100).rounded() / 100
         try FileManager.default.createDirectory(at: design.outputFolder, withIntermediateDirectories: true)
         let file = design.outputFolder.appending(component: "\(design.name).gcode.3mf")
@@ -360,9 +372,9 @@ public actor FakeEngine: Engine {
             ? wanted.map { FilamentUsage(slot: $0.slot, name: $0.name, grams: grams / 2 + 1, metres: metres / 2, colour: $0.colour, wastedGrams: 1) }
             : [FilamentUsage(slot: alone?.slot ?? 1, name: alone?.name ?? "Bambu PLA Basic @BBL P2S", grams: grams, metres: metres, colour: alone?.colour, wastedGrams: 0)]
         let summary = SliceSummary(
-            seconds: (300 + volume * 0.4).rounded(), grams: filaments.map(\.grams).reduce(0, +), metres: metres, layers: Int((Self.size(from: Self.numbers(in: code()))[2] / 0.2).rounded()),
+            seconds: (300 + volume * 0.4 * solid * 0.2 / layer).rounded(), grams: filaments.map(\.grams).reduce(0, +), metres: metres, layers: Int((Self.size(from: Self.numbers(in: code()))[2] / layer).rounded()),
             presets: SlicePresets(machine: "Bambu Lab P2S 0.4 nozzle", process: "0.20mm Standard @BBL P2S", plate: "Textured PEI Plate"),
-            filaments: filaments, supports: supports, filamentChanges: several ? 2 : 0, wastedGrams: several ? 2 : 0, changeSeconds: several ? 200 : 0, bodies: bodies, copies: request.copies)
+            filaments: filaments, supports: supports, filamentChanges: several ? 2 : 0, wastedGrams: several ? 2 : 0, changeSeconds: several ? 200 : 0, bodies: bodies, copies: request.copies, quality: offer?.quality)
         return SliceResult(summary: summary, file: file)
     }
 

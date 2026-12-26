@@ -48,7 +48,7 @@ The `git config` line makes git remake the Xcode project after a pull, a checkou
 1. Choose File > New.
 2. Describe the object with its measurements, for example "A small-parts tray, 4 × 2.5 × 1 in, with three compartments", and press Return. Or drop a picture on the window or on the app's Dock icon and say what to make from it: a logo or a drawing to trace, a photo of an object to copy, or a sketch with its sizes written on it.
 3. Turn the design to look at it. Click a face to ask for a change to it, or change a measurement in the Design tab.
-4. The print time and filament appear beside the design after each change. When they look right, click Send to Bambu Connect, then click Send there to start the print.
+4. The print time and filament appear beside the design after each change. Print Quality in the Design tab chooses between Draft, Standard, Fine and Strong. When they look right, click Send to Bambu Connect, then click Send there to start the print.
 
 ## Without the app
 
@@ -58,6 +58,7 @@ The app is built on a command-line toolkit, `3dpo`, which you can also use on it
 uv run 3dpo new cable-clip      # start designs/cable-clip/part.py
 uv run 3dpo build cable-clip    # export, check, draw out/preview.png
 uv run 3dpo slice cable-clip    # slice for the printer in printer.toml
+uv run 3dpo slice cable-clip --quality strong   # or draft, standard, fine
 uv run 3dpo send cable-clip     # open the sliced file in Bambu Connect
 uv run 3dpo presets             # list filaments and processes
 uv run 3dpo trace badge logo.png --width 50   # trace a picture into designs/badge/logo.outline.json
@@ -70,6 +71,8 @@ The sections below are about the toolkit.
 `printer.toml` names the printer, nozzle, build plate and default filament. Edit it when your setup changes.
 
 `ams_slots` under `[printer]` says how many filaments the printer can change between. Left out it is 4, for one AMS; 0 is a printer without an AMS.
+
+`quality` under `[defaults]` is `standard`, `draft`, `fine` or `strong`. Left out it is `standard`, which slices with `process`. The others choose the layer height, walls and infill themselves: with a 0.4 mm nozzle, Draft has 0.24 mm layers, 2 walls and 10% infill, Fine has 0.12 mm layers, 2 walls and 15%, and Strong has 0.20 mm layers, 5 walls and 30%. `3dpo slice --quality` chooses for one slice.
 
 ## Pictures
 
@@ -85,7 +88,9 @@ with BuildPart() as model:
     extrude(amount=THICKNESS)
 ```
 
-It traces what differs from the picture's background, or what is opaque in a picture with a clear background. `--invert`, `--threshold` and `--transparency` change that. It reads PNG, JPEG, GIF, BMP, TIFF and WebP, not SVG.
+It traces what differs from the picture's background, or what is opaque in a picture with a clear background. `--invert`, `--threshold` and `--transparency` change that. It reads PNG, JPEG, GIF, BMP, TIFF and WebP.
+
+It reads SVG too, and takes the drawing's own shapes instead of tracing pixels: paths, basic shapes, strokes, groups, transforms, `use`, clip paths and simple style sheets. Overlapping shapes are joined, and white on top of a darker shape cuts it. A drawing with something that has no exact edge, such as text that is not turned into outlines, an embedded picture, a mask or a blur, is refused, and the message says what to do. Tracing a PNG of it always works.
 
 ## Several colors
 

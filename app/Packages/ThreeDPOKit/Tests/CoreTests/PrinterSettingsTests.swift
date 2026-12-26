@@ -122,6 +122,38 @@ import Testing
         #expect(!old.figures(in: .imperial).contains("supports"))
     }
 
+    @Test func aFileThatSaysNothingOfQualityIsStandardAndIsLeftAsItIs() {
+        #expect(PrinterSettings(toml: Self.file)?.quality == .standard)
+        #expect(!Self.settings.written(into: Self.file).contains("quality"))
+        #expect(PrinterSettings(toml: Self.file.replacing("[defaults]", with: "[defaults]\nquality = \"best\"")) == nil, "the toolkit refuses it too")
+    }
+
+    @Test(arguments: PrintQuality.allCases)
+    func aQualityIsWrittenAndReadAgain(quality: PrintQuality) {
+        var settings = Self.settings
+        settings.quality = quality
+        let written = settings.written(into: Self.file)
+        #expect(PrinterSettings(toml: written) == settings && written.contains("quality = ") == (quality != .standard))
+        #expect(PrinterSettings(toml: Self.settings.written(into: written)) == Self.settings)
+    }
+
+    @Test @MainActor func aSliceInAnotherQualityIsNotForTheseSettings() {
+        var slice = DesignFixtures.slice(minutes: 10, grams: 5), wanted = Self.settings
+        #expect(slice.quality == nil && wanted.made(slice), "one saved before there was a choice")
+        wanted.quality = .strong
+        #expect(!wanted.made(slice) && wanted.made(slice, asDesigned: true))
+        slice.quality = .strong
+        slice.presets.process = "0.20mm Strength @BBL A1"
+        #expect(wanted.made(slice), "it has a process of its own")
+        wanted.quality = .standard
+        #expect(!wanted.made(slice))
+    }
+
+    @Test func aQualitysDetailsKeepLayersInMillimetres() {
+        let offer = QualityOffer(.strong, layer: 0.2, walls: 5, infill: 30)
+        #expect(offer.details == "0.20 mm layers, 5 walls, 30% infill" && offer.spokenDetails == "0.20 millimeter layers, 5 walls, 30% infill")
+    }
+
     @Test func theColoursOfBodiesAreReadAndWritten() {
         var settings = Self.settings
         settings.bodies = [

@@ -35,8 +35,15 @@ public enum AgentTools {
         description: "Build, then slice the design for the user's printer. Returns print time and filament, "
             + "and for a design in several colours what each filament uses, how often it changes and what the changes waste. "
             + "supports changes the design's own setting, which the user also has in the window: give it only when the "
-            + "user has asked for supports or for none, and otherwise leave it out.",
-        inputSchema: ["type": "object", "properties": ["supports": ["type": "string", "enum": .array(Supports.allCases.map { .string($0.rawValue) })]]])
+            + "user has asked for supports or for none, and otherwise leave it out. "
+            + "quality is the design's print quality, also the user's to change: you may choose it when the part calls for it, "
+            + "such as strong for a hook that takes load, and then tell the user why. What the user chose stays, "
+            + "unless they have asked you for another: then add quality_asked_for.",
+        inputSchema: ["type": "object", "properties": [
+            "supports": ["type": "string", "enum": .array(Supports.allCases.map { .string($0.rawValue) })],
+            "quality": ["type": "string", "enum": .array(PrintQuality.allCases.map { .string($0.rawValue) })],
+            "quality_asked_for": ["type": "boolean", "description": "The user asked for this quality in the conversation."],
+        ]])
 
     public static let help = AgentTool(
         name: "build123d_help",
@@ -81,7 +88,8 @@ public enum AgentTools {
             + "width_mm or height_mm across (give one). Writes designs/<name>/<picture>.outline.json beside part.py, "
             + "which part.py reads with threedpo.outlines, and the app keeps it with the design. It traces what differs from "
             + "the picture's background, or what is opaque on a clear one; invert traces the other part, threshold (0 black "
-            + "to 1 white) moves the line between dark and light, and transparency is auto, shape or ignore.",
+            + "to 1 white) moves the line between dark and light, and transparency is auto, shape or ignore. "
+            + "Give it the SVG where there is one: its own outlines are exact, and white on top of a darker shape cuts it.",
         inputSchema: [
             "type": "object",
             "properties": [

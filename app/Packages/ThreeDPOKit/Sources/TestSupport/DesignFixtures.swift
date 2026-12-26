@@ -291,6 +291,12 @@ public enum DesignFixtures {
     public nonisolated static let printer = PrinterSettings(
         model: "Bambu Lab P2S", nozzle: "0.4", plate: "Textured PEI Plate", process: "0.20mm Standard", filament: "Bambu PLA Basic")
 
+    /// What the toolkit says of that printer.
+    public nonisolated static let qualities = [
+        QualityOffer(.draft, layer: 0.24, walls: 2, infill: 10), QualityOffer(.standard, layer: 0.2, walls: 2, infill: 15),
+        QualityOffer(.fine, layer: 0.12, walls: 2, infill: 15), QualityOffer(.strong, layer: 0.2, walls: 5, infill: 30),
+    ]
+
     public nonisolated static let passingChecks = [
         Check(name: "valid solid", status: .ok, detail: "one closed solid"),
         Check(name: "size", status: .ok, detail: "100 x 60 x 25 mm, as expected"),
