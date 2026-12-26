@@ -16,8 +16,8 @@ import Foundation
 ///
 /// The parts are in extensions: `Session+Turn` talks to the agent, `Session+Build` builds,
 /// slices and records, `Session+Parameters` handles the controls, `Session+Colours`
-/// what each body is printed in, `Session+Copies` how many are printed, `Session+Starter` the
-/// ready-made designs, `Session+Selection` the
+/// what each body is printed in, `Session+Copies` how many are printed, `Session+Quality` the
+/// print quality, `Session+Starter` the ready-made designs, `Session+Selection` the
 /// clicked face, `Session+Pins` the pins of a request, `Session+History` going back, previews and
 /// undo, `Session+Files` the print file and imported models, and `Session+Mesh` measuring and
 /// changing an imported model.

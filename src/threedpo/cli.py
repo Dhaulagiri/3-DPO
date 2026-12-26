@@ -4,10 +4,11 @@ from pathlib import Path
 
 from .bodies import Printing, saved
 from .colourcost import changes_text
-from .config import Config, ConfigError, load_config
+from .config import QUALITIES, Config, ConfigError, load_config
 from .connect import ConnectError, hand_off, import_url
 from .design import BuildResult, DesignError, bed_size, build
-from .presets import PresetError, PresetLibrary, layer_height
+from .presets import PresetError, PresetLibrary
+from .quality import layer_height, process_of
 from .render import render
 from .slicer import SliceError, slice_model
 from .template import PART_TEMPLATE
@@ -29,7 +30,9 @@ def main() -> None:
     slicing = commands.add_parser("slice", help="build the design, then slice it for the printer")
     slicing.add_argument("design")
     slicing.add_argument("--filament", help="filament preset, such as 'Bambu PETG HF'")
-    slicing.add_argument("--process", help="process preset, such as '0.16mm Standard'")
+    settings = slicing.add_mutually_exclusive_group()
+    settings.add_argument("--quality", choices=sorted(QUALITIES), help="print quality; standard is the process in printer.toml")
+    settings.add_argument("--process", help="process preset, such as '0.16mm Standard'")
     slicing.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="override one slicer setting, such as wall_loops=3; repeatable")
     slicing.add_argument("--copies", type=int, default=1, metavar="N", help="print this many of the object at once")
     slicing.add_argument("--orient", action="store_true", help="let the slicer choose the orientation")
@@ -111,6 +114,9 @@ def cmd_build(config: Config, args) -> None:
 def cmd_slice(config: Config, args) -> None:
     folder = design_dir(config, args.design)
     overrides = dict(_key_value(item) for item in args.set)
+    if args.quality:
+        config = config.with_quality(args.quality)
+        process_of(PresetLibrary(config.profiles_dir), config)  # which says so at once if the printer does not have it
     result = run_build(config, folder)
     if result.failed:
         sys.exit("error: the design has failing checks, so it was not sliced.")
@@ -119,6 +125,8 @@ def cmd_slice(config: Config, args) -> None:
     sliced = slice_model(config, result.stl, out, folder.name, args.process, args.filament, overrides, args.orient, saved(out), args.copies)
     minutes = round(sliced.seconds / 60)
     print(f"sliced for {sliced.machine}, {sliced.plate}")
+    if not args.process:
+        print(f"  quality:  {sliced.quality}")
     print(f"  process:  {sliced.process}")
     print(f"  material: {sliced.filament}")
     print(f"  supports: {sliced.supports}")

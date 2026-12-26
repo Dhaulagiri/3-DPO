@@ -155,6 +155,17 @@ enum Toolkit {
         try await settle(session)
         #expect(state.sliceIsCurrent && state.sliceSummary?.supports == .tree, "\(state.activity)")
 
+        // And the print quality, by the same way.
+        #expect(state.qualities.map(\.quality) == PrintQuality.allCases)
+        #expect(state.offer(of: .strong) == QualityOffer(.strong, layer: 0.2, walls: 5, infill: 30))
+        let standard = try #require(state.sliceSummary)
+        session.setQuality(.strong)
+        try await settle(session)
+        #expect(state.sliceIsCurrent && state.sliceSummary?.quality == .strong && state.sliceSummary?.supports == .tree, "\(state.activity)")
+        #expect(standard.quality == .standard)
+        session.setQuality(.standard)
+        try await settle(session)
+
         // Several at once, where the toolkit says they stand, and more than there is room for.
         session.setCopies(4)
         try await settle(session)

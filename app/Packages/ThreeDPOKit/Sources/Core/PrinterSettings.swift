@@ -32,6 +32,8 @@ public struct PrinterSettings: Hashable, Sendable {
     public var process: String
     public var filament: String
     public var supports: Supports
+    /// Any but standard is sliced with a process of its own, in place of `process`.
+    public var quality: PrintQuality
     /// How many filaments the printer can change between: four with one AMS, none without.
     public var amsSlots: Int
     /// By the body's label. Choices for labels the design does not have do nothing.
@@ -41,7 +43,7 @@ public struct PrinterSettings: Hashable, Sendable {
 
     public init(
         model: String, nozzle: String, plate: String, process: String, filament: String, supports: Supports = .off,
-        amsSlots: Int = usualSlots, bodies: [String: BodyChoice] = [:], colour: String? = nil
+        quality: PrintQuality = .standard, amsSlots: Int = usualSlots, bodies: [String: BodyChoice] = [:], colour: String? = nil
     ) {
         self.model = model
         self.nozzle = nozzle
@@ -49,6 +51,7 @@ public struct PrinterSettings: Hashable, Sendable {
         self.process = process
         self.filament = filament
         self.supports = supports
+        self.quality = quality
         self.amsSlots = amsSlots
         self.bodies = bodies
         self.colour = colour
@@ -66,21 +69,24 @@ public struct PrinterSettings: Hashable, Sendable {
     ]
 
     private static let supportsKey = "supports"
+    private static let qualityKey = "quality"
     private static let slotsKey = "ams_slots"
     private static let bodiesTable = "bodies"
     private static let colourKey = "colour"
 
     /// Reads the text of a `printer.toml`. `nil` when one of the five names is not there, or the
-    /// supports or the slots are of a kind the toolkit would refuse.
+    /// supports, the quality or the slots are of a kind the toolkit would refuse.
     public init?(toml: String) {
         self.init(model: "", nozzle: "", plate: "", process: "", filament: "")
         var missing = Set(Self.places.map(\.key))
         var supports: Supports? = .off
+        var quality: PrintQuality? = .standard
         var slots: Int? = Self.usualSlots
         var bodies: [String: BodyChoice] = [:]
         var colour: String?
         Self.eachLine(of: toml) { table, key, value, _ in
             if table == "defaults", key == Self.supportsKey { supports = value.flatMap(Supports.init) }
+            if table == "defaults", key == Self.qualityKey { quality = value.flatMap(PrintQuality.init) }
             if table == "defaults", key == Self.colourKey { colour = value?.uppercased() }
             if table == "printer", key == Self.slotsKey { slots = value.flatMap(Int.init) }
             if table == Self.bodiesTable, let choice = value.flatMap(Self.choice) { bodies[key] = choice }
@@ -90,9 +96,10 @@ public struct PrinterSettings: Hashable, Sendable {
             return nil
         }
         // The toolkit refuses a colour written another way.
-        guard missing.isEmpty, let supports, let slots, slots >= 0, colour?.wholeMatch(of: /#[0-9A-F]{6}/) != nil || colour == nil else { return nil }
+        guard missing.isEmpty, let supports, let quality, let slots, slots >= 0, colour?.wholeMatch(of: /#[0-9A-F]{6}/) != nil || colour == nil else { return nil }
         self.colour = colour
         self.supports = supports
+        self.quality = quality
         self.amsSlots = slots
         self.bodies = bodies
     }
@@ -103,6 +110,7 @@ public struct PrinterSettings: Hashable, Sendable {
     public func written(into toml: String) -> String {
         var left = Self.places.map { (table: $0.table, key: $0.key, value: Self.quoted(self[keyPath: $0.field])) }
         left.append(("defaults", Self.supportsKey, Self.quoted(supports.rawValue)))
+        left.append(("defaults", Self.qualityKey, Self.quoted(quality.rawValue)))
         left.append(("printer", Self.slotsKey, String(amsSlots)))
         if let colour { left.append(("defaults", Self.colourKey, Self.quoted(colour))) }
         left += bodies.sorted { $0.key < $1.key }.compactMap { label, choice in Self.written(choice).map { (Self.bodiesTable, label, $0) } }
@@ -123,6 +131,7 @@ public struct PrinterSettings: Hashable, Sendable {
             return "\(Self.key(key)) = \(left.remove(at: index).value)"
         }
         if supports == .off { left.removeAll { $0.key == Self.supportsKey && $0.table == "defaults" } }
+        if quality == .standard { left.removeAll { $0.key == Self.qualityKey && $0.table == "defaults" } }
         if amsSlots == Self.usualSlots { left.removeAll { $0.key == Self.slotsKey && $0.table == "printer" } }
         for table in ["defaults", "printer", Self.bodiesTable] {
             let added = left.filter { $0.table == table }.map { "\(Self.key($0.key)) = \($0.value)" }
@@ -217,8 +226,8 @@ public struct PrinterSettings: Hashable, Sendable {
         func names(_ preset: String, _ wanted: String) -> Bool {
             preset == wanted || preset.hasPrefix("\(wanted) @") || wanted.hasPrefix("\(preset) @")
         }
-        // Slices from before there was a choice say nothing of supports, and had none.
-        guard names(summary.presets.process, process), (summary.supports ?? .off) == supports else { return false }
+        // Slices from before there was a choice say nothing of quality or supports: they were standard, without.
+        guard (summary.quality ?? .standard) == quality, quality != .standard || names(summary.presets.process, process), (summary.supports ?? .off) == supports else { return false }
         guard let sliced = summary.bodies, !sliced.isEmpty else {
             return summary.filaments.count != 1 || names(summary.filaments[0].name, filament) && (colour == nil || summary.filaments[0].colour == colour)
         }

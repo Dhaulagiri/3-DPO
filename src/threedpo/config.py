@@ -1,7 +1,7 @@
 import os
 import re
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 CONFIG_NAME = "printer.toml"
@@ -11,6 +11,8 @@ STATE_NAME = ".3dpo"
 BAMBU_STUDIO_VARIABLE = "THREEDPO_BAMBU_STUDIO"
 # `supports` under `[defaults]`. Left out, it is the first.
 SUPPORTS = ("none", "tree", "normal")
+# `quality` under `[defaults]`: see `quality.py`. Left out, it is `standard`.
+QUALITIES = ("standard", "draft", "fine", "strong")
 # `ams_slots` under `[printer]`, left out: how many filaments one AMS holds. 0 is a printer without one.
 AMS_SLOTS = 4
 
@@ -38,9 +40,13 @@ class Config:
     bambu_studio: Path
     bambu_connect: Path
     supports: str = SUPPORTS[0]
+    quality: str = QUALITIES[0]
     ams_slots: int = AMS_SLOTS
     bodies: dict[str, BodyChoice] = field(default_factory=dict)
     colour: str | None = None  # "#RRGGBB" under [defaults], for a design in one filament
+
+    def with_quality(self, quality: str) -> "Config":
+        return replace(self, quality=quality)
 
     @property
     def machine_preset(self) -> str:
@@ -76,6 +82,9 @@ def load_config(start: Path | None = None) -> Config:
     supports = data.get("defaults", {}).get("supports", SUPPORTS[0])
     if supports not in SUPPORTS:
         raise ConfigError(f"{CONFIG_NAME} has supports = {supports!r}. It can be {', '.join(SUPPORTS)}.")
+    quality = data.get("defaults", {}).get("quality", QUALITIES[0])
+    if quality not in QUALITIES:
+        raise ConfigError(f"{CONFIG_NAME} has quality = {quality!r}. It can be {', '.join(QUALITIES)}.")
     colour = data.get("defaults", {}).get("colour")
     if colour is not None and not (isinstance(colour, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", colour)):
         raise ConfigError(f"{CONFIG_NAME} has colour = {colour!r} under [defaults]. A color is written as #RRGGBB.")
@@ -93,6 +102,7 @@ def load_config(start: Path | None = None) -> Config:
             bambu_studio=Path(os.environ.get(BAMBU_STUDIO_VARIABLE) or data["apps"]["bambu_studio"]),
             bambu_connect=Path(data["apps"]["bambu_connect"]),
             supports=supports,
+            quality=quality,
             ams_slots=slots,
             bodies=_bodies(data.get("bodies", {})),
             colour=colour.upper() if colour else None,

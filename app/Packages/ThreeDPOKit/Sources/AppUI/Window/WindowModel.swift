@@ -310,6 +310,26 @@ final class WindowModel {
         Task { viewport.fit() }
     }
 
+    /// The print qualities the design's printer does not have, with why. Standard is the process chosen
+    /// in Settings, and what is wrong with that the slice says.
+    var missingQualities: [QualityOffer] { state.qualities.filter { !$0.problem.isEmpty && $0.quality != .standard } }
+
+    /// What can be chosen, and what is chosen now even if the printer does not have it.
+    var offeredQualities: [PrintQuality] {
+        let missing = missingQualities.map(\.quality)
+        return PrintQuality.allCases.filter { $0 == state.printer?.quality || !missing.contains($0) }
+    }
+
+    func setQuality(_ quality: PrintQuality) {
+        if quality != state.printer?.quality, !state.parametersLocked { actions.setQuality(quality) }
+    }
+
+    /// Why the print quality chosen cannot be had, such as after the design was given another printer.
+    var qualityProblem: String? {
+        guard !state.supportsAreTheDesigners, let quality = state.printer?.quality, let problem = state.offer(of: quality)?.problem, !problem.isEmpty else { return nil }
+        return problem
+    }
+
     /// How many are printed at once. What is typed past the most that can be asked for is that many.
     func setCopies(_ count: Int) {
         let count = min(max(count, 1), CopyPlacement.most)

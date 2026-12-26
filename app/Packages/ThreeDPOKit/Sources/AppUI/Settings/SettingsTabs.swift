@@ -82,6 +82,9 @@ private struct PrinterSection: View {
                     VStack(alignment: .leading, spacing: 6) {
                         if printer.isBusy { Note("An agent is working on this design. Its printer can be changed when it has finished.") }
                         if model.catalogue == nil { Note("The other choices come from Bambu Studio, which was not found or could not be read.") }
+                        if settings.quality != .standard {
+                            Note("This design’s Print Quality is \(settings.quality.title), which has a process of its own. The one above is used when it is Standard, which you can choose under Print in the Design tab.")
+                        }
                         Note("Saved with this design, which is sliced again when you change something here. Other designs keep their own printer.")
                     }
                 }

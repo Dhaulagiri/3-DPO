@@ -30,6 +30,8 @@ public struct SessionRecord: Codable, Equatable, Sendable {
     public var projectSlots: [Int: BodyChoice]
     /// How many of the design are printed at once.
     public var copies: Int
+    /// The user chose the print quality, so the agent leaves it. The quality itself is in `printer.toml`.
+    public var qualityIsTheUsers: Bool
     /// How the window was arranged. The window's own type lives in AppUI, which this module
     /// may not import, so it is kept as the JSON the app target made of it.
     public var window: JSONValue?
@@ -39,7 +41,7 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         agentSessions: [AgentKind: String] = [:],
         models: [AgentKind: String] = [:], sessionModels: [AgentKind: String] = [:], tweaked: Bool = false, notesForAgent: [String] = [],
         planIsWaiting: Bool = false, projectSettings: ProjectSettings? = nil, projectSlots: [Int: BodyChoice] = [:],
-        copies: Int = 1, window: JSONValue? = nil
+        copies: Int = 1, qualityIsTheUsers: Bool = false, window: JSONValue? = nil
     ) {
         self.workingFolder = workingFolder
         self.designName = designName
@@ -53,11 +55,12 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         self.projectSettings = projectSettings
         self.projectSlots = projectSlots
         self.copies = copies
+        self.qualityIsTheUsers = qualityIsTheUsers
         self.window = window
     }
 
     private enum CodingKeys: String, CodingKey {
-        case workingFolder, designName, agent, agentSessions, models, sessionModels, tweaked, notesForAgent, planIsWaiting, projectSettings, projectSlots, copies, window
+        case workingFolder, designName, agent, agentSessions, models, sessionModels, tweaked, notesForAgent, planIsWaiting, projectSettings, projectSlots, copies, qualityIsTheUsers, window
     }
 
     public init(from decoder: Decoder) throws {
@@ -83,6 +86,7 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         projectSlots = (try? container.decodeIfPresent([Int: BodyChoice].self, forKey: .projectSlots)) ?? [:]
         // Not in documents from before there could be more than one.
         copies = min(max(try container.decodeIfPresent(Int.self, forKey: .copies) ?? 1, 1), CopyPlacement.most)
+        qualityIsTheUsers = try container.decodeIfPresent(Bool.self, forKey: .qualityIsTheUsers) ?? false
         window = try container.decodeIfPresent(JSONValue.self, forKey: .window)
     }
 
@@ -103,6 +107,7 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         try container.encodeIfPresent(projectSettings, forKey: .projectSettings)
         if !projectSlots.isEmpty { try container.encode(projectSlots, forKey: .projectSlots) }
         if copies != 1 { try container.encode(copies, forKey: .copies) }
+        if qualityIsTheUsers { try container.encode(true, forKey: .qualityIsTheUsers) }
         try container.encodeIfPresent(window, forKey: .window)
     }
 }

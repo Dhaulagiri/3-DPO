@@ -55,6 +55,13 @@ def test_the_apps_instructions_name_the_design_and_the_apps_tools():
     assert "the part is unsliced or that print time is missing" in text
 
 
+def test_the_apps_instructions_say_when_to_choose_a_print_quality():
+    text = " ".join(app_instructions("tray").split())
+
+    assert "`quality` `strong` for a part that takes load" in text and "Tell the user which and why" in text
+    assert "What the user chose stays" in text and "Never state or imply what weight a part holds" in text
+
+
 def test_the_apps_instructions_say_which_units_the_user_reads():
     imperial, metric = app_instructions("tray"), app_instructions("tray", "metric")
 
@@ -111,7 +118,7 @@ def test_the_apps_instructions_say_when_to_read_the_guide_to_colours():
     assert text.count("`COLOR-GUIDE.md`") == 1 and "in more than one colour, read `COLOR-GUIDE.md`" in text
     assert "`colour changes`" in text and "offer a cheaper layout" in text
     assert "its height sets the cost, not its size" in text
-    assert len(text.splitlines()) <= 157, "what does not fit belongs in the guide"
+    assert len(text.splitlines()) <= 161, "what does not fit belongs in the guide"
 
 
 def test_the_app_can_ask_for_its_templates_as_json():

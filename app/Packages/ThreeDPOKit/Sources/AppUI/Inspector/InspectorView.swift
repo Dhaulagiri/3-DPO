@@ -98,6 +98,7 @@ private struct PrintSection: View {
         let found = [
             slice.map { model.warning(of: $0).isEmpty ? "" : $0.warning },
             state.supportsAreTheDesigners ? nil : model.unsupportedOverhang,
+            model.qualityProblem,
             state.copiesThatFit.map { "\($0) of \(state.copies) fit" },
             model.printFileToSend.flatMap { file in model.handOff.flatMap { $0.file == file ? "\($0.outcome)" : nil } },
         ].compactMap(\.self).filter { !$0.isEmpty }
@@ -129,6 +130,7 @@ private struct PrintSection: View {
                     .font(.callout).foregroundStyle(.secondary)
             }
             if state.hasPart { CopiesRow(model: model) }
+            QualityRow(model: model)
             SupportsRow(model: model)
             // The file is the current part's, so it is not offered beside another one.
             if let file = model.printFileToSend { PrintHandoffPlace(model: model, file: file) }
@@ -186,6 +188,37 @@ private struct CopiesRow: View {
         if state.copies > 1, state.projectPrint != nil {
             Text("More than one copy is sliced with 3-DPO’s own settings, not the designer’s.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
+    }
+}
+
+/// Draft, Standard, Fine or Strong, with what the chosen one comes to on the design's printer.
+private struct QualityRow: View {
+    let model: WindowModel
+    private var state: DesignState { model.state }
+
+    var body: some View {
+        if state.supportsAreTheDesigners {
+            LabeledContent("Print Quality", value: "As its designer set it")
+            note("This project is sliced with its designer’s settings. To choose a print quality, choose 3-DPO’s own settings under Print Settings.")
+        } else if let quality = state.printer?.quality {
+            Picker("Print Quality", selection: Binding { quality } set: { model.setQuality($0) }) {
+                ForEach(model.offeredQualities, id: \.self) { Text($0.title).tag($0) }
+            }
+            .help("Draft is quicker, with thicker layers. Fine has thinner layers and takes longer. Strong has more walls and infill, and uses more filament. Standard is the process chosen in Settings.")
+            .disabled(state.parametersLocked)
+            if let problem = model.qualityProblem {
+                Label("\(problem) Choose another.", systemImage: "exclamationmark.triangle").font(.caption)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .spoken("Warning: \(problem) Choose another.")
+            } else if let offer = state.offer(of: quality), offer.problem.isEmpty {
+                note(offer.details).spoken(offer.spokenDetails)
+            }
+            ForEach(model.missingQualities.filter { $0.quality != quality }, id: \.quality) { note($0.problem) }
+        }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }
 

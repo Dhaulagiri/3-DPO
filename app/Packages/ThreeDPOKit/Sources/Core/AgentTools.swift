@@ -35,8 +35,15 @@ public enum AgentTools {
         description: "Build, then slice the design for the user's printer. Returns print time and filament, "
             + "and for a design in several colours what each filament uses, how often it changes and what the changes waste. "
             + "supports changes the design's own setting, which the user also has in the window: give it only when the "
-            + "user has asked for supports or for none, and otherwise leave it out.",
-        inputSchema: ["type": "object", "properties": ["supports": ["type": "string", "enum": .array(Supports.allCases.map { .string($0.rawValue) })]]])
+            + "user has asked for supports or for none, and otherwise leave it out. "
+            + "quality is the design's print quality, also the user's to change: you may choose it when the part calls for it, "
+            + "such as strong for a hook that takes load, and then tell the user why. What the user chose stays, "
+            + "unless they have asked you for another: then add quality_asked_for.",
+        inputSchema: ["type": "object", "properties": [
+            "supports": ["type": "string", "enum": .array(Supports.allCases.map { .string($0.rawValue) })],
+            "quality": ["type": "string", "enum": .array(PrintQuality.allCases.map { .string($0.rawValue) })],
+            "quality_asked_for": ["type": "boolean", "description": "The user asked for this quality in the conversation."],
+        ]])
 
     public static let help = AgentTool(
         name: "build123d_help",

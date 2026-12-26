@@ -10,7 +10,6 @@ import json
 from pathlib import Path
 
 KINDS = ("machine", "process", "filament")
-USUAL_LAYER_MM = 0.2
 
 
 class PresetError(Exception):
@@ -71,16 +70,6 @@ class PresetLibrary:
         near = difflib.get_close_matches(wanted, [n.split(" @")[0] for n in candidates], n=5)
         hint = f" Did you mean: {', '.join(dict.fromkeys(near))}?" if near else ""
         raise PresetError(f"No {kind} preset '{wanted}' for {machine}.{hint}")
-
-
-def layer_height(library: PresetLibrary, config) -> float:
-    """How high a layer is in the process that printer.toml names, in mm. A process that cannot be
-    found is for the slice to complain about, so the usual height stands in for it."""
-    try:
-        name = library.resolve("process", config.process, config.machine_preset)
-        return float(library.flatten("process", name).get("layer_height", USUAL_LAYER_MM))
-    except PresetError:
-        return USUAL_LAYER_MM
 
 
 def use_supports(process: dict, supports: str) -> None:

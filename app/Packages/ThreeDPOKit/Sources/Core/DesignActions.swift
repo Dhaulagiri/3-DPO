@@ -62,6 +62,10 @@ public protocol DesignActions: AnyObject {
     /// the design; not an iteration or an undo step. Ignored during a turn, and while an imported
     /// project is printed with its designer's settings.
     func setSupports(_ supports: Supports)
+    /// Chooses the print quality, and builds and slices the design again. Saved with the design; one undo
+    /// step and not an iteration. Ignored while `parametersLocked` is true, for a quality the printer
+    /// does not have, and while an imported project is printed with its designer's settings.
+    func setQuality(_ quality: PrintQuality)
     /// Chooses the colour and the filament of one body of a design in several colours, by its label,
     /// and builds and slices it again. An empty choice leaves both to the design. Saved with the
     /// design; one undo step and not an iteration. Ignored while `parametersLocked` is true.
