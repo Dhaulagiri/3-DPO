@@ -10,7 +10,7 @@ import Testing
 /// The hand-off's place in the window reads the app's one `AppSetup`, so these tests run one at a
 /// time and put it back. No other test's design has a print file, so no other test reads it.
 @MainActor @Suite(.serialized) struct HandoffTests {
-    private func withShared<Result>(_ setup: AppSetup, _ body: () async throws -> Result) async rethrows -> Result {
+    func withShared<Result>(_ setup: AppSetup, _ body: () async throws -> Result) async rethrows -> Result {
         let shared = AppSetup.shared
         let before = (shared.report, shared.links, shared.linksAreRecorded, shared.usesTools, shared.printNotes)
         shared.printNotes = setup.printNotes

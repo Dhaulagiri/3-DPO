@@ -18,6 +18,7 @@ struct Announcer {
         var activity: Activity
         var selection: String?
         var copies: Int
+        var isMakingFitTest: Bool
     }
 
     private var seen: Seen?
@@ -26,7 +27,7 @@ struct Announcer {
     mutating func news(in model: WindowModel) -> [Announcement] {
         let state = model.state
         let now = Seen(isTurnRunning: state.isTurnRunning, permission: model.pendingPermission?.id, activity: state.activity,
-                       selection: state.selection.map(model.spokenName), copies: state.copies)
+                       selection: state.selection.map(model.spokenName), copies: state.copies, isMakingFitTest: state.isMakingFitTest)
         defer { seen = now }
         guard let before = seen, now != before else { return [] }
         var news: [Announcement] = []
@@ -38,6 +39,13 @@ struct Announcer {
         }
         if now.copies != before.copies {
             news.append(Announcement(text: now.copies == 1 ? "1 copy" : "\(now.copies) copies"))
+        }
+        if before.isMakingFitTest, !now.isMakingFitTest {
+            if state.fitTest != nil {
+                news.append(Announcement(text: "The fit test piece is ready."))
+            } else if state.fitTestProblem != nil {
+                news.append(Announcement(text: "The fit test piece could not be made."))
+            }
         }
         if now.activity != before.activity {
             switch now.activity.phase {

@@ -25,6 +25,8 @@ final class WindowModel {
     /// See `Handoff/PrintNoteRows.swift`.
     var printNote = ""
     var writesAnotherPrintNote = false
+    /// The answer about the last fit test piece is being changed. See `Handoff/FitTestRows.swift`.
+    var answersFitTestAgain = false
 
     /// What the window looks like.
     let look: Look
