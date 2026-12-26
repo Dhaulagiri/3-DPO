@@ -12,6 +12,10 @@ app=${1:-$repo/app/build/Build/Products/Debug/3-DPO.app}
 lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
 # It fails for an app that is not listed, which is what is wanted here.
+# Apps inside it too, such as Sparkle's Updater.app.
+find "$app/Contents/Frameworks" -name '*.app' -prune 2> /dev/null | while IFS= read -r inner; do
+    "$lsregister" -u "$inner" > /dev/null 2>&1 || true
+done
 "$lsregister" -u "$app" > /dev/null 2>&1 || true
 for extension in "$app"/Contents/PlugIns/*.appex; do
     [ ! -d "$extension" ] || pluginkit -r "$extension" 2> /dev/null || true

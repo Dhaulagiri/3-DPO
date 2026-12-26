@@ -7,7 +7,7 @@ import Core
 
 @main
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, SettingsPresenting {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, SettingsPresenting, UpdateChecking {
     private lazy var settings = SettingsCoordinator()
     private lazy var setup = SetupCoordinator()
 
@@ -38,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SettingsPresenting {
         ScriptedHandoff.startIfAsked()
         ScriptedIntents.startIfAsked()
         ScriptedInstall.startIfAsked()
+        _ = Updates.controller
     }
 
     func applicationDidBecomeActive(_ notification: Notification) { AppSetup.shared.noticeWhatAppeared() }
@@ -59,6 +60,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SettingsPresenting {
     }
 
     func showSettings(_ sender: Any?) { settings.show() }
+
+    func checkForUpdates(_ sender: Any?) { Updates.check(sender) }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        item.action == #selector(checkForUpdates(_:)) ? Updates.canCheck : true
+    }
 
     /// Windows come back as they were, documents included. The app keeps no state that is not
     /// its own, so the secure form is right.

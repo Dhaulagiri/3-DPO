@@ -16,6 +16,8 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
 packages:
   ThreeDPOKit: { path: Packages/ThreeDPOKit }
+  # Updates for the released app (docs/release.md). Only the app target uses it.
+  Sparkle: { url: https://github.com/sparkle-project/Sparkle, exactVersion: 2.11.1 }
 targets:
   3-DPO:
     type: application
@@ -34,6 +36,7 @@ targets:
       # The scripted agent, the fake engine and the recorded sessions, so that the app can be
       # launched without a real agent or the Python engine (THREEDPO_SCRIPTED, read in App/).
       - { package: ThreeDPOKit, product: TestSupport }
+      - { package: Sparkle }
       - target: Thumbnail
       - target: Preview
       # The helper an agent launches to reach the app's tools, next to the app's own executable.

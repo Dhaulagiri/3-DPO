@@ -7,6 +7,11 @@ import Core
     func showSettings(_ sender: Any?)
 }
 
+/// Answers Check for Updates…. Only a released app adopts it, so in any other the item is greyed out.
+@MainActor @objc public protocol UpdateChecking {
+    func checkForUpdates(_ sender: Any?)
+}
+
 /// The menu bar. Commands go to the front window through the responder chain, so there is one
 /// menu bar for every document.
 @MainActor
@@ -89,7 +94,8 @@ public enum MainMenu {
         let services = NSMenuItem(title: "Services", action: nil, keyEquivalent: "")
         services.submenu = NSMenu(title: "Services")
         return [
-            standard("About 3-DPO", #selector(NSApplication.orderFrontStandardAboutPanel(_:))), .separator(),
+            standard("About 3-DPO", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+            standard("Check for Updates…", #selector(UpdateChecking.checkForUpdates(_:))), .separator(),
             standard("Settings…", #selector(SettingsPresenting.showSettings(_:)), ","), .separator(),
             services, .separator(),
             standard("Hide 3-DPO", #selector(NSApplication.hide(_:)), "h"),

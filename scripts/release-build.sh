@@ -55,6 +55,13 @@ mv "$contents/Resources/python/ThirdPartyNotices.txt" "$contents/Resources/Third
 # The standard About window shows a file of this name.
 textutil -convert rtf -encoding UTF-8 -font Helvetica -fontsize 11 -output "$contents/Resources/Credits.rtf" "$contents/Resources/ThirdPartyNotices.txt"
 
+step "updates"
+# Only a released app looks for updates: the list of releases is the newest GitHub release's, and
+# each update must be signed with the key whose public half is in scripts/release.
+plist=$contents/Info.plist
+/usr/libexec/PlistBuddy -c "Add :SUFeedURL string https://github.com/Dhaulagiri/3-DPO/releases/latest/download/appcast.xml" "$plist"
+/usr/libexec/PlistBuddy -c "Add :SUPublicEDKey string $(cat "$repo/scripts/release/sparkle-public-key")" "$plist"
+
 step "signing"
 # The compiler leaves a table for debuggers in each program, with the name of every source folder in
 # it. The copy a crash report needs is beside the app Xcode built, in the .dSYM folders.
@@ -72,6 +79,13 @@ else
     sign --identifier io.github.dhaulagiri.3dpo.python "$contents/Resources/python/bin/python3"
 fi
 sign --identifier io.github.dhaulagiri.3dpo.tool-relay "$contents/MacOS/3dpo-tool-relay"
+# Sparkle's helpers, as its documentation signs them; the downloader keeps the entitlements it has.
+sparkle=$contents/Frameworks/Sparkle.framework
+sign "$sparkle/Versions/B/XPCServices/Installer.xpc"
+sign --preserve-metadata=entitlements "$sparkle/Versions/B/XPCServices/Downloader.xpc"
+sign "$sparkle/Versions/B/Autoupdate"
+sign "$sparkle/Versions/B/Updater.app"
+sign "$sparkle"
 for name in Thumbnail Preview; do
     sign --entitlements "$repo/app/Extensions/$name/$name.entitlements" "$contents/PlugIns/$name.appex"
 done
