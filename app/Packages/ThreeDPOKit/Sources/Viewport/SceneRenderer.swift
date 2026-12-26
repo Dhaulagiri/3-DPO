@@ -184,6 +184,8 @@ final class SceneRenderer: Sendable {
             var place: SIMD3<Float>
             /// Only the part has the light's pictures of itself, and only it can have a face selected.
             var isPart: Bool
+            /// It lies on the part, and is drawn over it without an outline of its own.
+            var isMark = false
         }
         var things = geometry.places.map {
             Thing(mesh: geometry.mesh, positions: geometry.positions, normals: geometry.normals, indices: geometry.indices,
@@ -195,17 +197,17 @@ final class SceneRenderer: Sendable {
                 (triangles, body.flatMap { other.colours.indices.contains($0) ? style.body(other.colours[$0]) : nil } ?? (body == nil ? whole : colours.part), isSelected: false)
             }
             things += other.places.map {
-                Thing(mesh: other.mesh, positions: other.positions, normals: other.normals, indices: other.indices, edges: other.edges, runs: plain, place: $0, isPart: false)
+                Thing(mesh: other.mesh, positions: other.positions, normals: other.normals, indices: other.indices, edges: other.edges, runs: plain, place: $0, isPart: false, isMark: other.isMark)
             }
         }
         // The farthest first, so that a nearer one covers the lines of those behind it. The faint
         // edges of a part are what is hidden by the part itself, and not by a copy in front of it.
         let view = uniforms.view, shadow = uniforms.lights.w
         func distance(_ thing: Thing) -> Float { simd_distance_squared(thing.mesh.box.centre + thing.place, shot.camera.eye) }
-        for thing in things.sorted(by: { distance($0) > distance($1) }) {
+        for thing in things.sorted(by: { $0.isMark == $1.isMark ? distance($0) > distance($1) : !$0.isMark }) {
             uniforms.view = view * Self.moved(by: thing.place)
             uniforms.lights.w = thing.isPart ? shadow : 0
-            if style.outline > 0 {
+            if style.outline > 0, !thing.isMark {
                 uniforms.lineWidth = shot.scale * style.outline
                 encoder.setRenderPipelineState(outline)
                 encoder.setDepthStencilState(nearest)
@@ -240,7 +242,7 @@ final class SceneRenderer: Sendable {
             }
 
             // Round caps on translucent lines would show as dots where segments overlap.
-            draw(thing.edges, color: colours.hiddenEdge, depth: behind)
+            if !thing.isMark { draw(thing.edges, color: colours.hiddenEdge, depth: behind) }
             draw(thing.edges, color: colours.edge, depth: unhidden, roundCaps: true)
             if isColoured, let highlight = shot.highlight {
                 let round = geometry.lines(round: highlight, device: device)

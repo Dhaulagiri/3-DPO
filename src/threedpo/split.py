@@ -656,7 +656,7 @@ def _write_pegs(joints: list[Joint], folder: Path, colours: list[Body], printing
     return found
 
 
-BAND_MM = (0.8, 1.2)  # how far the mark of a cut stands out of the object in the 3D view, and how wide it is
+BAND_MM = (0.8, 2.5)  # how far the mark of a cut stands out of the object in the 3D view, and how wide it is
 
 
 def _write_band(whole: m3d.Manifold, cut: Cut, out: Path, source: str) -> None:

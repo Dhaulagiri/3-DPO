@@ -237,7 +237,7 @@ def test_the_marks_of_the_cuts_go_round_the_object_where_it_is_cut(tmp_path):
     for number, one in enumerate(found.cuts, 1):
         low, high = np.array(read_pkvm(tmp_path / FOLDER / f"cut-{number}.pkvm")[0]["bounds"])
         axis = "xyz".index(one.axis)
-        assert low[axis] < one.at < high[axis] and high[axis] - low[axis] < 3
+        assert low[axis] < one.at < high[axis] and high[axis] - low[axis] < 5
         assert all(high[i] - low[i] > (400, 300, 30)[i] for i in range(3) if i != axis)
 
 
