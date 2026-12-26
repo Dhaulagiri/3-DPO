@@ -6,6 +6,9 @@ import Observation
 /// through `DesignActions` and never set these properties themselves.
 @MainActor @Observable
 public final class DesignState {
+    /// Stays the same when the design is closed and opened again. What the app remembers about the
+    /// design outside its document is kept under it.
+    @ObservationIgnored public var designID = UUID()
     /// The design's name, as the window title shows it.
     public var title: String
 

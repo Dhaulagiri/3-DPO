@@ -37,6 +37,9 @@ public final class AppSetup {
     /// The user's Bambu account, and the filaments in their printer. The app target gives it the
     /// account; without one the windows offer Bambu's standard colours.
     public var bambu: BambuAccountModel?
+    /// The user's notes on their prints. The app target gives it the ones on disk; until then they are
+    /// kept in memory.
+    public var printNotes = PrintNotes()
     /// The presets in Bambu Studio, once they have been asked for and read.
     public var catalogue: PrinterCatalogue?
     /// Reads them, unless that has been done. The app target sets it.

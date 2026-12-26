@@ -21,6 +21,11 @@ final class WindowModel {
     /// What came of the last Send to Bambu Connect, for the print file it was pressed for.
     var handOff: (file: PrintFile, outcome: AppSetup.Outcome)?
 
+    /// The note on the last print that is being written, and whether it is one more than there is.
+    /// See `Handoff/PrintNoteRows.swift`.
+    var printNote = ""
+    var writesAnotherPrintNote = false
+
     /// What the window looks like.
     let look: Look
 
@@ -174,7 +179,11 @@ final class WindowModel {
     /// Whether it prints is decided there.
     func sendToBambuConnect() {
         guard let file = printFileToSend, setup.canHandOff else { return }
-        handOff = (file, setup.handOff(file))
+        let outcome = setup.handOff(file)
+        handOff = (file, outcome)
+        guard outcome == .opened, let print = SentPrint(file.summary, of: state) else { return }
+        setup.printNotes.sent(print, of: state.designID)
+        writesAnotherPrintNote = false
     }
 
     /// The oldest permission request still waiting for an answer.

@@ -29,3 +29,10 @@ struct PrintHandoffPlace: View {
     let file: PrintFile
     var body: some View { HandoffRows(model: model, file: file) }
 }
+
+/// `Handoff/`: how the last print that was sent came out, in the user's words. It is the last row of
+/// the Print section, from when the design was first sent to Bambu Connect.
+struct PrintNotePlace: View {
+    let model: WindowModel
+    var body: some View { if let print = model.sentPrint { PrintNoteRows(model: model, print: print) } }
+}

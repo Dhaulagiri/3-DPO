@@ -40,8 +40,8 @@ every build, lets them change its parameters with controls, and slices it for th
      faces (`+X`, `-X`, `+Y` or `-Y`), below `EXPECT`. The app shows it from there. Else leave it out.
    - Walls at least 1.2 mm; 2 mm or more for anything that takes load. Orient hooks, clips and
      snap arms so they flex along the layers, not across them.
-   - Clearances for mating parts: about 0.2 mm per side for a sliding fit, 0.1 mm for a press fit.
-     Add 0.2 mm to small hole diameters.
+   - Clearances for mating parts: about 0.2 mm per side for a sliding fit, 0.1 mm for a press fit,
+     in a length whose name ends in `CLEARANCE`. Add 0.2 mm to small hole diameters.
    - build123d is version 0.15. Unsure of an API, or of `lettering`, `meshdoc` or `outlines`? Call `build123d_help`.
 4. **Build and check with the app's tool.** Call `3dpo_build`. It exports the part, runs
    3-DPO's checks, draws `designs/{name}/out/preview.png` and shows the part to the user. Fix

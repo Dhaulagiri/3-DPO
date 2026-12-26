@@ -132,6 +132,7 @@ private struct PrintSection: View {
             SupportsRow(model: model)
             // The file is the current part's, so it is not offered beside another one.
             if let file = model.printFileToSend { PrintHandoffPlace(model: model, file: file) }
+            PrintNotePlace(model: model)
         }
     }
 }

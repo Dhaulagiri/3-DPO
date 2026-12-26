@@ -53,6 +53,8 @@ One package with a target per module keeps almost all code testable with `swift 
 
 `BambuCloud` is Swift and not part of the toolkit because the account is the app's, not a design's: one connection serves every open window, and its pass is kept in the Keychain, which only the app reaches. It uses no library: its web requests go through `URLSession`, and the printer's reports come over MQTT 3.1.1, of which it needs four packets, on a `Network.framework` connection. It only reads. It asks the printer for its state once per connection and then listens, and it sends Bambu's cloud nothing but its own name, `3-DPO/<version>`, as `AGENTS.md` rule 3 asks.
 
+The user's notes on how their prints went (`Core/PrintNotes.swift`) belong to the person and not to a design. The app keeps them in `Print notes.json` in its own folder in Application Support, and `Session` puts the relevant ones straight into a prompt: anything it kept for later in its `SessionRecord` would be saved in the document and shared with it. Only the app target names that file, so tests and launches with stand-ins keep notes in memory.
+
 `AppUI` never imports `Session`. The views read a `DesignState` and call a `DesignActions` protocol, both defined in `Core`; `Session` provides them and tests provide fixtures. `MeshImport` only reads files. Running a mesh operation goes through the worker, and storing attribution goes through the document, and both of those are done by `Session`.
 
 ## Checks
