@@ -452,7 +452,7 @@ def _register_mesh_operations() -> None:
     if importlib.util.find_spec("threedpo.mesh_worker"):
         from . import mesh_worker
 
-        mesh_worker.register(OPS)
+        mesh_worker.register(OPS, bed=_bed)
 
 
 def main(out) -> None:

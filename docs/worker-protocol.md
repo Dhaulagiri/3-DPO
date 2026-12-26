@@ -444,7 +444,7 @@ Read an STL or 3MF and make it the design's source mesh.
 
 Of a project with several plates, only the objects on one plate are imported: `plate`, counted from 1, or the first if it is left out. A plate the file does not have, or one with nothing on it, is a `request` error. Plate 1 is written as `source.stl` and any other as `source-plate-<n>.stl`, so that importing another plate of the same project, from its kept copy, leaves what earlier iterations load as it was.
 
-The worker combines the file's normal parts, subtracts its `negative_part` volumes, centers the result in X and Y with its lowest point at z = 0, and writes it as `designs/<name>/source.stl`. It writes a `part.py` that loads that mesh and an `EXPECT` for its size and volume. For a 3MF project it also keeps a copy as `designs/<name>/source/model.3mf`, which `slice` can take as `project`.
+The worker combines the file's normal parts, subtracts its `negative_part` volumes, centers the result in X and Y with its lowest point at z = 0, and writes it as `designs/<name>/source.stl`. It writes a `part.py` that loads that mesh and an `EXPECT` for its size and volume. A model too big for the printer, which would not build, gets the step that `scale` writes, as large as fits. For a 3MF project it also keeps a copy as `designs/<name>/source/model.3mf`, which `slice` can take as `project`.
 
 | Reply field | |
 |---|---|
@@ -454,6 +454,7 @@ The worker combines the file's normal parts, subtracts its `negative_part` volum
 | `attribution` | For a 3MF that carries them: `{"title", "designer", "profile_author", "licence", "design_model_id", "design_profile_id"}`, each a string or `null`. Otherwise `null`. |
 | `description` | The model's description as plain text, with markup and remote images removed, or `null`. |
 | `plate` | The plate that was imported, or `null` for a file with only one. |
+| `scaled_to_fit_percent` | `null`, or for a model too big for the printer's build volume, the percentage, rounded down to a tenth, it was scaled to so that it fits. `size` and the others are of the model as it was. |
 | `project` | For a sliceable project: `{"plates": [{"index", "name", "objects"}], "filaments": [{"slot", "name", "colour"}], "layer_commands"}`. Otherwise `null`. `layer_commands` counts the places where the designer added G-code, a pause or a change of filament at a layer. Slicing the project keeps them, so the app asks the user first. |
 
 A repair is judged by its effect on the volume, never by the repair tool reporting success. If the volume changes by more than the worker's limit, `accepted` is false, nothing is written, and the reply is an error with `kind` `request`.

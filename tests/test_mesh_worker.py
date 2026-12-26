@@ -10,6 +10,7 @@ import model_files
 import pytest
 
 from threedpo.config import load_config
+from threedpo.design import bed_size
 from threedpo.presets import PresetLibrary
 
 ROOT = Path(__file__).parent.parent
@@ -56,7 +57,9 @@ def test_import_then_every_operation(worker, folder):
     assert reply["ok"], reply
     assert set(reply) - {"id", "ok"} == {
         "triangles", "size", "volume_mm3", "bodies", "repair", "negative_parts_removed_mm3", "attribution", "description", "project", "plate",
+        "scaled_to_fit_percent",
     }  # fmt: skip
+    assert reply["scaled_to_fit_percent"] is None
     assert reply["attribution"]["designer"] == "Generated Designer"
 
     measured = worker.ask("measure", design=design)
@@ -73,6 +76,19 @@ def test_import_then_every_operation(worker, folder):
 
     reply = worker.ask("fit_to", design=design, opening=0, clearance=0.3)
     assert reply["ok"] and reply["changed"] and "peg" in reply["summary"]
+
+
+def test_a_model_too_big_for_the_printer_comes_in_as_large_as_fits(worker, folder):
+    side = min(bed_size(PresetLibrary(CONFIG.profiles_dir).flatten("machine", CONFIG.machine_preset)))
+    model = model_files.write_stl(folder / "plank.stl", model_files.triangles(model_files.box(2 * side, 100, 50)))
+
+    reply = worker.ask("import_mesh", source=model, workdir=folder, name="plank")
+    measured = worker.ask("measure", design=folder / "designs" / "plank" / "part.py")
+
+    assert reply["ok"] and reply["size"] == [2 * side, 100, 50]
+    assert reply["scaled_to_fit_percent"] == 50.0
+    assert measured["size"] == pytest.approx([side, 50, 25], abs=0.01)
+    assert "SCALE_PERCENT = 50" in (folder / "designs" / "plank" / "part.py").read_text()
 
 
 def test_failures_say_whose_they_are_and_the_worker_carries_on(worker, folder):
