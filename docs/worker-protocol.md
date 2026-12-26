@@ -174,7 +174,9 @@ An object with a front is first shown, and drawn in pictures, from 20 degrees to
 
 ### An object too big for the printer
 
-`live` and `full` refuse an object that does not fit the printer's build volume, turned a quarter turn if it fits that way, with a `build` error that gives its size and the printer's: "The object would be 300 x 10 x 5 mm, too big for the printer’s 256 x 256 x 256 mm build volume. Make it smaller." Nothing is written. So a parameter value that would make the object too big is refused like one that does not build, and the app keeps the last object that fit. `live` does without the check when there is no `printer.toml` to say what the printer is.
+An object that does not fit the printer's build volume, turned a quarter turn if it fits that way, is built like any other. It fails the check `fits printer`, so it is not sliced as it is, and `split` can cut it into pieces that fit.
+
+`live` and `full` refuse one that would take more than 24 pieces, with a `build` error that gives its size and the printer's: "The part would be 8000 x 10 x 5 mm, too big for the printer’s 256 x 256 x 256 mm build volume even in 24 pieces. Make it smaller." Nothing is written, and the app keeps the last object. `live` does without this when there is no `printer.toml` to say what the printer is.
 
 ### `live`
 

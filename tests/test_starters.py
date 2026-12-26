@@ -62,8 +62,8 @@ def test_a_tag_grows_with_its_text(text, tmp_path):
 def test_a_tag_says_why_it_cannot_be_made(tmp_path):
     with pytest.raises(ValueError, match="no letters for “🦊”"):
         build(starters.script("tag"), tmp_path, BED, {"TEXT": "🦊"})
-    with pytest.raises(DesignError, match="too big for the printer"):
-        build(starters.script("tag"), tmp_path, BED, {"TEXT": "A name that is far too long for the printer"})
+    result, _ = build(starters.script("tag"), tmp_path, BED, {"TEXT": "A name that is far too long for the printer"})
+    assert [check.name for check in result.checks if check.status == "fail"] == ["fits printer"]
 
 
 def test_a_tag_s_text_cannot_become_code(tmp_path):

@@ -61,20 +61,24 @@ def test_part_without_a_flat_underside_fails_bed_contact(tmp_path):
     assert statuses(result)["overhangs"] == "warn"
 
 
-def test_a_part_too_big_for_the_plate_is_not_built(tmp_path):
-    script = design(tmp_path, "part = Box(300, 10, 5)\n")
+@pytest.mark.parametrize("size", ["300, 10, 5", "10, 10, 300"])
+def test_a_part_too_big_for_the_printer_is_built_and_fails_only_that_check(tmp_path, size):
+    script = design(tmp_path, f"EXPECT = {{'size': ({size}), 'volume': (1, 1e9)}}\npart = Box({size})\n")
 
-    with pytest.raises(DesignError, match="The part would be 300 x 10 x 5 mm, too big for the printer’s 256 x 256 x 256 mm build volume"):
+    result, _ = build(script, tmp_path / "out", BED)
+
+    assert [check.name for check in result.checks if check.status == "fail"] == ["fits printer"] and result.failed
+    assert next(check.detail for check in result.checks if check.name == "fits printer").endswith("make it smaller, or split it into pieces")
+    assert result.stl.is_file() and (tmp_path / "out" / VIEWPORT_NAME).is_file()
+
+
+def test_a_part_too_big_for_the_printer_even_in_pieces_is_not_built(tmp_path):
+    script = design(tmp_path, "part = Box(8000, 10, 5)\n")
+
+    with pytest.raises(DesignError, match="The part would be 8000 x 10 x 5 mm, too big for the printer’s 256 x 256 x 256 mm build volume even in 24 pieces"):
         build(script, tmp_path / "out", BED)
 
     assert not (tmp_path / "out").exists()
-
-
-def test_a_part_too_tall_for_the_printer_is_not_built(tmp_path):
-    script = design(tmp_path, "part = Box(10, 10, 300)\n")
-
-    with pytest.raises(DesignError, match="too big"):
-        build(script, tmp_path / "out", BED)
 
 
 def test_a_part_as_long_as_the_plate_turned_a_quarter_turn_is_built(tmp_path):

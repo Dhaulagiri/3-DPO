@@ -198,7 +198,7 @@ def scale(
     is `length_mm`. A design that already ends with such a step has that step's value changed.
 
     Returns a line for the transcript, or None if the part already has that size. A size that does
-    not fit `bed`, the printer's build volume, is refused before anything is written."""
+    not fit `bed`, the printer's build volume, even in pieces is refused before anything is written."""
     if (side is None) != (length_mm is None) or [factor, longest_mm, side].count(None) != 2:
         raise MeshEditError("Give a factor, a longest side, or one side and its length.")
     if side is not None and side not in ("x", "y", "z"):

@@ -50,6 +50,7 @@ PARTS = {
     "undeclared, overhanging": "part = Pos(0, 0, 5) * Box(5, 5, 10) + Pos(0, 0, 12) * Box(40, 40, 4)\n",
     "tall": "part = Pos(0, 0, 50) * Box(2, 2, 100)\n",
     "on a point": "part = Pos(0, 0, 100) * Sphere(100)\n",
+    "too big for the plate": "part = Pos(0, 0, 5) * Box(400, 40, 10)\n",
     "in colours": coloured_designs.DOT,
     "in colours that do not print": """
 block, inside = Pos(0, 0, 5) * Box(20, 20, 10), Pos(0, 0, 9) * Box(5, 5, 2)
@@ -76,12 +77,12 @@ def test_the_checks_of_a_build(tmp_path, code):
 
 def test_why_a_part_too_big_for_the_plate_is_not_built(tmp_path):
     script = tmp_path / "part.py"
-    script.write_text("from build123d import *\npart = Pos(0, 0, 200) * Sphere(200.04)\n")
+    script.write_text("from build123d import *\npart = Pos(0, 0, 2000) * Sphere(2000.04)\n")
 
     with pytest.raises(DesignError) as refused:
         build(script, tmp_path / "out", BED)
 
-    assert str(refused.value).startswith("The part would be 400.1 x 400.1 x 400.1 mm, too big")
+    assert str(refused.value).startswith("The part would be 4000.1 x 4000.1 x 4000.1 mm, too big")
     assert unexplained(str(refused.value)) == []
 
 

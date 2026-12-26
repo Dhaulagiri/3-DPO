@@ -57,7 +57,7 @@ def _import(request: dict, bed: tuple[float, float, float] | None) -> dict:
     reply = import_mesh(Path(request["source"]), workdir, name, plate)
     percent = None if bed is None else scale_to_fit(reply["size"], bed)
     if percent is not None:
-        # A model too big for the printer would not build, so it comes in as large as fits.
+        # A model too big for the printer comes in as large as fits. The person can make it bigger, and split it.
         mesh_edit.scale(workdir / "designs" / name / "part.py", factor=percent / 100)
     return reply | {"scaled_to_fit_percent": percent}
 

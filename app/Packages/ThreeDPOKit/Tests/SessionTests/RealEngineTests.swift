@@ -208,9 +208,9 @@ enum Toolkit {
         #expect(isSize([152.4, 76.2, 38.1]) && package.code.contains("RESIZE_PERCENT = 381.0") && package.history.count == 3)
 
         let code = package.code
-        session.changeModel(.scale(.side(.x, 508)))
+        session.changeModel(.scale(.side(.x, 5080)))
         try await settle(session)
-        #expect(state.resizeProblem?.hasPrefix("The part would be 508 x 254 x 127 mm, too big for the printer’s") == true, "\(state.resizeProblem ?? "")")
+        #expect(state.resizeProblem?.hasPrefix("The part would be 5080 x 2540 x 1270 mm, too big for the printer’s") == true, "\(state.resizeProblem ?? "")")
         #expect(isSize([152.4, 76.2, 38.1]) && package.history.count == 3 && package.code == code && state.buildError == nil)
         #expect(state.selection?.face == hole.index)
 

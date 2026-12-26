@@ -150,15 +150,18 @@ def test_a_value_that_does_not_build_is_an_error_and_the_next_request_works(sess
     assert after["ok"]
 
 
-def test_a_value_that_makes_the_part_too_big_for_the_plate_does_not_build(session, clip):
+def test_a_value_that_makes_the_part_too_big_for_the_plate_builds_and_fails_the_check(session, clip):
     _, script = clip
 
-    too_big = live(session, script, BASE_LENGTH=300)
+    long = live(session, script, BASE_LENGTH=300)
+    too_big = live(session, script, BASE_LENGTH=9000)
     built = full(session, write_design(script.parents[2], "plank", "from build123d import *\npart = Box(10, 10, 300)\n").parents[2], name="plank")
 
+    assert long["ok"] and long["size"][0] == 300
     assert too_big["ok"] is False and too_big["kind"] == "build"
-    assert "too big for the printer’s 256 x 256 x 256 mm build volume" in too_big["error"]
-    assert built["ok"] is False and built["kind"] == "build"
+    assert "too big for the printer’s 256 x 256 x 256 mm build volume even in 24 pieces" in too_big["error"]
+    assert built["ok"] and built["failed"]
+    assert "fits printer" in [check["name"] for check in built["checks"] if check["status"] == "fail"]
     assert live(session, script, BASE_LENGTH=40)["ok"]
 
 

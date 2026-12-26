@@ -345,8 +345,8 @@ def test_a_sculpture_is_resized_as_a_cad_design_is_and_keeps_its_tolerance(tmp_p
 def test_a_size_too_big_for_the_printer_is_refused_and_nothing_written(tmp_path):
     design = write(tmp_path, BRACKET)
 
-    with pytest.raises(Exception, match="The part would be 300 x 150 x 75 mm, too big for the printer") as refusal:
-        mesh_edit.scale(design, side="x", length_mm=300, bed=BED)
+    with pytest.raises(Exception, match="The part would be 9000 x 4500 x 2250 mm, too big for the printer") as refusal:
+        mesh_edit.scale(design, side="x", length_mm=9000, bed=BED)
     assert refusal.value.kind == "build" and design.read_text() == BRACKET
 
 

@@ -35,7 +35,7 @@ from build123d import Box, Compound, Cylinder, Pos, export_stl
 
 from . import viewport
 from .checks import Check, DesignError
-from .design import STL_ANGULAR_TOLERANCE_RAD, STL_TOLERANCE_MM, check, is_mesh, measure, outer_size, refuse_if_too_big, run_design
+from .design import STL_ANGULAR_TOLERANCE_RAD, STL_TOLERANCE_MM, check, is_mesh, fits, measure, outer_size, run_design
 from .params import extract
 from .render import render
 
@@ -133,7 +133,8 @@ def build(script: Path, out: Path, bed, supports: str = "none", around: float | 
         if not callable(piece):
             raise DesignError(f"{SCRIPT} has to define piece(clearance).")
         part = _run(code, lambda: row(piece, clearances, mate() if callable(mate) else mate))
-    refuse_if_too_big(outer_size(part), bed)
+    if not fits(outer_size(part), bed):
+        raise DesignError("The test piece is too big for the printer’s bed. Make each piece smaller.")
 
     folder = out / FOLDER
     folder.mkdir(parents=True, exist_ok=True)

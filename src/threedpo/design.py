@@ -24,6 +24,7 @@ SIZE_TOLERANCE_MM = 0.1
 STL_TOLERANCE_MM = 0.01
 STL_ANGULAR_TOLERANCE_RAD = 0.1
 VIEWPORT_NAME = "part.pkvm"
+MOST_PIECES = 24  # that an object too big for the printer can be split into, by `split.py`
 
 
 @dataclass
@@ -278,10 +279,18 @@ def fits(size, bed) -> bool:
 
 
 def refuse_if_too_big(size, bed) -> None:
-    """A part that does not fit on the printer's plate is not built at all, so that none can be
-    designed: the app keeps the last part that did fit, and says why."""
-    if not fits(size, bed):
-        raise DesignError(f"The part would be {_mm(size)} mm, too big for the printer’s {_mm(bed)} mm build volume. Make it smaller.")
+    """A part that does not fit on the printer's plate is built, fails the check `fits printer`, and can be
+    split into pieces that do. One that would take more pieces than that is not built at all: the app
+    keeps the last part, and says why."""
+    if parts_needed(size, bed) > MOST_PIECES:
+        raise DesignError(
+            f"The part would be {_mm(size)} mm, too big for the printer’s {_mm(bed)} mm build volume even in {MOST_PIECES} pieces. Make it smaller."
+        )
+
+
+def parts_needed(size, bed) -> int:
+    """How many pieces an object of this size takes at the least."""
+    return math.prod(max(math.ceil(side / most - 1e-6), 1) for side, most in zip(size, bed))
 
 
 def _mm(values) -> str:
@@ -290,7 +299,7 @@ def _mm(values) -> str:
 
 def _fits_check(size, bed) -> Check:
     bed_text = " x ".join(f"{v:.0f}" for v in bed)
-    return passed(fits(size, bed), "fits printer", f"fits the {bed_text} mm build volume", f"does not fit the {bed_text} mm build volume")
+    return passed(fits(size, bed), "fits printer", f"fits the {bed_text} mm build volume", f"does not fit the {bed_text} mm build volume; make it smaller, or split it into pieces")
 
 
 def _mesh_checks(mesh, cad_volume: float, supports: str, designers: bool) -> list[Check]:
