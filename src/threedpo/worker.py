@@ -40,6 +40,7 @@ import errno
 import gc
 import importlib.util
 import json
+import math
 import pydoc
 import socket
 import traceback
@@ -49,7 +50,7 @@ from pathlib import Path
 
 import build123d
 
-from . import copies, faces, fittest, spots, viewport
+from . import copies, faces, fittest, split, spots, viewport
 from .bodies import Printing, assign, bodies_of, saved
 from .colourcost import colour_cost
 from .config import ConfigError, load_config
@@ -60,7 +61,7 @@ from .presets import PresetError, PresetLibrary
 from .project_slice import designers_supports
 from .quality import Offer, layer_height, offers
 from .render import render
-from .slicer import Piece, SliceError, shared, slice_model
+from .slicer import Piece, SliceError, SliceResult, shared, slice_model
 from .outlines import save, trace
 
 IMPORT_SECONDS = time.perf_counter() - STARTED
@@ -197,6 +198,22 @@ def op_fit_test(request: dict) -> dict:
     }
 
 
+def op_split(request: dict) -> dict:
+    """The design cut into pieces that fit the printer. The design itself, and what `describe` refers to, stay as they were."""
+    workdir = Path(_need(request, "workdir"))
+    script = _script(workdir / "designs" / _need(request, "name") / "part.py")
+    config, (bed, layer, room, _, library) = load_config(workdir), _printer(workdir)
+    printing, fit = Printing.of(config, layer), request.get("fit") or "normal"
+    if fit not in split.FITS:
+        raise RequestError(f"`fit` is one of {', '.join(split.FITS)}.")
+    part, namespace = run_design(script)
+    made = split.split(
+        part, script.parent / "out", bed, room, _cuts(request), printing, config.supports,
+        split.clearance_for(printing.nozzle, fit), front_of(namespace), str(script), split.filaments_on(library, config),
+    )  # fmt: skip
+    return asdict(made)
+
+
 # ---------------------------------------------------------------- pointing at geometry
 
 
@@ -330,6 +347,11 @@ def op_place(request: dict) -> dict:
 
 def op_slice(request: dict) -> dict:
     others = _with(request)
+    bed = request.get("bed")
+    if bed is not None and (type(bed) is not int or not 1 <= bed <= split.MOST_BEDS):
+        raise RequestError("`bed` is the number of a bed of the split object, from 1.")
+    if bed is not None and (request.get("project") or request.get("fit_test") or _copies(request) > 1 or others):
+        raise RequestError("An object that is split is printed once and by itself.")
     if request.get("project"):
         if _copies(request) > 1 or others:
             raise RequestError("A project is sliced as its designer set it up, in one copy and by itself.")
@@ -344,11 +366,17 @@ def op_slice(request: dict) -> dict:
         out, file_name = out / fittest.FOLDER, fittest.sliced_name(name)
     else:
         file_name = name
+    if bed is not None:
+        return _sliced(split.slice_bed(load_config(workdir), out, name, bed), started)
     if not (out / "part.stl").is_file():
         raise RequestError(f"Nothing to slice: there is no build of '{name}' yet.")
     # A fit test piece is printed by itself, whatever the design is printed with.
     pieces = [] if request.get("fit_test") else [Piece.read(Path(str(_need(other, "folder"))), _copies(other)) for other in others]
     sliced = slice_model(load_config(workdir), out / "part.stl", out, file_name, bodies=saved(out), copies=_copies(request), others=pieces, title=request.get("title"))
+    return _sliced(sliced, started)
+
+
+def _sliced(sliced: SliceResult, started: float) -> dict:
     filaments = [asdict(used) | {"name": used.name.split(" @")[0]} for used in sliced.filaments]
     return {
         "file": str(sliced.file), "seconds": sliced.seconds, "grams": sliced.grams, "metres": sliced.metres,
@@ -364,7 +392,7 @@ def op_slice(request: dict) -> dict:
 OPS: dict[str, Callable[[dict], dict]] = {
     "live": op_live, "full": op_full, "params": op_params, "apply": op_apply,
     "describe": op_describe, "resolve": op_resolve, "help": op_help, "place": op_place, "slice": op_slice, "trace": op_trace,
-    "fit_test": op_fit_test,
+    "fit_test": op_fit_test, "split": op_split,
 }
 
 
@@ -390,6 +418,18 @@ def _with(request: dict) -> list[dict]:
     if not isinstance(others, list) or not all(isinstance(other, dict) for other in others):
         raise RequestError("`with` is a list of what else is printed, each an object.")
     return others
+
+
+def _cuts(request: dict) -> list[split.Cut] | None:
+    """Where someone chose to cut, or None to have it chosen."""
+    given = request.get("cuts")
+    if given is None:
+        return None
+    if not isinstance(given, list) or not all(
+        isinstance(cut, dict) and cut.get("axis") in tuple(split.AXES) and type(cut.get("at")) in (int, float) and math.isfinite(cut["at"]) for cut in given
+    ):
+        raise RequestError("`cuts` is a list of cuts, each with an `axis`, x, y or z, and `at`, the place along it in mm.")
+    return [split.Cut(cut["axis"], float(cut["at"])) for cut in given]
 
 
 def _filaments(request: dict) -> list[tuple[str, str | None]]:

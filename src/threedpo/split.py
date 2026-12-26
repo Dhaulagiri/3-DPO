@@ -17,6 +17,7 @@ where the CAD kernel takes seconds. The pieces themselves are cut from the solid
 
 import json
 import math
+import re
 import shutil
 from dataclasses import asdict, dataclass, field
 from itertools import product
@@ -38,6 +39,7 @@ from .meshdoc import manifold, solid
 FOLDER = "split"  # in the design's `out`
 REPORT = "split.json"
 MOST_CUTS = 12
+MOST_BEDS = 2 * MOST_PIECES  # each piece on one of its own, and more than any pegs take
 AXES = "xyz"
 TOP_MM = 2.0  # kept clear under the printer's greatest height
 THINNEST_MM = 5.0  # between two cuts, or a cut and the end of the object
@@ -104,6 +106,7 @@ class Joint:
 @dataclass
 class Split:
     cuts: list[Cut]
+    bounds: list[list[float]]  # the least and the greatest corner of the object, in the design's own coordinates
     clearance: float  # mm on each side of a peg
     pieces: list[SplitPiece]
     pegs: list[Peg]
@@ -181,7 +184,8 @@ def split(
             else:
                 peg = pegs[member - len(pieces)]
                 peg.bed, peg.places = number, [tuple(place) for place in places.tolist()]
-    result = Split(chosen, clearance, pieces, pegs, joints, len(beds), order, _problem(pieces, stand, room, bed, supports, count_filaments), _notes(pieces, joints))
+    corners = np.round(np.array(whole.bounding_box()).reshape(2, 3), 3).tolist()
+    result = Split(chosen, corners, clearance, pieces, pegs, joints, len(beds), order, _problem(pieces, stand, room, bed, supports, count_filaments), _notes(pieces, joints))
     (folder / REPORT).write_text(json.dumps(asdict(result), indent=1))
     return result
 
@@ -801,6 +805,9 @@ def pieces_on(out: Path, bed: int, printing: Printing) -> list:
     if not 1 <= bed <= found["beds"]:
         raise DesignError(f"The split has {found['beds']} beds, not {bed}.")
     folder, listed = out / FOLDER, []
+    # The slicer runs outside the sandbox that design code runs in, so nothing in the list is followed anywhere else.
+    if not all(re.fullmatch(r"(piece|peg)-[1-9]\d?", str(place)) for place in found["order"][bed - 1]):
+        raise DesignError("The list of pieces cannot be read. Split the object again.")
     counts = {f"peg-{number}": peg["count"] for number, peg in enumerate(found["pegs"], 1)}
     for place in found["order"][bed - 1]:
         kind, number = place.split("-")
@@ -819,9 +826,12 @@ def _read(out: Path) -> dict:
 
 def slice_bed(config, out: Path, name: str, bed: int, process: str | None = None, overrides: dict[str, str] | None = None, filament: str | None = None):
     """Slice what is on one bed into a print file of its own."""
-    from .slicer import slice_pieces
+    from .slicer import SliceError, slice_pieces
 
-    pieces = pieces_on(out, bed, Printing.of(config, filament=filament))
+    try:
+        pieces = pieces_on(out, bed, Printing.of(config, filament=filament))
+    except (DesignError, OSError, LookupError, TypeError, ValueError) as problem:
+        raise SliceError(str(problem) if isinstance(problem, DesignError) else "The list of pieces cannot be read. Split the object again.") from None
     return slice_pieces(config, pieces, bed_folder(out, bed), sliced_name(name, bed), process, overrides, placed=True)
 
 

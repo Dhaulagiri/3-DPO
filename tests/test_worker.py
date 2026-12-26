@@ -693,6 +693,44 @@ def test_a_mesh_design_in_several_colours_is_built_described_and_sliced_by_its_b
     assert sliced["ok"] and [filament["colour"] for filament in sliced["filaments"]] == ["#6FA36B", "#000000"]
 
 
+def test_an_object_too_big_is_split_and_each_bed_sliced(session, project):
+    script = write_design(project, "plank", "from build123d import *\npart = Pos(0, 0, 5) * Box(400, 230, 10)\n")
+    code = script.read_text()
+
+    made = session.ask("split", workdir=str(project), name="plank")
+
+    assert made["ok"] and made["problem"] == "" and made["beds"] == 2
+    assert made["bounds"] == [[-200, -115, 0], [200, 115, 10]] and [cut["axis"] for cut in made["cuts"]] == ["x"]
+    assert [(piece["number"], piece["name"], piece["bed"]) for piece in made["pieces"]] == [(1, "left", 1), (2, "right", 2)]
+    folder = script.parent / "out" / "split"
+    assert all((folder / f"{name}.pkvm").is_file() for name in ("piece-1", "piece-2", "peg-1", "peg-2", "cut-1"))
+    for bed in (1, 2):
+        sliced = session.ask("slice", workdir=str(project), name="plank", bed=bed)
+        assert sliced["ok"] and Path(sliced["file"]) == folder / f"bed-{bed}" / f"plank-bed-{bed}.gcode.3mf"
+    assert script.read_text() == code
+
+    moved = session.ask("split", workdir=str(project), name="plank", cuts=[{"axis": "x", "at": 180}], fit="loose")
+    assert moved["clearance"] == 0.25 and "still too big" in moved["problem"]
+    refused = session.ask("slice", workdir=str(project), name="plank", bed=1)
+    assert refused["kind"] == "slice" and "still too big" in refused["error"]
+    outside = session.ask("split", workdir=str(project), name="plank", cuts=[{"axis": "x", "at": 500}])
+    assert outside["kind"] == "build" and "no longer goes through the object" in outside["error"]
+    for wrong in ({"cuts": "x"}, {"cuts": [{"axis": "w", "at": 0}]}, {"cuts": [{"axis": "x", "at": True}]}, {"fit": "snug"}):
+        assert session.ask("split", workdir=str(project), name="plank", **wrong)["kind"] == "request"
+    for wrong in ({"bed": 0}, {"bed": True}, {"bed": 1, "copies": 2}, {"bed": 1, "fit_test": True}, {"bed": 1, "project": "x.3mf"}):
+        assert session.ask("slice", workdir=str(project), name="plank", **wrong)["kind"] == "request"
+
+
+def test_a_list_of_pieces_that_design_code_changed_leads_nowhere_else(session, project):
+    script = write_design(project, "plank", "from build123d import *\npart = Pos(0, 0, 5) * Box(400, 100, 10)\n")
+    session.ask("split", workdir=str(project), name="plank")
+    report = script.parent / "out" / "split" / "split.json"
+    for change in ({"order": [["../../secret-1"]]}, {"order": 3}, {"beds": "x"}, {"problem": None, "order": [[None]]}):
+        report.write_text(json.dumps(json.loads(report.read_text()) | {"beds": 1} | change))
+        refused = session.ask("slice", workdir=str(project), name="plank", bed=1)
+        assert refused["kind"] == "slice" and "Split the object again" in refused["error"]
+
+
 def test_a_fit_test_piece_is_made_and_sliced_beside_the_design(session, project):
     folder = fitted_designs.write(project).parent
     assert full(session, project, "box")["failed"] is False

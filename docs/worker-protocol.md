@@ -178,6 +178,8 @@ An object that does not fit the printer's build volume, turned a quarter turn if
 
 `live` and `full` refuse one that would take more than 24 pieces, with a `build` error that gives its size and the printer's: "The part would be 8000 x 10 x 5 mm, too big for the printer’s 256 x 256 x 256 mm build volume even in 24 pieces. Make it smaller." Nothing is written, and the app keeps the last object. `live` does without this when there is no `printer.toml` to say what the printer is.
 
+An object that is split stays whole in its design. See `split`.
+
 ### `live`
 
 The slider path. Rebuild with some parameter values replaced, and write the viewport mesh. No checks, no STL, and the code on disk is not changed. The budget is 100 ms for a warm rebuild of the cable clip (the prototype measured 34 ms).
@@ -317,6 +319,35 @@ Make the design's fit test piece: a small print that tries one fit of the design
 | `preview` | Path of `out/fit-test/preview.png`. |
 
 `slice` with `"fit_test": true` slices it, as one filament with the design's own print settings, into `out/fit-test/<name>-fit-test.gcode.3mf`.
+
+### `split`
+
+Cut the design into pieces that fit the printer and go back together with loose pegs. `threedpo.split` says how the cuts, the pegs and the way up of each piece are chosen, and why the pegs are loose. The design's code, its own outputs and what `describe` refers to stay as they are.
+
+```json
+{"id": 19, "op": "split", "workdir": "/work", "name": "shelf", "cuts": [{"axis": "x", "at": 0.0}], "fit": "normal"}
+```
+
+`cuts` are flat, each right through the object at `at` mm along `x`, `y` or `z` in the design's own coordinates, up to 12 of them. Left out or `null`, the fewest that make every piece fit are chosen, or one for an object that fits already. `fit` is how tightly the pegs fit: `tight`, `normal` or `loose`, and `normal` if it is left out. The gap goes by the nozzle in `printer.toml`: 0.15 mm on each side for a 0.4 mm nozzle.
+
+| Reply field | |
+|---|---|
+| `cuts` | The cuts made, `[{"axis", "at"}]`, in order along x, then y, then z. |
+| `bounds` | `[[x, y, z], [x, y, z]]`: the corners of the object, in the same coordinates. |
+| `clearance` | The gap on each side of a peg, in mm. |
+| `pieces` | One for each piece, up to 24, in the order of their numbers: `number`; `name`, where it is in the object, such as "left, top", going by the front; `size` as it stands on the bed; `volume_mm3`; `turned`, true if it stands on a cut face and not the way up it is in the object; `bed`, from 1; `place`, the middle of it on that bed in mm; `checks`, as for `full` without those that go by `EXPECT`; and `bodies`. |
+| `pegs` | One for each size of peg: `across` in mm, `size` as it lies on the bed, `count`, `bed`, `places` and `bodies`. A design in several colors has them in that of its largest body. |
+| `joints` | Where two pieces meet: `cut` and `pieces` by number, and `pegs`, how far across each is. An empty list where there is no room for one. |
+| `beds` | How many beds it takes. Each is a print of its own. |
+| `order` | For toolkit use. |
+| `problem` | Why it cannot be printed like this, or `""`: a piece that still does not fit, or that fails a check. The pieces are still there to be shown, and no bed can be sliced. |
+| `notes` | Sentences for the user, such as which joints have no pegs because the walls are too thin. |
+
+Everything goes to `out/split/`, which is emptied first. For the 3D view it has `piece-1.pkvm` and so on, each as it stands on the bed with its middle over the origin; `peg-1.pkvm` and so on, one for each entry of `pegs`; and `cut-1.pkvm` and so on, a thin band around the object where it is cut, in the design's own coordinates.
+
+Cuts that cannot be made are a `build` error that says which and why: one that misses the object or is within 5 mm of its end, two less than 5 mm apart, one that leaves a crumb, and cuts that make more than 24 pieces. A mesh design is cut the same way. One whose mesh is not closed is refused.
+
+`slice` with `"bed": 1` slices what is on that bed, into `out/split/bed-1/<name>-bed-1.gcode.3mf`, standing where `split` said. Its reply is for that bed alone.
 
 ## Pointing at geometry
 
@@ -477,6 +508,14 @@ To slice a 3MF project as its designer set it up, changing only the machine:
 | `change_seconds` | How much of `seconds` goes on the changes: flushing the nozzle, and the prime tower. |
 | `bodies` | As under "Bodies and filaments". Empty for a project. |
 | `wall_seconds` | How long the slice took. |
+
+To slice one bed of an object that `split` has cut:
+
+```json
+{"id": 9, "op": "slice", "workdir": "/work", "name": "shelf", "bed": 1}
+```
+
+It is printed once and by itself, so `bed` with `copies`, `with`, `project` or `fit_test` is a `request` error.
 
 A slicer failure is an error reply with `kind` `slice`. When Bambu Studio reports `T65535`, the message says that the slicer was probably run inside a sandbox.
 
