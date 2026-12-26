@@ -148,6 +148,17 @@ def slice_project(
     )
 
 
+def designers_supports(project: Path) -> str:
+    """The supports a project prints with as its designer set it up, as `slice_project` reports them.
+    A project that cannot be read has none: slicing it fails and says why."""
+    try:
+        with Archive(project) as archive:
+            settings = project_settings(archive)
+    except ModelFileError:
+        return "none"
+    return supports_in(settings or {})
+
+
 def _run(config: Config, out_dir: Path, *arguments: str) -> None:
     try:
         headless.run(config, out_dir, *arguments)

@@ -104,13 +104,15 @@ def build(
     mesh_out: Path | None = None,
     supports: str = "none",
     printing: Printing = Printing(),
+    designers: bool = False,
 ) -> tuple[BuildResult, object]:
     """Run the design, export it, write the viewport mesh and check the result.
 
     The command line and the app's worker both build through here. `mesh_out` is where the viewport
     mesh goes; by default it is VIEWPORT_NAME beside the other outputs. `supports` is what the part will be
     sliced with, which decides whether an overhang is a problem, and `printing` what there is to
-    print the bodies of a design in several colours with.
+    print the bodies of a design in several colours with. `designers` says the supports are those of
+    an imported project's designer, which the user changes only by slicing with 3-DPO's own settings.
     """
     seconds = {}
     started = time.perf_counter()
@@ -154,7 +156,7 @@ def build(
 
     started = time.perf_counter()
     size, volume, solids = measured = measure(part)
-    checks = check(part, mesh, expect, bed, measured, supports)
+    checks = check(part, mesh, expect, bed, measured, supports, designers)
     if bodies:
         in_parts = f"{solids} solid(s) in {len(bodies)} bodies"
         checks[0] = _bodies_check(bodies)
@@ -201,7 +203,9 @@ def measure(part) -> tuple[tuple[float, float, float], float, int]:
     return outer_size(part), part.volume, len(part.solids())
 
 
-def check(part, mesh, expect: dict, bed: tuple[float, float, float], measured: tuple | None = None, supports: str = "none") -> list[Check]:
+def check(
+    part, mesh, expect: dict, bed: tuple[float, float, float], measured: tuple | None = None, supports: str = "none", designers: bool = False
+) -> list[Check]:
     """Every check on a built part, in the order they are reported.
 
     `part` is what the design made: a build123d part, or a mesh for a mesh design. `mesh` is that
@@ -219,7 +223,7 @@ def check(part, mesh, expect: dict, bed: tuple[float, float, float], measured: t
         _size_check(size, expect),
         _volume_check(volume, expect),
         _fits_check(size, bed),
-        *_mesh_checks(mesh, volume, supports),
+        *_mesh_checks(mesh, volume, supports, designers),
     ]
 
 
@@ -283,7 +287,7 @@ def _fits_check(size, bed) -> Check:
     return passed(fits(size, bed), "fits printer", f"fits the {bed_text} mm build volume", f"does not fit the {bed_text} mm build volume")
 
 
-def _mesh_checks(mesh, cad_volume: float, supports: str) -> list[Check]:
+def _mesh_checks(mesh, cad_volume: float, supports: str, designers: bool) -> list[Check]:
     checks = [passed(mesh.is_watertight, "watertight mesh", "exported mesh is closed", "exported mesh has open edges")]
 
     drift = abs(mesh.volume - cad_volume) / cad_volume if cad_volume else 1
@@ -295,7 +299,12 @@ def _mesh_checks(mesh, cad_volume: float, supports: str) -> list[Check]:
     overhang = float(mesh.area_faces[steep & ~on_bed].sum())
     if overhang > OVERHANG_WARN_MM2:
         found = f"{overhang:.0f} mm2 overhangs more than {OVERHANG_LIMIT_DEG} degrees"
-        if supports == "none":
+        if designers and supports == "none":
+            advice = "the designer's settings print it without supports; to add them, slice with 3-DPO's own settings under Print Settings"
+            checks.append(Check("overhangs", "warn", f"{found}; {advice}"))
+        elif designers:
+            checks.append(Check("overhangs", "ok", f"{found}; the designer's supports will hold it up"))
+        elif supports == "none":
             checks.append(Check("overhangs", "warn", f"{found}; turn the part another way up, chamfer the underside, or turn on supports"))
         else:
             checks.append(Check("overhangs", "ok", f"{found}; supports are on and will hold it up"))

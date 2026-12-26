@@ -42,8 +42,10 @@ extension Session {
     ///
     /// - Parameter sameCode: Only numbers have changed since the last build, so every face is
     ///   still there, if moved. See `refindSelection`.
+    /// - Parameter asImported: The code is a plate of an imported model as it came, not yet
+    ///   recorded as an iteration.
     @discardableResult
-    func build(renderPreview: Bool, sameCode: Bool = false, showingWhole: Bool = false) async -> FullBuild? {
+    func build(renderPreview: Bool, sameCode: Bool = false, showingWhole: Bool = false, asImported: Bool = false) async -> FullBuild? {
         guard let engine else { return nil }
         // A build rewrites the file a slice is reading.
         await stopSlicing()
@@ -56,7 +58,9 @@ extension Session {
         state.activity = Activity(state.isTurnRunning ? .agentWorking : .building, "Building…")
         let result: FullBuild
         do {
-            result = try await engine.fullBuild(BuildOptions(renderPreview: renderPreview, tweaked: record.tweaked))
+            let options = BuildOptions(
+                renderPreview: renderPreview, tweaked: record.tweaked, designersProject: designersProject(for: hash, asImported: asImported))
+            result = try await engine.fullBuild(options)
         } catch {
             engineFailed(error)
             return nil

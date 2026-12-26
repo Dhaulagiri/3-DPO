@@ -141,7 +141,7 @@ extension Session {
             }
             guard let source = keepModel(imported, ticket: ticket) else { return }
             record.tweaked = false
-            await build(renderPreview: false, showingWhole: true)
+            await build(renderPreview: false, showingWhole: true, asImported: true)
             guard await recordIteration(kind: .imported, summary: name, ticket: ticket) else { return }
             if isFirst {
                 // It may become the document's file name, which cannot have a slash in it.
@@ -229,7 +229,7 @@ extension Session {
             }
             guard keepModel(imported, ticket: ticket) != nil else { return }
             record.tweaked = false
-            await build(renderPreview: false, showingWhole: true)
+            await build(renderPreview: false, showingWhole: true, asImported: true)
             guard await recordIteration(kind: .imported, summary: Words.plate(plate, of: choice.plates), ticket: ticket) else { return }
             tellAgent("The user chose plate \(plate) of the imported project. The design’s code now loads the objects on that plate, from \(ImportedFiles.mesh(plate: plate)), and nothing else.")
             startSlice()
@@ -268,16 +268,31 @@ extension Session {
     /// Nothing is sliced while this is so.
     var isProjectChoiceDue: Bool { state.projectPrint.map { $0.choice == nil } ?? false }
 
+    /// The part is built again, because whose supports it is printed with decides whether its
+    /// overhangs are held up, and then sliced.
     public func chooseProjectSettings(_ settings: ProjectSettings) {
         guard !state.isTurnRunning, !isClosed, let print = state.projectPrint, print.choice != settings else { return }
+        commitTweakNow()
         record.projectSettings = settings
         showProjectPrint()
         outdateSlice()
         work.add { [self] _ in
+            await prepare()
             await stopSlicing()
             sliced = nil
+            await build(renderPreview: false, sameCode: true)
+            if let built { attach(nil, to: built.hash) }
             startSlice()
         }
+    }
+
+    /// The project that the part with this code is sliced from as its designer set it up, written
+    /// out for the build to read the designer's supports from. `nil` while it is sliced with
+    /// 3-DPO's own settings. If the project cannot be written out, the slice says so.
+    func designersProject(for hash: String, asImported: Bool) -> URL? {
+        guard projectChoice == .designers, asImported || importedHashes.contains(hash),
+              let project = package.sourceFile(ImportedFiles.project) else { return nil }
+        return try? folder.keep(project: project)
     }
 
     /// What to slice. A project is written out from the document each time: the copy in the

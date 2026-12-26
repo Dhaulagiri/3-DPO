@@ -96,10 +96,14 @@ public struct BuildOptions: Hashable, Sendable {
     /// The user has changed parameters since the agent last wrote the code. A size or volume
     /// expectation written as fixed numbers is then reported `stale`, not `fail`.
     public var tweaked: Bool
+    /// The imported project the part is to be sliced from as its designer set it up. Its supports,
+    /// not the design's own, then decide whether an overhang is held up.
+    public var designersProject: URL?
 
-    public init(renderPreview: Bool = false, tweaked: Bool = false) {
+    public init(renderPreview: Bool = false, tweaked: Bool = false, designersProject: URL? = nil) {
         self.renderPreview = renderPreview
         self.tweaked = tweaked
+        self.designersProject = designersProject
     }
 }
 

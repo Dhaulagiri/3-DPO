@@ -16,6 +16,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 import coloured_designs
+import model_files
 import pytest
 from conftest import REAL_STUDIO, set_mode
 from dock import DockWatch
@@ -547,6 +548,23 @@ def test_the_supports_in_printer_toml_are_built_for_and_sliced_with(session, pro
     assert reply["supports"] == "tree"
     process = json.loads((script.parent / "out" / "presets" / "process.json").read_text())
     assert (process["enable_support"], process["support_type"]) == ("1", "tree(auto)")
+
+
+@pytest.mark.parametrize("designers, status", [({"enable_support": "1", "support_type": "tree(auto)"}, "ok"), ({"enable_support": "0"}, "warn")])
+def test_a_project_on_its_designers_settings_is_checked_with_the_designers_supports(session, project, designers, status):
+    write_design(project, "shelf", "from build123d import *\npart = Pos(0, 0, 5) * Box(5, 5, 10) + Pos(0, 0, 12) * Box(40, 40, 4)\n")
+    block = model_files.Item("Block", [model_files.Part(model_files.box(20, 20, 10))])
+    settings = model_files.designer_settings() | designers
+    source = model_files.write_3mf(project / "shelf.3mf", model_files.Project([block], model_files.CREDIT, settings=settings))
+
+    def overhangs(**fields) -> dict:
+        return next(check for check in full(session, project, "shelf", **fields)["checks"] if check["name"] == "overhangs")
+
+    designed = overhangs(project=str(source))
+    assert designed["status"] == status and "the designer's" in designed["detail"]
+    # With 3-DPO's own settings, which have no supports here, it is checked as any part is.
+    own = overhangs()
+    assert own["status"] == "warn" and own["detail"].endswith("or turn on supports")
 
 
 def test_slice_reports_a_design_in_several_colours(session, project):

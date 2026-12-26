@@ -63,10 +63,12 @@ public actor WorkerEngine: Engine {
         let code = try? Data(contentsOf: design.script)
         do {
             let (reply, mesh) = try await building { file in
-                try await builder.request(
-                    .full, designFields([
-                        "mesh_out": .string(file.path), "render": .bool(options.renderPreview), "tweaked": .bool(options.tweaked),
-                    ]),
+                var fields: [String: JSONValue] = [
+                    "mesh_out": .string(file.path), "render": .bool(options.renderPreview), "tweaked": .bool(options.tweaked),
+                ]
+                if let project = options.designersProject { fields["project"] = .string(project.path) }
+                return try await builder.request(
+                    .full, designFields(fields),
                     limit: configuration.timeLimits.build, as: FullReply.self)
             }
             lastBuild = LastBuild(overrides: [:], code: code, launch: reply.launch)

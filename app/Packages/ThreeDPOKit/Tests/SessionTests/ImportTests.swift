@@ -184,6 +184,30 @@ import Testing
         #expect(reopened.state.printFile != nil)
     }
 
+    @Test(arguments: [Supports.tree, .off])
+    func overhangsOfAProjectPrintedAsDesignedAreCheckedWithItsDesignersSupports(designers: Supports) async throws {
+        let bench = try await bench(imported: false)
+        await bench.engine.setImport(project: Self.project())
+        await bench.engine.setOverhangs(true)
+        await bench.engine.setProjectSupports(designers)
+        try await drop("knob.3mf", on: bench)
+        func overhangs(_ checks: [Check]?) -> Check? { checks?.first { $0.name == "overhangs" } }
+
+        let designed = try #require(overhangs(bench.state.checks))
+        #expect(designed.status == (designers == .off ? .warn : .ok) && designed.detail.contains("designer’s"))
+        #expect(overhangs(bench.head?.metrics?.checks) == designed)
+
+        // With 3-DPO's own settings it goes by the design's supports, which are off, and back again.
+        bench.session.chooseProjectSettings(.apps)
+        try await bench.settle()
+        #expect(overhangs(bench.state.checks) == Check(name: "overhangs", status: .warn, detail: "turn on supports"))
+        #expect(overhangs(bench.head?.metrics?.checks)?.detail == "turn on supports")
+        bench.session.chooseProjectSettings(.designers)
+        try await bench.settle()
+        #expect(overhangs(bench.state.checks) == designed && overhangs(bench.head?.metrics?.checks) == designed)
+        #expect(bench.state.sliceSummary?.supports == designers)
+    }
+
     @Test func aProjectOfSeveralPlatesOpensOnItsFirstPlate() async throws {
         let project = Self.project(plates: 3)
         let bench = try await bench(project: project)

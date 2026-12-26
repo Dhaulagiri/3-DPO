@@ -57,6 +57,7 @@ from .design import bed_size, build, is_mesh, outer_size, refuse_if_too_big, run
 from .front import front_of
 from .params import apply_overrides, as_json, expect_is_parametric, extract
 from .presets import PresetError, PresetLibrary, layer_height
+from .project_slice import designers_supports
 from .render import render
 from .slicer import SliceError, slice_model
 from .outlines import save, trace
@@ -126,7 +127,11 @@ def op_full(request: dict) -> dict:
     script = _script(folder / "part.py")
     mesh_out = Path(_need(request, "mesh_out"))
     config, (bed, layer) = load_config(workdir), _printer(workdir)
-    result, part = build(script, folder / "out", bed, mesh_out=mesh_out, supports=config.supports, printing=Printing.of(config, layer))
+    # A project sliced as its designer set it up is printed with the designer's supports.
+    project = request.get("project")
+    supports = designers_supports(Path(project)) if project else config.supports
+    printing = Printing.of(config, layer)
+    result, part = build(script, folder / "out", bed, mesh_out=mesh_out, supports=supports, printing=printing, designers=bool(project))
     Last.part, Last.listed, Last.front, Last.param_faces = part, result.bodies, result.front, None
     Last.bodies = bodies_of(part) if result.bodies else []
     seconds = dict(result.seconds)

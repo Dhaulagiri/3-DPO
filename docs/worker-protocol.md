@@ -201,6 +201,8 @@ The toolkit's own build: STEP, STL, every check, the viewport mesh, and on reque
 
 `tweaked` says the user has changed parameters since the agent last wrote the code. If the code's `EXPECT` is written as fixed numbers, a size or volume check that then fails is reported with status `stale`, not `fail`.
 
+`project`, which may be left out, is the 3MF project that the part will be sliced from as its designer set it up, as `slice` takes it. The overhang check then goes by the designer's supports instead of those in `printer.toml`, and a warning says to slice with 3-DPO's own settings to add supports.
+
 | Reply field | |
 |---|---|
 | `name` | The design's name. |

@@ -74,6 +74,9 @@ import Testing
             #expect(report.parameterEffects == [ParameterEffect(parameter: "WALL", faces: [4, 5])])
             #expect(report.bodies == Self.bodies && report.filaments == Self.filaments && report.colourCost == Self.cost)
             #expect(report.faces == Array(repeating: NamedFace(label: "Flat face facing -X", place: "area 200.0 mm2"), count: 6))
+            _ = try await engine.fullBuild(BuildOptions(designersProject: URL(filePath: "/work/model.3mf")))
+            let builds = try fake.requests("full")
+            #expect(builds[0]["project"] == nil && builds[1]["project"] == "/work/model.3mf")
         }
     }
 

@@ -25,6 +25,7 @@ public actor FakeEngine: Engine {
     /// "spot", "resolve", "import", "mesh", "trace", "slice", "help".
     public private(set) var calls: [String] = []
     private var overhangs = false
+    private var projectSupports = Supports.off
     private var isColoured = false
     private var dearColours = false
     /// Parameter values that do not build, for `liveRebuild` and `apply` followed by a build.
@@ -57,6 +58,9 @@ public actor FakeEngine: Engine {
 
     /// Gives every part an overhang, which its check warns of unless the design has supports.
     public func setOverhangs(_ overhangs: Bool) { self.overhangs = overhangs }
+
+    /// What an imported project prints with as its designer set it up.
+    public func setProjectSupports(_ supports: Supports) { projectSupports = supports }
 
     /// Builds every part in two colours, as one with `coloursMarker` in its code is.
     public func setColoured(_ isColoured: Bool) { self.isColoured = isColoured }
@@ -123,8 +127,15 @@ public actor FakeEngine: Engine {
             try Data().write(to: preview!)
         }
         if overhangs || code.contains(Self.overhangMarker) {
-            let held = supports() != .off
-            checks.append(Check(name: "overhangs", status: held ? .ok : .warn, detail: held ? "supports are on" : "turn on supports"))
+            let designers = options.designersProject != nil
+            let held = (designers ? projectSupports : supports()) != .off
+            let detail = switch (designers, held) {
+            case (false, false): "turn on supports"
+            case (false, true): "supports are on"
+            case (true, false): "the designer’s settings print it without supports; to add them, slice with 3-DPO’s own settings"
+            case (true, true): "the designer’s supports will hold it up"
+            }
+            checks.append(Check(name: "overhangs", status: held ? .ok : .warn, detail: detail))
         }
         lastBuildSucceeded = !sizeFails
         let effects = values.prefix(3).enumerated().map { axis, value in
@@ -292,7 +303,7 @@ public actor FakeEngine: Engine {
         }
         let volume = Self.size(from: Self.numbers(in: code())).reduce(1, *)
         // Like the toolkit, it reads the choice from the design's folder, and a project has its own.
-        var supports = Supports.off
+        var supports = projectSupports
         if case .design = request.source { supports = self.supports() }
         let grams = (volume * 0.00124 * (supports == .off ? 0.4 : 0.5) * 10).rounded() / 10
         let metres = (grams / 2.98 * 100).rounded() / 100

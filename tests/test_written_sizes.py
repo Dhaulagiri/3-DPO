@@ -28,7 +28,7 @@ NOT_A_SIZE = re.compile(
     rf"#\d+(?![0-9A-F])(?: of \d+)?|{NUMBER} degrees|{NUMBER}%|\d+ solid\(s\)(?:, expected \d+)?"
     r"|“[^”]*”|#[0-9A-F]{6}|\d+ (?:layers deep|bodies|pieces?|holes?|filament\(s\)|filaments|separate pieces|more)|change between \d+"
     rf"|\d+ changes? of filament|\d+ (?:h|min|layers,)|{NUMBER} g of purged filament|about \d+ of them"
-    rf"|(?:normal|facing|along) \({NUMBER}(?:, {NUMBER})+\)|There is no opening \d+\. The part has \d+, counted from 0"
+    rf"|(?:normal|facing|along) \({NUMBER}(?:, {NUMBER})+\)|There is no opening \d+\. The part has \d+, counted from 0|3-DPO's"
 )
 
 
@@ -155,4 +155,22 @@ def test_an_overhang_that_supports_will_hold_up_is_no_warning(tmp_path, supports
     overhangs = next(check for check in result.checks if check.name == "overhangs")
     assert overhangs.status == "ok"
     assert overhangs.detail.endswith(" overhangs more than 45 degrees; supports are on and will hold it up")
+    assert unexplained(overhangs.detail) == []
+
+
+@pytest.mark.parametrize(
+    "supports, status, ending",
+    [
+        ("tree", "ok", "; the designer's supports will hold it up"),
+        ("none", "warn", "; the designer's settings print it without supports; to add them, slice with 3-DPO's own settings under Print Settings"),
+    ],
+)
+def test_an_overhang_on_the_designers_settings_says_what_they_do(tmp_path, supports, status, ending):
+    script = tmp_path / "part.py"
+    script.write_text("from build123d import *\n" + PARTS["undeclared, overhanging"])
+
+    result, _ = build(script, tmp_path / "out", BED, supports=supports, designers=True)
+
+    overhangs = next(check for check in result.checks if check.name == "overhangs")
+    assert (overhangs.status, overhangs.detail.endswith(ending)) == (status, True)
     assert unexplained(overhangs.detail) == []
