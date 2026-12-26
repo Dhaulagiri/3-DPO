@@ -168,6 +168,12 @@ enum Toolkit {
             #expect(slice.bodies == bodies && slice.filamentChanges == 2 && slice.wastedGrams == 1 && slice.changeSeconds == 200)
             #expect(slice.filaments.map(\.colour) == ["#FFFFFF", "#0000FF"])
             #expect(slice.copies == 1)
+            // The reader runs in the sandbox too, over a file that is not in the design's folder.
+            let elsewhere = try Fixtures.temporaryFolder("print-files"), kept = elsewhere.appending(component: "kept.gcode.3mf")
+            defer { try? FileManager.default.removeItem(at: elsewhere) }
+            try FileManager.default.copyItem(at: sliced.file, to: kept)
+            let print = try await engine.layers(of: kept)
+            #expect(print.layers.map(\.z) == [0.2, 0.4] && print.lineCount == 2 && print.object.high.x > 140)
             #expect(settings.made(slice) && PrinterSettings(toml: toml)?.made(slice) == false)
 
             let placement = try await engine.place(copies: 3, size: report.size, filaments: 2)
@@ -175,25 +181,66 @@ enum Toolkit {
             #expect(try await engine.slice(SliceRequest(copies: 3)).summary.copies == 3)
 
             // Another design on the same bed, kept as the app keeps it: in a filament of its own, and in one it shares.
-            let kept = try Fixtures.temporaryFolder("kept")
-            defer { try? FileManager.default.removeItem(at: kept) }
-            try FileManager.default.copyItem(at: report.stl, to: kept.appending(component: AddedDesign.Kept.stl))
+            let keptLid = try Fixtures.temporaryFolder("kept")
+            defer { try? FileManager.default.removeItem(at: keptLid) }
+            try FileManager.default.copyItem(at: report.stl, to: keptLid.appending(component: AddedDesign.Kept.stl))
             func keep(colour: String) throws {
-                try Data(#"{"name": "Lid", "filament": "Bambu PLA Basic", "colour": "\#(colour)", "bodies": []}"#.utf8).write(to: kept.appending(component: AddedDesign.Kept.piece))
+                try Data(#"{"name": "Lid", "filament": "Bambu PLA Basic", "colour": "\#(colour)", "bodies": []}"#.utf8).write(to: keptLid.appending(component: AddedDesign.Kept.piece))
             }
             let lid = PlacedWith(name: "Lid", size: report.size, copies: 2, filaments: [ProjectFilament(slot: 1, name: "Bambu PLA Basic", colour: "#00AA00")])
             let bed = try await engine.place("Block", copies: 1, size: report.size, filaments: report.filaments, with: [lid])
             #expect(bed.problem == nil && bed.own == CopyPlacement(fits: 1, offsets: [[0, 0]]))
             #expect(bed.others.map(\.fits) == [2] && bed.others[0].offsets.allSatisfy { abs($0.x) >= 20 || abs($0.y) >= 20 }, "\(bed)")
             try keep(colour: "#00AA00")
-            let together = try await engine.slice(SliceRequest(others: [SlicedWith(folder: kept, copies: 2)], title: "Block")).summary
+            let together = try await engine.slice(SliceRequest(others: [SlicedWith(folder: keptLid, copies: 2)], title: "Block")).summary
             #expect(together.others == [PrintedOther(name: "Lid", copies: 2)] && together.copies == 1)
             #expect(together.filaments.map(\.colour) == ["#FFFFFF", "#0000FF", "#00AA00"])
             try keep(colour: "#FFFFFF")
-            #expect(try await engine.slice(SliceRequest(others: [SlicedWith(folder: kept, copies: 1)])).summary.filaments.count == 2, "white is loaded once")
+            #expect(try await engine.slice(SliceRequest(others: [SlicedWith(folder: keptLid, copies: 1)])).summary.filaments.count == 2, "white is loaded once")
 
             let many = PlacedWith(name: "Lid", size: [200, 200, 5], copies: 3, filaments: lid.filaments)
             #expect(try await engine.place("Block", copies: 1, size: report.size, filaments: report.filaments, with: [many]).problem?.contains("“Lid”") == true)
+        }
+    }
+
+    /// The same as `makesAFitTestPieceAndSlicesIt`, with the toolkit, inside the sandbox.
+    @Test(.enabled(if: Toolkit.canSlice, "needs threedpo.worker and Bambu Studio"))
+    func makesAndSlicesAFitTestPieceBesideTheDesign() async throws {
+        let slicer = try StandInSlicer(toolkit: Toolkit.repository, configuration: Toolkit.configuration)
+        defer { slicer.remove() }
+        try await Toolkit.withEngine(configure: { $0.bambuStudio = slicer.app }) { engine in
+            let code = """
+                from build123d import *
+                DEPTH = 8
+                PEG_CLEARANCE = 0.2  # mm on each side
+                EXPECT = {"size": (20, 20, DEPTH)}
+                part = Pos(0, 0, DEPTH / 2) * (Box(20, 20, DEPTH) - Cylinder(5 + PEG_CLEARANCE, DEPTH))
+
+                """
+            try code.write(to: engine.design.script, atomically: true, encoding: .utf8)
+            await #expect(throws: EngineError.self, "it has no script yet") { try await engine.fitTest(around: nil) }
+            try """
+                from build123d import Cylinder, Pos
+                from threedpo import fittest
+                CLEARANCE = "PEG_CLEARANCE"
+                HOW = "Push the peg into each hole."
+
+                def piece(clearance):
+                    return fittest.design(DEPTH=5, PEG_CLEARANCE=clearance).part
+
+                def mate():
+                    return Pos(0, 0, 5) * Cylinder(5, 10)
+                """.write(to: engine.design.folder.appending(component: FitTest.script), atomically: true, encoding: .utf8)
+            let made = try await engine.fitTest(around: nil)
+            #expect(made.parameter == "PEG_CLEARANCE" && made.how == "Push the peg into each hole.")
+            #expect(made.clearances == [0.1, 0.15, 0.2, 0.25, 0.3])
+            #expect(!made.checks.isEmpty && !made.checks.contains { $0.status == .fail }, "\(made.checks)")
+            #expect(FileManager.default.fileExists(atPath: try #require(made.preview).path))
+            let sliced = try await engine.slice(SliceRequest(source: .fitTest))
+            #expect(sliced.file.lastPathComponent == "\(engine.design.name)-fit-test.gcode.3mf")
+            #expect(FileManager.default.fileExists(atPath: sliced.file.path))
+            #expect(!FileManager.default.fileExists(atPath: engine.design.outputFolder.appending(component: "part.stl").path))
+            #expect(try String(contentsOf: engine.design.script, encoding: .utf8) == code)
         }
     }
 

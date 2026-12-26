@@ -21,7 +21,9 @@ struct NoPart: View {
                 ProblemDetails(problem: problem, words: model.shown, isCentred: true).frame(maxWidth: 380)
             }
         } else {
-            EmptyDrawing(title: "No Part Yet", text: "Describe a part to start, or drop a picture,\nan STL file or a 3MF file here.") {}
+            EmptyDrawing(title: "No Part Yet", text: "Describe a part to start, or drop a picture,\nan STL file or a 3MF file here.") {
+                if model.offersStarters { StarterOffers(model: model) }
+            }
         }
     }
 }
@@ -34,8 +36,16 @@ private struct EmptyDrawing<Actions: View>: View {
     @ViewBuilder let actions: Actions
 
     var body: some View {
+        // The drawing gives way where there is no room for it above what can be pressed.
+        ViewThatFits(in: .vertical) {
+            content(isDrawn: true)
+            content(isDrawn: false)
+        }
+    }
+
+    private func content(isDrawn: Bool) -> some View {
         VStack(spacing: 10) {
-            BlankPart().foregroundStyle(.secondary)
+            if isDrawn { BlankPart().foregroundStyle(.secondary) }
             Text(title).font(look.type.empty).accessibilityAddTraits(.isHeader)
             Text(text).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
                 .fixedSize(horizontal: false, vertical: true)

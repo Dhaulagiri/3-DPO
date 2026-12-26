@@ -2,12 +2,15 @@ import AppKit
 import Core
 import Metal
 import QuartzCore
+import TestSupport
 import Testing
 @testable import Viewport
 
 private let benchmarkModel = ProcessInfo.processInfo.environment["VIEWPORT_BENCHMARK_MODEL"]
+/// A print with as many lines as the toolkit ever sends.
+private let benchmarkLayers = ProcessInfo.processInfo.environment["VIEWPORT_BENCHMARK_LAYERS"]
 
-/// Orbits a dense part for ten seconds in a real window. Run by `scripts/viewport-benchmark.sh`,
+/// Orbits a dense part, and then the layers of a large print, for ten seconds each in a real window. Run by `scripts/viewport-benchmark.sh`,
 /// which makes the part; skipped everywhere else.
 @MainActor
 @Suite(.enabled(if: benchmarkModel != nil), .serialized)
@@ -18,8 +21,45 @@ struct Benchmark {
 
     @Test func orbitsWithoutDroppingFrames() async throws {
         let mesh = try ViewportMesh(contentsOf: URL(filePath: benchmarkModel!))
+        try await orbit("\(mesh.triangleCount) triangles, \(mesh.faces.count) faces") { try $0.show(mesh, fits: true) }
+    }
+
+    @Test(.enabled(if: benchmarkLayers != nil)) func orbitsTheLayersOfALargePrintWithoutDroppingFrames() async throws {
+        let reading = ContinuousClock.now
+        let layers = try PrintLayers(contentsOf: URL(filePath: benchmarkLayers!))
+        print("benchmark: \(layers.data.count / 1_000_000) MB of layers read in \(Int((ContinuousClock.now - reading) / .milliseconds(1))) ms")
+        let size = layers.object.high - layers.object.low
+        let mesh = MeshFixtures.box(size: [Double(size.x), Double(size.y), layers.height(through: layers.layers.count - 1)])
+        try await orbit("\(layers.lineCount) lines, \(layers.layers.count) layers") {
+            try $0.show(mesh, fits: true)
+            $0.layers = ViewportLayers(print: layers, layer: .max)
+        }
+    }
+
+    /// How long the GPU takes for a frame of the same, which needs no window and no screen.
+    @Test(.enabled(if: benchmarkLayers != nil)) func drawsTheLayersOfALargePrintInTime() throws {
+        let layers = try PrintLayers(contentsOf: URL(filePath: benchmarkLayers!))
+        let size = layers.object.high - layers.object.low, last = layers.layers.count - 1
+        let surface = try makeSurface(MeshFixtures.box(size: [Double(size.x), Double(size.y), layers.height(through: last)]), size: NSSize(width: 1280, height: 786))
+        let base = surface.camera
+        let start = ContinuousClock.now
+        surface.layers = ViewportLayers(print: layers, layer: last)
+        print("benchmark: taken to the GPU in \(Int((ContinuousClock.now - start) / .milliseconds(1))) ms")
+        for (layer, isMoving) in [(last, true), (last / 2, true), (last, false)] {
+            surface.layers = ViewportLayers(print: layers, layer: layer)
+            let times = try (0..<60).map { frame in
+                surface.camera.azimuth = base.azimuth + Float(frame) / 60 * 2 * .pi
+                surface.camera.elevation = 0.5 + 0.35 * sin(Float(frame) / 60 * 2 * .pi)
+                return try surface.gpuMilliseconds(isMoving: isMoving)
+            }.sorted()
+            print("benchmark: \(layers.lines(through: layer)) lines \(isMoving ? "moving" : "at rest"), GPU time per frame without a window, median \(times[30]) ms, longest \(times[59]) ms")
+            #expect(times[30] < (isMoving ? 12 : 50))
+        }
+    }
+
+    private func orbit(_ what: String, show: (ViewportSurface) throws -> Void) async throws {
         NSApplication.shared.setActivationPolicy(.accessory)
-        startApp()
+        if !NSApplication.shared.isRunning { startApp() }
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 786), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.title = "Viewport benchmark"
@@ -32,7 +72,7 @@ struct Benchmark {
         defer { window.close() }
 
         let loading = ContinuousClock.now
-        try surface.show(mesh, fits: true)
+        try show(surface)
         let loaded = (ContinuousClock.now - loading) / .milliseconds(1)
         try await Task.sleep(for: .seconds(1))
         try #require(window.occlusionState.contains(.visible), "the window must be visible: wake the screen, unlock it and leave full-screen apps")
@@ -55,7 +95,7 @@ struct Benchmark {
         try #require(!gpu.isEmpty && !shown.isEmpty, "no frames reached the screen: was the window covered, or the screen off?")
         let slowDrawn = drawn.filter { $0 > 25 }.count, slowShown = shown.filter { $0 > 25 }.count
         print("""
-            benchmark: \(mesh.triangleCount) triangles, \(mesh.faces.count) faces, \(Int(surface.drawableSize.width)) × \(Int(surface.drawableSize.height)) pixels, \
+            benchmark: \(what), \(Int(surface.drawableSize.width)) × \(Int(surface.drawableSize.height)) pixels, \
             display \(window.screen?.maximumFramesPerSecond ?? 0) Hz, loaded in \(Int(loaded)) ms
             benchmark: \(drawn.count + 1) frames drawn, \(slowDrawn) over 25 ms, longest \(drawn.max() ?? 0) ms
             benchmark: \(shown.count + 1) frames shown, \(slowShown) over 25 ms, longest \(shown.max() ?? 0) ms

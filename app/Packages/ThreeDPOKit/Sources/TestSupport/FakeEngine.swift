@@ -22,7 +22,7 @@ public actor FakeEngine: Engine {
     public nonisolated let design: DesignLocation
 
     /// The name of every call, in order: "live", "full", "params", "apply", "describe",
-    /// "spot", "resolve", "import", "mesh", "trace", "place", "slice", "help".
+    /// "spot", "resolve", "import", "mesh", "trace", "place", "fit test", "slice", "help".
     public private(set) var calls: [String] = []
     private var overhangs = false
     private var projectSupports = Supports.off
@@ -31,6 +31,8 @@ public actor FakeEngine: Engine {
     /// Parameter values that do not build, for `liveRebuild` and `apply` followed by a build.
     private var valuesThatDoNotBuild: [String: Double] = [:]
     private var sliceError: String?
+    private var layersError: String?
+    private var layersPause = Duration.zero
     private var importDetails: (attribution: SourceAttribution?, description: String?, project: ProjectInfo?)
     /// Every slice that was asked for, in order.
     public private(set) var sliceRequests: [SliceRequest] = []
@@ -84,6 +86,9 @@ public actor FakeEngine: Engine {
     public func setSliceError(_ message: String?) {
         sliceError = message
     }
+
+    /// Makes the reading of layers take a while, or fail.
+    public func setLayers(pause: Duration = .zero, error: String? = nil) { (layersPause, layersError) = (pause, error) }
 
     /// What the next imported file is found to carry. The shape is always the same box. With a
     /// `project`, a stand-in for the project's own file is left where the toolkit leaves it.
@@ -352,12 +357,40 @@ public actor FakeEngine: Engine {
         var bodies: [Body]?
     }
 
+    /// A strip with the clearances of the toolkit, which needs a `fit_test.py` that names a parameter
+    /// of the design. One with `buildErrorMarker` in it does not work.
+    public func fitTest(around: Double?) async throws -> FitTestBuild {
+        calls.append("fit test")
+        let script = (try? String(contentsOf: design.folder.appending(component: FitTest.script), encoding: .utf8)) ?? ""
+        guard let name = script.firstMatch(of: /CLEARANCE = "([A-Z_]+)"/).map({ String($0.1) }), !script.contains(Self.buildErrorMarker),
+              let own = Self.numbers(in: code()).first(where: { $0.name == name })?.value else {
+            throw EngineError.requestFailed(message: "DesignError: The fake engine cannot make this fit test piece.")
+        }
+        let middle = around ?? own, step = middle < 0.5 ? 0.05 : 0.1, first = max(middle - 2 * step, 0)
+        let folder = design.outputFolder.appending(component: "fit-test")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let preview = folder.appending(component: "preview.png")
+        try Data("fake preview".utf8).write(to: preview)
+        let size: [Double] = [90, 40, 6]
+        return FitTestBuild(
+            parameter: name, clearances: (0..<5).map { ((first + Double($0) * step) * 1000).rounded() / 1000 }, how: "Press the loose lid into each box.",
+            size: size, checks: [Check(name: "valid solid", status: .ok, detail: "two closed solids")], mesh: MeshFixtures.box(size: size), preview: preview)
+    }
+
     public func slice(_ request: SliceRequest) async throws -> SliceResult {
         calls.append("slice")
         sliceRequests.append(request)
         if let sliceError { throw EngineError.sliceFailed(message: sliceError) }
         if case .design = request.source, !lastBuildSucceeded {
             throw EngineError.sliceFailed(message: "the design has not been built, or its checks failed")
+        }
+        if request.source == .fitTest {
+            let file = design.outputFolder.appending(components: "fit-test", "\(design.name)-fit-test.gcode.3mf")
+            try Data("fake sliced fit test piece".utf8).write(to: file)
+            return SliceResult(summary: SliceSummary(
+                seconds: 1190, grams: 6.3, metres: 2.1, layers: 30,
+                presets: SlicePresets(machine: "Bambu Lab P2S 0.4 nozzle", process: "0.20mm Standard @BBL P2S", plate: "Textured PEI Plate"),
+                filaments: [FilamentUsage(slot: 1, name: "Bambu PLA Basic @BBL P2S", grams: 6.3, metres: 2.1)], supports: supports()), file: file)
         }
         if request.copies > fits { throw EngineError.sliceFailed(message: "Only \(fits) of the \(request.copies) copies fit on the bed.") }
         if let bedProblem, !request.others.isEmpty { throw EngineError.sliceFailed(message: bedProblem) }
@@ -413,6 +446,19 @@ public actor FakeEngine: Engine {
             presets: SlicePresets(machine: "Bambu Lab P2S 0.4 nozzle", process: "0.20mm Standard @BBL P2S", plate: "Textured PEI Plate"),
             filaments: filaments, supports: supports, filamentChanges: several ? 2 : 0, wastedGrams: several ? 2 : 0, changeSeconds: several ? 200 : 0, bodies: bodies, copies: request.copies, quality: offer?.quality, others: others.isEmpty ? nil : others)
         return SliceResult(summary: summary, file: file)
+    }
+
+    /// The layers of the box it last sliced, as many times as it was asked for.
+    public func layers(of printFile: URL) async throws -> PrintLayers {
+        calls.append("layers")
+        if layersPause > .zero { try await Task.sleep(for: layersPause) }
+        if let layersError { throw EngineError.requestFailed(message: layersError) }
+        guard let last = sliceRequests.last, FileManager.default.fileExists(atPath: printFile.path) else {
+            throw EngineError.requestFailed(message: "The sliced file could not be read.")
+        }
+        let size = Self.size(from: Self.numbers(in: code()))
+        let places = try await place(copies: last.copies, size: size, filaments: 1).offsets
+        return LayerFixtures.box(size: size, copies: places, topFrom: isColoured ? size[2] * 0.8 : nil, supportsTo: supports() == .off ? nil : size[2] / 2)
     }
 
     public func help(for name: String) async throws -> String {

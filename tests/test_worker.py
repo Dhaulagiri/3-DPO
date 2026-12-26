@@ -16,6 +16,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 import coloured_designs
+import fitted_designs
 import model_files
 import pytest
 
@@ -687,6 +688,27 @@ def test_a_mesh_design_in_several_colours_is_built_described_and_sliced_by_its_b
     assert eyes["body"] == built["bodies"][1] and "It belongs to the body “eyes”, printed in #000000." in eyes["text"]
     assert whole["body"] == built["bodies"][0]
     assert sliced["ok"] and [filament["colour"] for filament in sliced["filaments"]] == ["#6FA36B", "#000000"]
+
+
+def test_a_fit_test_piece_is_made_and_sliced_beside_the_design(session, project):
+    folder = fitted_designs.write(project).parent
+    assert full(session, project, "box")["failed"] is False
+    before = (folder / "out" / "part.stl").read_bytes()
+    faces = session.ask("describe", face=0)["text"]
+
+    made = session.ask("fit_test", workdir=str(project), name="box", around=0.3, mesh_out=str(project / "fit.pkvm"))
+    assert made["ok"], made.get("error")
+    assert made["parameter"] == "LID_CLEARANCE" and made["clearances"] == [0.2, 0.25, 0.3, 0.35, 0.4]
+    assert made["how"] == "Press the loose box onto each lid." and Path(made["preview"]).is_file()
+    assert {check["status"] for check in made["checks"]} == {"ok"} and pkvm.read(project / "fit.pkvm")
+    sliced = session.ask("slice", workdir=str(project), name="box", fit_test=True)
+    assert Path(sliced["file"]) == folder / "out" / "fit-test" / "box-fit-test.gcode.3mf"
+
+    assert (folder / "out" / "part.stl").read_bytes() == before and session.ask("describe", face=0)["text"] == faces
+    assert session.ask("fit_test", workdir=str(project), name="box", around=-1, mesh_out="x")["kind"] == "request"
+    (folder / "fit_test.py").unlink()
+    missing = session.ask("fit_test", workdir=str(project), name="box", mesh_out="x")
+    assert missing["kind"] == "build" and "There is no fit_test.py" in missing["error"]
 
 
 def test_slice_before_a_build_is_a_request_error(session, clip):

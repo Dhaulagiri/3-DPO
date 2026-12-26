@@ -21,13 +21,14 @@ struct PartArea: View {
                 copies: state.shownCopies,
                 others: state.shownOthers,
                 // Nil for a plain mesh, whose one face is the whole body.
-                highlight: state.selection?.face,
+                highlight: model.showsLayers ? nil : state.selection?.face,
                 bodyColours: model.bodyColours,
-                hasSelection: state.selection != nil,
+                hasSelection: state.selection != nil && !model.showsLayers,
                 style: look.viewport,
                 gridSpacing: state.units.gridSpacing,
                 obscured: margins(geometry.safeAreaInsets),
                 controller: model.viewport,
+                layers: model.viewportLayers,
                 summary: summary,
                 marks: (state.size ?? []).map { state.units.lengthText(millimetres: $0) },
                 pins: model.viewportPins,
@@ -40,10 +41,11 @@ struct PartArea: View {
         .onChange(of: [state.size ?? [], [Double(state.pendingValues.count)]], initial: true) { model.partChanged() }
         .onChange(of: state.placement?.offsets.count) { model.copiesChanged() }
         .onChange(of: state.addedPlacement?.map(\.offsets.count)) { model.copiesChanged() }
-        .overlay { if !state.hasPart { NoPart(model: model).allowsHitTesting(state.buildError != nil) } }
+        .onChange(of: model.print) { if model.print != nil { model.say(model.spokenLayer) } }
+        .overlay { if !state.hasPart { NoPart(model: model).allowsHitTesting(state.buildError != nil || model.offersStarters) } }
         .overlay(alignment: .top) {
             VStack(spacing: 8) {
-                if state.hasPart, state.previewing == nil {
+                if showsStrip {
                     FilamentStrip(model: model)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { stripHeight = $0 }
                 }
@@ -64,11 +66,14 @@ struct PartArea: View {
         .accessibilityLabel("Part")
     }
 
+    /// The filaments colour the part, and the layers show what it was sliced in.
+    private var showsStrip: Bool { state.hasPart && state.previewing == nil && !model.showsLayers }
+
     /// What the part is kept clear of when it is fitted to the view: the panes, what stands along
     /// the bottom, and room for the sizes beside the part.
     private func margins(_ panes: EdgeInsets) -> EdgeInsets {
         let marks = look.space.marks
-        let strip = state.hasPart && state.previewing == nil ? stripHeight + 8 : 0
+        let strip = showsStrip ? stripHeight + 8 : 0
         return EdgeInsets(top: panes.top + 8 + strip + (model.earlierRequest == nil ? 0 : EarlierPinsCard.height), leading: panes.leading + marks,
                           bottom: panes.bottom + look.space.floating + footerHeight + marks, trailing: panes.trailing + look.space.markWords)
     }
@@ -76,6 +81,7 @@ struct PartArea: View {
     /// What the picture shows, for someone who cannot see it.
     private var summary: String {
         guard state.hasPart else { return "No part yet" }
+        if model.print != nil { return "The sliced print. \(model.spokenLayer)" }
         let faces = state.mesh.map { $0.isCAD ? "\($0.faces.count) faces" : "an imported model" }
         let colours = model.pieces.count > 1 ? model.pieces.map { "\($0.name) in \($0.colourName.lowercased())" }.joined(separator: ", ") : nil
         let copies = state.shownCopies.isEmpty ? nil : "\(state.shownCopies.count + 1) copies on the bed"

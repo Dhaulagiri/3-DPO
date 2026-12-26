@@ -70,7 +70,16 @@ public protocol Engine: Sendable {
     /// printed. `title` is what the object is called in a message; `filaments` what it is printed in.
     func place(_ title: String, copies: Int, size: [Double], filaments: [ProjectFilament], with others: [PlacedWith]) async throws -> BedPlacement
 
+    /// Makes the fit test piece that the design's `fit_test.py` describes, checks it and writes it to
+    /// `out/fit-test/`. The design's own files stay as they are. A script that does not work is an
+    /// `EngineError.requestFailed` with its reason.
+    func fitTest(around: Double?) async throws -> FitTestBuild
+
     func slice(_ request: SliceRequest) async throws -> SliceResult
+
+    /// What a sliced file prints, layer by layer. It holds up neither a build nor a slice, and
+    /// cancelling it stops it.
+    func layers(of printFile: URL) async throws -> PrintLayers
 
     /// Python `help()` text for a build123d name, for the agent's help tool.
     func help(for name: String) async throws -> String
@@ -478,6 +487,30 @@ public struct CircularOpening: Codable, Hashable, Sendable {
     }
 }
 
+// MARK: fit test pieces
+
+public struct FitTestBuild: Sendable {
+    /// See `FitTest`.
+    public var parameter: String
+    public var clearances: [Double]
+    public var how: String
+    public var size: [Double]
+    public var checks: [Check]
+    public var mesh: ViewportMesh
+    /// `out/fit-test/preview.png`.
+    public var preview: URL?
+
+    public init(parameter: String, clearances: [Double], how: String, size: [Double], checks: [Check], mesh: ViewportMesh, preview: URL? = nil) {
+        self.parameter = parameter
+        self.clearances = clearances
+        self.how = how
+        self.size = size
+        self.checks = checks
+        self.mesh = mesh
+        self.preview = preview
+    }
+}
+
 // MARK: slicing
 
 public struct SliceRequest: Hashable, Sendable {
@@ -486,6 +519,8 @@ public struct SliceRequest: Hashable, Sendable {
         case design
         /// A 3MF project as its designer set it up, changing only the machine.
         case project(URL)
+        /// The design's last fit test piece, into a print file of its own.
+        case fitTest
     }
 
     public var source: Source

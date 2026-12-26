@@ -5,6 +5,8 @@ import Foundation
 /// one slices, so that a slice that takes minutes does not hold up a slider. The first runs the
 /// design's code, and always does so inside `WorkerSandbox`.
 ///
+/// A third, `threedpo.layers`, runs only while the layers of a print are read.
+///
 /// Workers start when first needed, or with `warmUp()`, and start again if they die. A request
 /// that was in progress when its worker died throws `EngineError.workerStopped`, and the next one
 /// works. Cancelling a slice stops the slicer.
@@ -25,6 +27,8 @@ public actor WorkerEngine: Engine {
     /// which is the agent's.
     private let exchangeFolder: URL
     private var lastBuild: LastBuild?
+    /// Those that are reading layers now, to be stopped when the design is closed.
+    private var readers: [WorkerClient] = []
 
     public init(design: DesignLocation, configuration: EngineConfiguration = .standard()) {
         self.init(design: design, configuration: configuration, builderRole: .designs(WorkerSandbox()))
@@ -124,17 +128,24 @@ public actor WorkerEngine: Engine {
 
     // MARK: model files
 
-    /// The sandboxed worker cannot read a file from elsewhere, so it is given a copy.
-    public func importMesh(from file: URL, plate: Int?) async throws -> MeshImport {
-        let folder = exchangeFolder.appending(component: "import-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: folder) }
+    /// The sandboxed worker cannot read a file from elsewhere, so it is given a copy, in a folder
+    /// that whoever asks removes again.
+    private func copy(of file: URL) throws -> URL {
+        let folder = exchangeFolder.appending(component: "copy-\(UUID().uuidString)")
         let copy = folder.appending(component: file.lastPathComponent)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try FileManager.default.copyItem(at: file.resolvingSymlinksInPath(), to: copy)
         } catch {
+            try? FileManager.default.removeItem(at: folder)
             throw EngineError.requestFailed(message: "The file could not be read: \(abbreviatingHome(error.localizedDescription))")
         }
+        return copy
+    }
+
+    public func importMesh(from file: URL, plate: Int?) async throws -> MeshImport {
+        let copy = try copy(of: file)
+        defer { try? FileManager.default.removeItem(at: copy.deletingLastPathComponent()) }
         var fields = designFields(["source": .string(copy.path)])
         fields["plate"] = plate.map { .number(Double($0)) }
         return try await request(.importMesh, fields, limit: configuration.timeLimits.build, as: ImportReply.self).result
@@ -176,6 +187,21 @@ public actor WorkerEngine: Engine {
         return TraceResult(file: reply.file, summary: reply.summary)
     }
 
+    // MARK: fit test pieces
+
+    public func fitTest(around: Double?) async throws -> FitTestBuild {
+        do {
+            let (reply, mesh) = try await building { file in
+                var fields = designFields(["mesh_out": .string(file.path)])
+                fields["around"] = around.map(JSONValue.number)
+                return try await builder.request(.fitTest, fields, limit: configuration.timeLimits.build, as: FitTestReply.self)
+            }
+            return reply.value.build(mesh: mesh, folder: design.outputFolder.appending(component: "fit-test"))
+        } catch {
+            throw try engineError(error)
+        }
+    }
+
     // MARK: slicing, help, the end
 
     public func place(copies: Int, size: [Double], filaments: Int) async throws -> CopyPlacement {
@@ -196,7 +222,7 @@ public actor WorkerEngine: Engine {
         return try await request(.place, fields, limit: configuration.timeLimits.quick, as: PlaceTogetherReply.self).placement
     }
 
-    /// Slices `out/part.stl` as it is on disk, or a project. Finish the full build first: a build
+    /// Slices `out/part.stl` as it is on disk, a project, or the fit test piece. Finish the full build first: a build
     /// that runs meanwhile rewrites the file being sliced.
     public func slice(_ request: SliceRequest) async throws -> SliceResult {
         var fields = designFields([:])
@@ -208,6 +234,7 @@ public actor WorkerEngine: Engine {
             fields["colours"] = .object(
                 Dictionary(uniqueKeysWithValues: request.colourForSlot.map { (String($0.key), .string($0.value)) }))
         }
+        if request.source == .fitTest { fields["fit_test"] = true }
         if request.copies > 1 { fields["copies"] = .number(Double(request.copies)) }
         if !request.others.isEmpty {
             fields["with"] = .array(request.others.map { .object(["folder": .string($0.folder.path), "copies": .number(Double($0.copies))]) })
@@ -225,6 +252,33 @@ public actor WorkerEngine: Engine {
         }
     }
 
+    /// In a process of its own, which starts at once and gives back what a large print takes to read.
+    public func layers(of printFile: URL) async throws -> PrintLayers {
+        let copy = try copy(of: printFile), folder = copy.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let sandbox: WorkerSandbox? = if case .designs(let sandbox) = builder.role { sandbox } else { nil }
+        let reader = WorkerClient(role: .layers(sandbox), design: design, configuration: configuration, scratch: exchangeFolder, stopsWhenCancelled: true)
+        readers.append(reader)
+        let out = folder.appending(component: "layers.\(PrintLayers.fileExtension)")
+        let outcome: Result<PrintLayers, any Error>
+        do {
+            _ = try await reader.request(
+                .layers, ["file": .string(copy.path), "out": .string(out.path)], limit: configuration.timeLimits.layers, as: EmptyReply.self)
+            outcome = .success(try PrintLayers(contentsOf: out))
+        } catch let error as PrintLayers.FormatError {
+            outcome = .failure(EngineError.invalidReply("the layers could not be read: \(error)"))
+        } catch let reply as WorkerClient.ErrorReply {
+            outcome = .failure(EngineError.requestFailed(message: reply.message))
+        } catch let timeout as WorkerClient.TimedOut {
+            outcome = .failure(EngineError.requestFailed(message: "The layers could not be read within \(WorkerClient.text(timeout.limit))."))
+        } catch {
+            outcome = .failure(error)
+        }
+        readers.removeAll { $0 === reader }
+        await reader.shutDown()
+        return try outcome.get()
+    }
+
     public func help(for name: String) async throws -> String {
         try await request(.help, ["name": .string(name)], limit: configuration.timeLimits.quick, as: HelpReply.self).text
     }
@@ -233,6 +287,7 @@ public actor WorkerEngine: Engine {
         async let builderStopped: Void = builder.shutDown()
         async let slicerStopped: Void = slicer.shutDown()
         _ = await (builderStopped, slicerStopped)
+        for reader in readers { await reader.shutDown() }
         try? FileManager.default.removeItem(at: exchangeFolder)
     }
 

@@ -21,6 +21,7 @@ struct Announcer {
         /// What else is on the bed, and why something was not added to it.
         var added: [String]
         var addProblem: String?
+        var isMakingFitTest: Bool
     }
 
     private var seen: Seen?
@@ -30,7 +31,7 @@ struct Announcer {
         let state = model.state
         let now = Seen(isTurnRunning: state.isTurnRunning, permission: model.pendingPermission?.id, activity: state.activity,
                        selection: state.selection.map(model.spokenName), copies: state.copies,
-                       added: state.added.map(\.countText), addProblem: state.addProblem)
+                       added: state.added.map(\.countText), addProblem: state.addProblem, isMakingFitTest: state.isMakingFitTest)
         defer { seen = now }
         guard let before = seen, now != before else { return [] }
         var news: [Announcement] = []
@@ -48,6 +49,13 @@ struct Announcer {
         }
         if let problem = now.addProblem, problem != before.addProblem {
             news.append(Announcement(text: "Not added. \(problem)"))
+        }
+        if before.isMakingFitTest, !now.isMakingFitTest {
+            if state.fitTest != nil {
+                news.append(Announcement(text: "The fit test piece is ready."))
+            } else if state.fitTestProblem != nil {
+                news.append(Announcement(text: "The fit test piece could not be made."))
+            }
         }
         if now.activity != before.activity {
             switch now.activity.phase {

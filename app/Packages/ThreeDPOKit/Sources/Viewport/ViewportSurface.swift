@@ -48,6 +48,17 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
             hiddenPinsAreOf = nil
         }
     }
+    /// The sliced print, which is drawn in place of the part. Another layer of the same print is only
+    /// drawn; another print is taken to the GPU first.
+    var layers: ViewportLayers? {
+        didSet {
+            guard layers != oldValue else { return }
+            needsDisplay = true
+            if layers?.print != oldValue?.print { layersChanged() } else { moved() }
+        }
+    }
+    private(set) var layerGeometry: LayerGeometry?
+    var showsLayers: Bool { layerGeometry != nil }
     /// The box the camera was last fitted to, until the user pans or zooms. While it is set,
     /// resizing the view fits it again.
     private var framed: Box?
@@ -122,12 +133,14 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel("3D view")
-        setAccessibilityHelp(Self.usualHelp)
+        setAccessibilityHelp(usualHelp)
     }
 
     required init(coder: NSCoder) { fatalError("not used from a nib") }
 
-    static let usualHelp = "The arrow keys turn the part, plus and minus zoom, the bracket keys select the next and the previous face, and Escape clears the selection."
+    private var usualHelp: String { showsLayers ? Self.layersHelp : Self.facesHelp }
+    static let layersHelp = "The arrow keys turn the print, plus and minus zoom, and the bracket keys show the next and the previous layer."
+    static let facesHelp = "The arrow keys turn the part, plus and minus zoom, the bracket keys select the next and the previous face, and Escape clears the selection."
     static let placingHelp = "The arrow keys move the crosshair, with Shift in small steps, and Return puts the pin there. The bracket keys go to the middle of the next and the previous face. With Option the arrow keys turn the part. Escape stops."
 
     private func updateTheme() {
@@ -166,18 +179,29 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
     }
 
     private func geometry(of mesh: ViewportMesh) throws -> MeshGeometry {
-        try MeshGeometry(mesh, copies: copies, others: others, gridSpacing: gridSpacing, device: renderer.device)
+        try MeshGeometry(mesh, copies: copies, others: others, layers: layerGeometry, gridSpacing: gridSpacing, device: renderer.device)
     }
 
     private func standCopies() {
         // A design that cannot be loaded is left out; the part and its copies are drawn all the same.
-        if (try? geometry?.stand(copies: copies, others: others, gridSpacing: gridSpacing, device: renderer.device)) == nil {
-            try? geometry?.stand(copies: copies, others: [], gridSpacing: gridSpacing, device: renderer.device)
+        if (try? geometry?.stand(copies: copies, others: others, layers: layerGeometry, gridSpacing: gridSpacing, device: renderer.device)) == nil {
+            try? geometry?.stand(copies: copies, others: [], layers: layerGeometry, gridSpacing: gridSpacing, device: renderer.device)
         }
         needsDisplay = true
     }
 
-    /// Shows the part and its copies whole.
+    private func layersChanged() {
+        layerGeometry = layers.flatMap { try? LayerGeometry($0.print, device: renderer.device) }
+        // Millions of lines may not fit in the memory a pass has on the GPU itself.
+        depthStencilStorageMode = showsLayers ? .private : .memoryless
+        standCopies()
+        // What is printed round the part is to be seen too, unless the person has chosen the view.
+        if framed != nil { fit() }
+        setAccessibilityHelp(usualHelp)
+        NSAccessibility.post(element: self, notification: .layoutChanged)
+    }
+
+    /// Shows the part and its copies whole, and in the view of the layers all that is printed.
     func fit() {
         guard let whole = geometry?.whole else { return }
         framed = whole
@@ -233,14 +257,14 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
     func draw(in view: MTKView) {
         placeMarks(scale: window?.backingScaleFactor ?? 2)
         placePins(scale: window?.backingScaleFactor ?? 2)
-        if let geometry { geometry.light.prepare(geometry, renderer: renderer) }
+        if let geometry, !showsLayers { geometry.light.prepare(geometry, renderer: renderer) }
         guard let pass = currentRenderPassDescriptor, let drawable = currentDrawable,
               let commands = renderer.queue.makeCommandBuffer(),
               let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
         if let geometry {
             let pixels = SIMD2(Float(drawableSize.width), Float(drawableSize.height))
             let shot = SceneRenderer.Shot(camera: camera, lens: lens, scale: pixels.x / lens.width, theme: theme,
-                                          highlight: highlight, bodyColours: bodyColours, showsBed: true, isMoving: isMoving)
+                                          highlight: highlight, bodyColours: bodyColours, showsBed: true, isMoving: isMoving, layers: layers)
             renderer.encode(geometry, shot, pixels: pixels, into: encoder)
         } else {
             renderer.drawBackdrop(theme, pixels: SIMD2(Float(drawableSize.width), Float(drawableSize.height)), into: encoder)
@@ -253,7 +277,7 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
 
     /// Puts the sizes beside the part, where the camera now has it.
     func placeMarks(scale: CGFloat) {
-        guard let mesh, let layer, !markLabels.isEmpty else {
+        guard let mesh, let layer, !markLabels.isEmpty, !showsLayers else {
             marks?.removeFromSuperlayer()
             marks = nil
             return
@@ -275,7 +299,7 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
     /// Puts the pins on the part, where the camera now has it. Those behind the part are faint, which
     /// takes a look at the part for each and so waits until it is still.
     func placePins(scale: CGFloat) {
-        guard let geometry, let layer, !pins.pins.isEmpty else {
+        guard let geometry, let layer, !pins.pins.isEmpty, !showsLayers else {
             pinsLayer?.removeFromSuperlayer()
             pinsLayer = nil
             return
@@ -307,7 +331,7 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
 
     /// The pin drawn at a point of the view.
     func pin(at point: CGPoint) -> ViewportPin? {
-        pinsFromTheBack.last { pin in
+        showsLayers ? nil : pinsFromTheBack.last { pin in
             guard let tip = project(pin.point) else { return false }
             return PinMark(number: pin.number, isSelected: pin.isSelected, ink: .zero, ground: .zero).contains(CGPoint(x: point.x - tip.x, y: point.y - tip.y))
         }
@@ -328,7 +352,7 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
     private func placingChanged() {
         aim = nil
         aimedFace = nil
-        setAccessibilityHelp(pins.placing == nil ? Self.usualHelp : Self.placingHelp)
+        setAccessibilityHelp(pins.placing == nil ? usualHelp : Self.placingHelp)
         window?.invalidateCursorRects(for: self)
     }
 
@@ -407,7 +431,7 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
     /// What is drawn under a point of the view. A click on a copy is one on the part, at the same
     /// place on it.
     func pick(at point: CGPoint) -> FacePick? {
-        guard let geometry, bounds.contains(point) else { return nil }
+        guard let geometry, !showsLayers, bounds.contains(point) else { return nil }
         let pixels = convertToBacking(bounds).size, at = convertToBacking(point)
         let size = SIMD2(Float(pixels.width), Float(pixels.height))
         let centre = (SIMD2(Float(at.x), Float(at.y)).rounded(.down) + 0.5) / size * 2 - 1
@@ -426,7 +450,7 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
     }
 
     func click(at point: CGPoint) {
-        guard mesh != nil else { return }
+        guard mesh != nil, !showsLayers else { return }
         if case .moving = pins.placing {} else if let pin = pin(at: point) { return pins.onSelect(pin.number) }
         guard pins.placing != nil else { return report(pick(at: point)) }
         // The mouse says where, so the crosshair is done with.
@@ -437,9 +461,14 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
     /// Picks a face without a click. While a pin is being placed it goes in the middle of the face,
     /// or on an imported model, which is all one face, where the crosshair is.
     func choose(_ face: ViewportMesh.Face) {
-        guard let mesh else { return }
+        guard let mesh, !showsLayers else { return }
         if pins.placing != nil { return mesh.isCAD ? pins.onPlace(mesh.middlePick(of: face)) : placeAtAim() }
         report(mesh.representativePick(of: face))
+    }
+
+    /// To the next or the previous layer while layers are shown, and otherwise face.
+    private func step(by step: Int) {
+        if showsLayers { layers?.onStep(step) } else { stepFace(by: step) }
     }
 
     func stepFace(by step: Int) {
@@ -588,9 +617,9 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
             switch event.charactersIgnoringModifiers {
             case "+", "=": zoom(Self.zoomStep)
             case "-": zoom(1 / Self.zoomStep)
-            case "]": stepFace(by: 1)
-            case "[": stepFace(by: -1)
-            case "\u{1b}" where current != nil || hasSelection: report(nil)
+            case "]": step(by: 1)
+            case "[": step(by: -1)
+            case "\u{1b}" where !showsLayers && ( current != nil || hasSelection): report(nil)
             default: super.keyDown(with: event)
             }
         }
@@ -621,14 +650,14 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
     nonisolated override func accessibilityChildren() -> [Any]? {
         // AppKit's elements are marked as not Sendable, but these never leave the main thread.
         nonisolated(unsafe) var elements: [NSAccessibilityElement] = []
-        MainActor.assumeIsolated { elements = currentPinElements + currentFaceElements }
+        MainActor.assumeIsolated { elements = showsLayers ? [] : currentPinElements + currentFaceElements }
         return elements
     }
 
     nonisolated override func accessibilityHitTest(_ point: NSPoint) -> Any? {
         nonisolated(unsafe) var element: NSAccessibilityElement?
         MainActor.assumeIsolated {
-            guard let window else { return }
+            guard let window, !showsLayers else { return }
             let point = convert(window.convertPoint(fromScreen: point), from: nil)
             if let pin = pin(at: point) { return element = currentPinElements.first { $0.target.number == pin.number } }
             guard let face = pick(at: point)?.face else { return }

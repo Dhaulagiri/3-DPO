@@ -107,6 +107,23 @@ struct WorkingFolder: Sendable {
         return kept
     }
 
+    /// Whether a place, with every link in it followed, is in a folder. Agents and designs write in
+    /// theirs, and could leave a link there that leads out of it.
+    static func isInside(_ place: URL, _ folder: URL) -> Bool {
+        guard let place = realpath(place.path, nil) else { return false }
+        defer { free(place) }
+        guard let folder = realpath(folder.path, nil) else { return false }
+        defer { free(folder) }
+        return String(cString: place).hasPrefix(String(cString: folder) + "/")
+    }
+
+    /// The contents of a plain file in a folder. `nil` for a link, anything outside, and one that is too big.
+    static func plainFile(_ file: URL, in folder: URL, upTo largest: Int) -> Data? {
+        let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+        guard values?.isRegularFile == true, values?.isSymbolicLink == false, (values?.fileSize ?? .max) <= largest, isInside(file, folder) else { return nil }
+        return try? Data(contentsOf: file)
+    }
+
     /// Puts an imported project where only the app writes, for the slicer to read.
     func keep(project: Data) throws -> URL {
         let file = printFolder.appending(component: "project.3mf")

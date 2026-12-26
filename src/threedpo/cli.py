@@ -2,6 +2,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from . import fittest
 from .bodies import Printing, saved
 from .colourcost import changes_text
 from .config import QUALITIES, Config, ConfigError, load_config
@@ -13,6 +14,7 @@ from .render import render
 from .slicer import Piece, SliceError, slice_model
 from .template import PART_TEMPLATE
 from .outlines import TraceError, save, trace
+from .params import apply_overrides
 
 MARKS = {"ok": "ok  ", "warn": "WARN", "fail": "FAIL"}
 
@@ -38,8 +40,15 @@ def main() -> None:
     slicing.add_argument("--with", action="append", default=[], dest="others", metavar="DESIGN[:N]", help="print another design beside it, N copies of it; repeatable")
     slicing.add_argument("--orient", action="store_true", help="let the slicer choose the orientation")
 
+    fitting = commands.add_parser("fit-test", help="slice a small print that tries the design's fit at several clearances, from its fit_test.py")
+    fitting.add_argument("design")
+    answer = fitting.add_mutually_exclusive_group()
+    answer.add_argument("--around", type=float, metavar="MM", help="the clearance in the middle; the design's own if left out")
+    answer.add_argument("--fits", type=int, metavar="DOTS", help="set the design's clearance to that of the piece with this many dots, instead of making another")
+
     send = commands.add_parser("send", help="open the sliced file in Bambu Connect")
     send.add_argument("design")
+    send.add_argument("--fit-test", action="store_true", help="send the fit test piece, not the design")
     send.add_argument("--dry-run", action="store_true", help="print the link without opening it")
 
     commands.add_parser("presets", help="list the filament and process presets for this printer")
@@ -60,7 +69,7 @@ def main() -> None:
     args = parser.parse_args()
     try:
         config = load_config()
-        commands = {"new": cmd_new, "build": cmd_build, "slice": cmd_slice, "send": cmd_send, "presets": cmd_presets, "trace": cmd_trace}
+        commands = {"new": cmd_new, "build": cmd_build, "slice": cmd_slice, "fit-test": cmd_fit_test, "send": cmd_send, "presets": cmd_presets, "trace": cmd_trace}
         commands[args.command](config, args)
     except (ConfigError, DesignError, PresetError, SliceError, ConnectError, TraceError) as problem:
         sys.exit(f"error: {problem}")
@@ -160,13 +169,51 @@ def cmd_slice(config: Config, args) -> None:
     print(f"  file:     {sliced.file}")
 
 
+def cmd_fit_test(config: Config, args) -> None:
+    folder = design_dir(config, args.design)
+    script, out = folder / "part.py", folder / "out"
+    if args.fits is not None:
+        parameter, clearances = fittest.tried(out)
+        if not 1 <= args.fits <= len(clearances):
+            raise DesignError(f"The pieces have 1 to {len(clearances)} dots, not {args.fits}.")
+        fitted = clearances[args.fits - 1]
+        script.write_text(apply_overrides(script.read_text(), {parameter: fitted}))
+        print(f"{parameter} is now {fitted:g} mm in {script}. Build and slice the design again.")
+        return
+    if args.around is not None and not 0 <= args.around <= fittest.MOST_MM:
+        raise DesignError(f"--around is a clearance from 0 to {fittest.MOST_MM:g} mm.")
+
+    machine = PresetLibrary(config.profiles_dir).flatten("machine", config.machine_preset)
+    made = fittest.build(script, out, bed_size(machine), config.supports, args.around)
+    print(f"fit test piece of {folder.name}: {' x '.join(f'{v:g}' for v in made.size)} mm. The design is unchanged.")
+    for check in made.checks:
+        print(f"  {MARKS[check.status]}  {check.name}: {check.detail}")
+    for dots, clearance in enumerate(made.clearances, 1):
+        print(f"  {dots} dot{'s' if dots > 1 else ' '}   {made.parameter} = {clearance:g} mm")
+    print(f"  use:      {made.how}")
+    print(f"  preview:  {made.preview}")
+    if made.failed:
+        sys.exit("error: the fit test piece has failing checks, so it was not sliced.")
+    sliced = slice_model(config, made.stl, made.stl.parent, fittest.sliced_name(folder.name))
+    print(f"  material: {sliced.filament}")
+    print(f"  time:     {round(sliced.seconds / 60)}m, {sliced.grams:.1f} g")
+    if sliced.seconds >= fittest.LONG_MINUTES * 60:
+        print(f"  WARN      a test piece should take less than {fittest.LONG_MINUTES} minutes; make it smaller")
+    if sliced.warning:
+        print(f"  WARN      {sliced.warning}")
+    print(f"  file:     {sliced.file}")
+
+
 def cmd_send(config: Config, args) -> None:
     folder = design_dir(config, args.design)
-    file = folder / "out" / f"{folder.name}.gcode.3mf"
+    out, name = folder / "out", folder.name
+    if args.fit_test:
+        out, name = out / fittest.FOLDER, fittest.sliced_name(name)
+    file = out / f"{name}.gcode.3mf"
     if args.dry_run:
-        print(import_url(file, folder.name))
+        print(import_url(file, name))
         return
-    hand_off(file, folder.name, config.bambu_connect)
+    hand_off(file, name, config.bambu_connect)
     print(f"Opened {file.name} in Bambu Connect. Confirm the import there, pick the filament slot, and click Send to print.")
 
 

@@ -16,41 +16,62 @@ struct PartFooter: View {
     private var isOneRow: Bool { width >= Self.widthForOneRow }
 
     var body: some View {
+        VStack(spacing: 10) {
+            if model.showsLayers { LayerPanel(model: model) }
+            bar
+        }
+    }
+
+    @ViewBuilder private var bar: some View {
         if isOneRow {
             HStack(spacing: 12) {
                 if state.hasPart { SizeCaption(model: model, showsGrid: true).fixedSize().accessibilitySortPriority(1) }
                 Spacer(minLength: 0)
                 selection
                 Spacer(minLength: 0)
-                if state.hasPart { ViewButtons(model: model).fixedSize(horizontal: true, vertical: false) }
+                if state.hasPart { views() }
             }
             .fixedSize(horizontal: false, vertical: true)
         } else {
             VStack(spacing: 10) {
-                selection.frame(height: 40)
+                if !model.showsLayers { selection.frame(height: 40) }
                 if state.hasPart {
                     ViewThatFits(in: .horizontal) {
                         row(showsGrid: true, showsViews: true)
-                        row(showsGrid: false, showsViews: true)
+                        row(showsGrid: true, showsViews: true, namesLayers: false)
+                        row(showsGrid: false, showsViews: true, namesLayers: false)
                         row(showsGrid: true, showsViews: false)
-                        row(showsGrid: false, showsViews: false)
+                        row(showsGrid: false, showsViews: false, namesLayers: false)
                     }
                 }
             }
         }
     }
 
-    private func row(showsGrid: Bool, showsViews: Bool) -> some View {
+    private func row(showsGrid: Bool, showsViews: Bool, namesLayers: Bool = true) -> some View {
         HStack(spacing: 0) {
             SizeCaption(model: model, showsGrid: showsGrid).fixedSize()
-            Spacer(minLength: showsViews ? 12 : 0)
-            if showsViews { ViewButtons(model: model).fixedSize(horizontal: true, vertical: false) }
+            Spacer(minLength: 12)
+            if showsViews { views(namesLayers: namesLayers) } else { layerSwitch(isNamed: namesLayers) }
         }
         .fixedSize(horizontal: false, vertical: true)
     }
 
+    private func views(namesLayers: Bool = true) -> some View {
+        HStack(spacing: 10) {
+            layerSwitch(isNamed: namesLayers)
+            ViewButtons(model: model)
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    /// An earlier iteration has no print file to show the layers of.
+    @ViewBuilder private func layerSwitch(isNamed: Bool) -> some View {
+        if state.previewing == nil { LayerSwitch(model: model, isNamed: isNamed).fixedSize(horizontal: true, vertical: false) }
+    }
+
     private var selection: some View {
-        ZStack { if let selection = state.selection { SelectionCapsule(model: model, selection: selection) } }
+        ZStack { if let selection = state.selection, !model.showsLayers { SelectionCapsule(model: model, selection: selection) } }
             .accessibilityElement(children: .contain)
             .accessibilitySortPriority(2)
     }
@@ -134,20 +155,26 @@ private struct ViewButtons: View {
     }
 }
 
-/// Fills its cell, and darkens under the pointer and more when pressed.
-private struct PaperButton: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Cell(configuration: configuration) }
+/// Fills its cell, and darkens under the pointer and more when pressed. The chosen one of several
+/// stays dark.
+struct PaperButton: ButtonStyle {
+    var isChosen = false
+    var width: CGFloat = 36
+
+    func makeBody(configuration: Configuration) -> some View { Cell(configuration: configuration, isChosen: isChosen, width: width) }
 
     private struct Cell: View {
         let configuration: Configuration
+        let isChosen: Bool
+        let width: CGFloat
         @State private var isUnderPointer = false
         @Environment(\.isEnabled) private var isEnabled
 
         var body: some View {
             configuration.label
                 .foregroundStyle(isEnabled ? .primary : .tertiary)
-                .frame(width: 36).frame(minHeight: 32, maxHeight: .infinity)
-                .background(.primary.opacity(!isEnabled ? 0 : configuration.isPressed ? 0.18 : isUnderPointer ? 0.08 : 0))
+                .frame(width: width).frame(minHeight: 32, maxHeight: .infinity)
+                .background(.primary.opacity(!isEnabled ? 0 : configuration.isPressed ? 0.18 : isChosen ? 0.13 : isUnderPointer ? 0.08 : 0))
                 .contentShape(.rect)
                 .onHover { isUnderPointer = $0 }
         }

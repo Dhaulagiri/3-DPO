@@ -102,6 +102,19 @@ The printer, nozzle, build plate and default filament come from `printer.toml`. 
 
 For a design in several colours the slicer also reports each filament's use, the number of changes, and how much of the filament is wasted on them. Tell the user the waste. Such a design is sliced with `flush_into_infill` on: part of what is purged goes into the object's infill. That saves little, so it does not replace a layout with few changes. If the walls are transparent and the mixed colours inside would show, turn it off with `--set flush_into_infill=0`.
 
+### Try a fit first
+
+When parts must fit, such as a lid on its box or a peg in a hole, offer a fit test piece before a long print: a small print with the same fit at five clearances. Give the design a parameter whose name ends in `CLEARANCE`, the gap on each side in mm, and write `designs/<name>/fit_test.py` as `src/threedpo/templates/FIT-GUIDE.md` shows. Where that guide names a tool of the app, use these commands:
+
+```
+uv run 3dpo fit-test <name>              # builds, checks and slices it; the design stays as it is
+uv run 3dpo fit-test <name> --around 0.4 # another range, for when all were too tight or too loose
+uv run 3dpo send <name> --fit-test       # only when the user asks to print it
+uv run 3dpo fit-test <name> --fits 3     # the piece with 3 dots fitted: sets the design's clearance to it
+```
+
+Look at `out/fit-test/preview.png`, and tell the user the clearance of each number of dots, the print time, and that another filament or color may fit differently. Ask how it fitted only after they say it has printed. After `--fits`, build and slice the design again.
+
 ## 6. Show the user, then hand off
 
 Tell the user what you built: key dimensions, assumptions, any accepted warnings, print time and material. Show `out/preview.png`.
@@ -177,4 +190,4 @@ The first build in a sandbox takes about ten seconds longer than later ones, whi
 
 - One object per design, in as many filaments as the AMS has slots. An imported mesh is in one.
 - Nothing in several colours has been printed yet, or sent through Bambu Connect.
-- Dimensional accuracy is unproven until an object is printed and measured. For anything that must fit, suggest a quick test print of the mating feature first.
+- Dimensional accuracy is unproven until an object is printed and measured. For anything that must fit, suggest a fit test piece first.

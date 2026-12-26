@@ -111,6 +111,11 @@ public enum DisplayUnits: String, Codable, Sendable, CaseIterable {
         sides(millimetres, locale).joined(separator: " by ") + (self == .imperial ? " inches" : " millimeters")
     }
 
+    /// One length for VoiceOver: "0.35 inches".
+    public func spokenLengthText(millimetres: Double, locale: Locale = .current) -> String {
+        "\(lengthNumber(millimetres: millimetres, locale: locale)) \(self == .imperial ? "inches" : "millimeters")"
+    }
+
     private func sides(_ millimetres: [Double], _ locale: Locale, extraDecimals: Int = 0) -> [String] {
         let values = millimetres.map(length)
         let isThin = self == .imperial && values.contains { $0 != 0 && abs($0) < 0.1 }

@@ -138,8 +138,12 @@ struct MeshGeometry {
     /// The other designs that stand on the bed beside the part. They are drawn, and are in the way
     /// of a click on what is behind them, but are never what is clicked.
     private(set) var others: [Beside] = []
-    /// The part with its copies and the others.
+    /// Everything that is printed: the part with its copies, and the other designs.
+    private(set) var parts: Box
+    /// All that is shown whole: the parts, and in the view of the layers what is printed round them.
     private(set) var whole: Box
+    /// The lines of the sliced print, while its layers are shown.
+    private(set) var layers: LayerGeometry?
     /// All that and the grid together, for the clipping planes.
     private(set) var scene: Box
     private(set) var grid: Lines
@@ -194,23 +198,23 @@ struct MeshGeometry {
         return buffer
     }
 
-    init(_ mesh: ViewportMesh, copies: [SIMD2<Float>] = [], others: [StandingMesh] = [], gridSpacing: Double = 10, device: MTLDevice) throws {
+    init(_ mesh: ViewportMesh, copies: [SIMD2<Float>] = [], others: [StandingMesh] = [], layers: LayerGeometry? = nil, gridSpacing: Double = 10, device: MTLDevice) throws {
         self.mesh = mesh
         bodyRuns = mesh.bodyRuns
         positions = try Self.buffer(.positions, of: mesh, device: device)
         normals = try Self.buffer(.normals, of: mesh, device: device)
         indices = try Self.buffer(.indices, of: mesh, device: device)
         edges = Lines(mesh.edgeSegments, device: device)
-        (whole, scene) = (mesh.box, mesh.box)
+        (parts, whole, scene) = (mesh.box, mesh.box, mesh.box)
         (grid, fineGrid) = (Lines([], device: device), Lines([], device: device))
-        try stand(copies: copies, others: others, gridSpacing: gridSpacing, device: device)
+        try stand(copies: copies, others: others, layers: layers, gridSpacing: gridSpacing, device: device)
     }
 
     /// Puts the copies and the other designs where they stand now, with the grid under all of them.
     /// The part is not copied, and another design is loaded once however often it moves.
-    mutating func stand(copies: [SIMD2<Float>], others standing: [StandingMesh], gridSpacing: Double, device: MTLDevice) throws {
+    mutating func stand(copies: [SIMD2<Float>], others standing: [StandingMesh], layers: LayerGeometry? = nil, gridSpacing: Double, device: MTLDevice) throws {
         places = [.zero] + copies.map { SIMD3($0, 0) }
-        whole = places.reduce(mesh.box) { Box(low: simd_min($0.low, mesh.boundsMin + $1), high: simd_max($0.high, mesh.boundsMax + $1)) }
+        parts = places.reduce(mesh.box) { Box(low: simd_min($0.low, mesh.boundsMin + $1), high: simd_max($0.high, mesh.boundsMax + $1)) }
         let before = others
         others = try standing.map { other in
             // Its middle is so far from the part's middle, and it stands on the same bed.
@@ -226,11 +230,15 @@ struct MeshGeometry {
                 normals: try Self.buffer(.normals, of: other.mesh, device: device), indices: try Self.buffer(.indices, of: other.mesh, device: device),
                 edges: Lines(other.mesh.edgeSegments, device: device), bodyRuns: other.mesh.bodyRuns, places: places, colours: other.colours)
         }
+        // The sliced print is of all of them, so its middle is the middle of them all.
         for other in others {
             for place in other.places {
-                whole = Box(low: simd_min(whole.low, other.mesh.boundsMin + place), high: simd_max(whole.high, other.mesh.boundsMax + place))
+                parts = Box(low: simd_min(parts.low, other.mesh.boundsMin + place), high: simd_max(parts.high, other.mesh.boundsMax + place))
             }
         }
+        self.layers = layers
+        let printed = layers?.box(under: parts) ?? parts
+        whole = Box(low: simd_min(parts.low, printed.low), high: simd_max(parts.high, printed.high))
         let bed = Self.bedGrid(under: whole, spacing: Float(gridSpacing))
         grid = Lines(bed.points, device: device)
         // Quarters of an inch, halves of a centimetre.

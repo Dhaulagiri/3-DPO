@@ -120,9 +120,12 @@ done
 # Every module of the worker, from where the folder is now and from nowhere else.
 (cd / && env -i "$target/bin/python3" -I -B -c '
 import os, sys
-import threedpo.worker, threedpo.mesh_worker, threedpo.template
+import threedpo.lettering, threedpo.mesh_worker, threedpo.template, threedpo.worker
 inside = os.path.realpath(sys.argv[1]) + os.sep
 strays = [m.__file__ for m in list(sys.modules.values()) if getattr(m, "__file__", None) and not os.path.realpath(m.__file__).startswith(inside)]
+# The designs a new window offers, with their pictures, and the font that the name tag is written in.
+assert all(starter["picture"] for starter in threedpo.template.app_templates("part")["starters"])
+assert threedpo.lettering.line("Zo\u00eb", 10).area > 0
 sys.exit(f"Loaded from elsewhere: {strays}" if strays or not os.path.realpath(sys.prefix) + os.sep == inside else 0)
 ' "$target") || fail "The toolkit does not start from $target."
 step "done, $(du -sm "$target" | cut -f1) MB in $target"

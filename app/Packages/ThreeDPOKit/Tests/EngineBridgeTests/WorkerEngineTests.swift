@@ -92,6 +92,24 @@ import Testing
         }
     }
 
+    @Test func makesAFitTestPieceAndSlicesIt() async throws {
+        try await withEngine { engine, fake in
+            let made = try await engine.fitTest(around: 0.2)
+            #expect(made.parameter == "LID_CLEARANCE" && made.clearances == [0.1, 0.15, 0.2, 0.25, 0.3] && made.how == "Try it.")
+            #expect(made.size == [92, 40, 6] && made.mesh.faces.count == 6 && made.checks.map(\.status) == [.ok])
+            #expect(made.preview?.path == fake.design.outputFolder.appending(components: "fit-test", "preview.png").path, "never where the reply says")
+            _ = try await engine.fitTest(around: nil)
+            let requests = try fake.requests("fit_test")
+            #expect(requests[0]["around"] == 0.2 && requests[0]["name"] == "tray" && requests[1]["around"] == nil)
+            await #expect(throws: EngineError.requestFailed(message: "DesignError: fit_test.py, line 3: no")) { try await engine.fitTest(around: 9) }
+
+            _ = try await engine.slice(SliceRequest(source: .fitTest))
+            _ = try await engine.slice(SliceRequest())
+            let slices = try fake.requests("slice")
+            #expect(slices[0]["fit_test"] == true && slices[1]["fit_test"] == nil)
+        }
+    }
+
     @Test func describesAndFindsFaces() async throws {
         try await withEngine { engine, fake in
             await #expect(throws: EngineError.requestFailed(message: "Nothing has been built yet.")) {
@@ -379,6 +397,54 @@ import Testing
         let worker = try #require(await engine?.builder.processID)
         engine = nil
         #expect(try await eventually { !isRunning(worker) })
+    }
+
+    // MARK: layers
+
+    private func printFile(_ fake: FakeWorker, _ says: String) throws -> URL {
+        let file = fake.folder.appending(component: "tray.gcode.3mf")
+        try Data(says.utf8).write(to: file)
+        return file
+    }
+
+    @Test func readsLayersInAProcessOfItsOwnThatEnds() async throws {
+        try await withEngine { engine, fake in
+            let print = try await engine.layers(of: printFile(fake, "sliced"))
+            #expect(print.layers.count == 5)
+            let request = try #require(try fake.requests("layers").first), read = try #require(request["file"]?.stringValue)
+            #expect(URL(filePath: read).lastPathComponent == "tray.gcode.3mf" && !read.hasPrefix(fake.folder.path), "a copy, which the sandbox lets it read")
+            #expect(!FileManager.default.fileExists(atPath: URL(filePath: read).deletingLastPathComponent().path))
+            let reader = pid_t(try #require(request["pid"]?.intValue))
+            #expect(try await eventually { !isRunning(reader) })
+        }
+    }
+
+    @Test func layersThatCannotBeReadSayWhy() async throws {
+        try await withEngine { engine, fake in
+            await #expect(throws: EngineError.requestFailed(message: "The sliced file has no layers in it.")) { try await engine.layers(of: printFile(fake, "empty")) }
+            await #expect(throws: EngineError.invalidReply("the layers could not be read: notLayers")) { try await engine.layers(of: printFile(fake, "nonsense")) }
+            await #expect(throws: EngineError.workerStopped(detail: "Segmentation fault: 11")) { try await engine.layers(of: printFile(fake, "die")) }
+            await #expect(throws: EngineError.self) { try await engine.layers(of: fake.folder.appending(component: "none.3mf")) }
+        }
+        try await withEngine(configure: { $0.timeLimits.layers = .milliseconds(400) }) { engine, fake in
+            await #expect(throws: EngineError.requestFailed(message: "The layers could not be read within 400 milliseconds.")) {
+                try await engine.layers(of: printFile(fake, "hang"))
+            }
+        }
+    }
+
+    @Test func layersNoLongerWantedAreNotRead() async throws {
+        try await withEngine { engine, fake in
+            let file = try printFile(fake, "hang")
+            let reading = Task { try await engine.layers(of: file) }
+            #expect(try await eventually { FileManager.default.fileExists(atPath: fake.folder.appending(component: "child.pid").path) })
+            let reader = pid_t(try #require(try fake.requests("layers").first?["pid"]?.intValue))
+            // Nothing else waits for it.
+            try await expectAnswer(from: engine)
+            reading.cancel()
+            await #expect(throws: CancellationError.self) { try await reading.value }
+            #expect(try await eventually { !isRunning(reader) })
+        }
     }
 
     // MARK: slices

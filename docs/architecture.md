@@ -2,10 +2,13 @@
 
 3-DPO has two parts: a Python toolkit, `3dpo`, that builds, checks and slices a design, and a Mac app built on top of it. The app runs one Python worker per open document and talks to it in JSON lines, as described in [worker-protocol.md](worker-protocol.md).
 
+The layers of a sliced print are read from its G-code only when someone asks to see them, by a third process that has no network and can write to one folder. The time and filament of a slice never wait for it. The app gets the layers as a binary file, described in `docs/worker-protocol.md`, and drops them together with the print file as soon as the design changes.
+
 ## Layout
 
 ```
 src/threedpo/              the Python toolkit and its worker
+  starters/                the ready-made designs a new window offers, each with a picture drawn from it
 tests/                     toolkit tests
 designs/                   example designs; designs/<name>/out/ is generated
 app/
@@ -52,7 +55,9 @@ One package with a target per module keeps almost all code testable with `swift 
 
 `BambuCloud` is Swift and not part of the toolkit because the account is the app's, not a design's: one connection serves every open window, and its pass is kept in the Keychain, which only the app reaches. It uses no library: its web requests go through `URLSession`, and the printer's reports come over MQTT 3.1.1, of which it needs four packets, on a `Network.framework` connection. It only reads. It asks the printer for its state once per connection and then listens, and it sends Bambu's cloud nothing but its own name, `3-DPO/<version>`, as `AGENTS.md` rule 3 asks.
 
-The user's notes on how their prints went (`Core/PrintNotes.swift`) belong to the person and not to a design. The app keeps them in `Print notes.json` in its own folder in Application Support, and `Session` puts the relevant ones straight into a prompt: anything it kept for later in its `SessionRecord` would be saved in the document and shared with it. Only the app target names that file, so tests and launches with stand-ins keep notes in memory.
+The user's notes on how their prints went (`Core/PrintNotes.swift`) belong to the person and not to a design. The app keeps them in `Print notes.json` in its own folder in Application Support, and `Session` puts the relevant ones straight into a prompt: anything it kept for later in its `SessionRecord` would be saved in the document and shared with it. Only the app target names that file, so tests and launches with stand-ins keep notes in memory. The last fit test piece that was sent of each design, with the user's answer, is kept in the same file.
+
+A fit test piece is a small print that tries one clearance of a design at five steps. Only the design's code knows where its parts meet, so an agent writes `fit_test.py` beside `part.py`, and `threedpo.fittest` does the rest: the steps, the rail, the dots that number them and the checks. `Session+FitTest` makes the piece in a folder and an engine of its own, from copies, so the design, its history and its print file are never touched. The script is saved with the design's source files and makes no iteration. Its print file and its job in Bambu Connect are named as a fit test piece.
 
 `AppUI` never imports `Session`. The views read a `DesignState` and call a `DesignActions` protocol, both defined in `Core`; `Session` provides them and tests provide fixtures. `MeshImport` only reads files. Running a mesh operation goes through the worker, and storing attribution goes through the document, and both of those are done by `Session`.
 

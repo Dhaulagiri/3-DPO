@@ -569,3 +569,63 @@ import Testing
         #expect(bench.state.source?.pageLink == nil)
     }
 }
+
+/// The layers of the print file, which are read when they are asked for and never outlive it.
+@MainActor @Suite struct LayerTests {
+    private static func sliced() async throws -> Bench {
+        let bench = try Bench(scripts: [try Script.session(turns: [[Script.started("s"), Script.write(Script.block()), Script.build, Script.ended()]])])
+        try await bench.turn("A block")
+        return bench
+    }
+
+    @Test func theyAreReadOnceWhenAskedFor() async throws {
+        let bench = try await Self.sliced()
+        #expect(bench.state.layers == nil && bench.state.printFile != nil)
+        #expect(await !bench.engine.calls.contains("layers"), "a slice does not wait for them")
+        bench.session.readLayers()
+        bench.session.readLayers()
+        #expect(bench.state.layers == .reading && !bench.session.isBusy)
+        try await bench.wait("the layers") { bench.state.layers?.layers != nil }
+        #expect(bench.state.layers?.layers?.layers.count == bench.state.sliceSummary?.layers)
+        bench.session.readLayers()
+        #expect(await bench.engine.calls.filter { $0 == "layers" }.count == 1)
+    }
+
+    @Test func theyGoTheMomentTheDesignChanges() async throws {
+        let bench = try await Self.sliced()
+        bench.session.readLayers()
+        try await bench.wait("the layers") { bench.state.layers?.layers != nil }
+        bench.session.setParameter("LENGTH", to: .number(60))
+        #expect(bench.state.layers == nil && bench.state.printFile == nil, "at once")
+        bench.session.readLayers()
+        #expect(bench.state.layers == nil, "there is nothing to read")
+        try await bench.settle()
+        #expect(bench.state.layers == nil && bench.state.printFile != nil)
+
+        // Of those still being read, nothing comes after a change.
+        await bench.engine.setLayers(pause: .milliseconds(200))
+        bench.session.readLayers()
+        #expect(bench.state.layers == .reading)
+        bench.session.setCopies(2)
+        #expect(bench.state.layers == nil)
+        try await bench.settle()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(bench.state.layers == nil)
+        await bench.engine.setLayers()
+        bench.session.readLayers()
+        try await bench.wait("the layers") { bench.state.layers?.layers != nil }
+        #expect(try #require(bench.state.layers?.layers).object.high.x - #require(bench.state.layers?.layers).object.low.x > 120, "both copies")
+    }
+
+    @Test func aFailureIsSaidAndCanBeTriedAgain() async throws {
+        let bench = try await Self.sliced()
+        await bench.engine.setLayers(error: "The sliced file could not be read.")
+        bench.session.readLayers()
+        try await bench.wait("the failure") { bench.state.layers != .reading }
+        #expect(bench.state.layers == .failed("The sliced file could not be read."))
+        #expect(bench.state.printFile != nil, "it can be printed all the same")
+        await bench.engine.setLayers()
+        bench.session.readLayers()
+        try await bench.wait("the layers") { bench.state.layers?.layers != nil }
+    }
+}

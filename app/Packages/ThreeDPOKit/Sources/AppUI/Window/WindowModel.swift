@@ -25,6 +25,8 @@ final class WindowModel {
     /// See `Handoff/PrintNoteRows.swift`.
     var printNote = ""
     var writesAnotherPrintNote = false
+    /// The answer about the last fit test piece is being changed. See `Handoff/FitTestRows.swift`.
+    var answersFitTestAgain = false
 
     /// What the window looks like.
     let look: Look
@@ -42,6 +44,9 @@ final class WindowModel {
 
     /// The side whose new length is being typed. See `Part/ResizeForm.swift`.
     var resizing: SizeSide?
+
+    /// The view of the layers of the sliced print. What is done with it is in `Part/WindowLayers.swift`.
+    var layers = WindowLayers()
 
     /// The pins on the part. What is done with them is in `Pins/WindowPins.swift`.
     var pins = WindowPins()
@@ -196,6 +201,20 @@ final class WindowModel {
 
     // MARK: the part
 
+    /// Whether the ready-made designs are on offer: there is no part, and nothing on its way to one
+    /// or in the way of one.
+    var offersStarters: Bool {
+        !state.starters.isEmpty && !state.hasPart && !state.isTurnRunning && state.buildError == nil && setup.whyNothingBuilds == nil
+            && ![.building, .waitingForUser].contains(state.activity.phase)
+    }
+
+    /// Opens a ready-made design and shows the controls it can be changed with.
+    func open(_ starter: StarterDesign) {
+        guard offersStarters else { return }
+        show(.design)
+        actions.openStarter(starter.id)
+    }
+
     /// The selected face or point in a few words. A face can go when the part changes; the
     /// selection stays to say what was pointed at, and nothing about it is sent.
     ///
@@ -246,8 +265,8 @@ final class WindowModel {
     }
 
     /// Whether the faces on screen are the design's own. Those of an earlier iteration can be
-    /// looked at and not picked.
-    var canPick: Bool { state.previewing == nil }
+    /// looked at and not picked, and the layers of the print have none.
+    var canPick: Bool { state.previewing == nil && !showsLayers }
 
     /// A click in the 3D view. The Design segment comes forward, because that is where the
     /// selection's details are. This follows the click and not the state, so that a selection

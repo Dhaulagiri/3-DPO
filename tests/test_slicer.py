@@ -89,7 +89,7 @@ def test_a_model_is_sliced_in_a_project_that_holds_its_pictures(project, model):
     sliced = slice_model(load_config(project), model, model.parent, "widget")
 
     with zipfile.ZipFile(sliced.file) as archive:
-        assert sorted(archive.namelist()) == [f"Metadata/{name}_1.png" for name in ("pick", "plate", "plate_no_light", "top")]
+        assert set(archive.namelist()) == {"Metadata/plate_1.gcode", *(f"Metadata/{name}_1.png" for name in ("pick", "plate", "plate_no_light", "top"))}
     assert "icon" not in (model.parent / "slicer.log").read_text()
 
 

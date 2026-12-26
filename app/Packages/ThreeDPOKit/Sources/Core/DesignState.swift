@@ -49,6 +49,8 @@ public final class DesignState {
 
     // MARK: the part
 
+    /// The ready-made designs offered while there is no part.
+    public var starters: [StarterDesign] = []
     /// The mesh on screen: the head's, a live rebuild's, or the previewed iteration's.
     public var mesh: ViewportMesh?
     /// The last mesh the 3D view is to show whole as it appears, rather than from where the camera
@@ -138,6 +140,20 @@ public final class DesignState {
     /// Connect with it is a separate click that goes through a `LinkOpener`, and nothing in the app
     /// sends a job to the printer.
     public var printFile: PrintFile?
+    /// What `printFile` prints, layer by layer, once it has been asked for. It goes when the print
+    /// file does, so that layers are never shown of a design that has changed since.
+    public var layers: LayersReading?
+
+    // MARK: the fit test piece
+
+    /// The fit test piece of the design as it is now, once one has been made and sliced.
+    public var fitTest: FitTest?
+    /// The clearance that the design's `fit_test.py` tries. `nil` until an agent has written one:
+    /// before that the app cannot make a test piece by itself.
+    public var fitTestParameter: String?
+    public var isMakingFitTest = false
+    /// Why the last one could not be made.
+    public var fitTestProblem: String?
 
     // MARK: how it is shown
 

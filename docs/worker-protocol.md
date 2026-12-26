@@ -38,6 +38,8 @@ A design that tries anything else gets an error from the system, which is a `bui
 
 Slices go to a second worker outside the sandbox. Bambu Studio cannot draw the pictures for a sliced file inside one, and although the toolkit draws them itself, it falls back on Bambu Studio's own when that fails. The app sends that worker no request but `slice`, which runs no design code.
 
+The layers of a print are read by a third process, `threedpo.layers`, inside the sandbox again: see "The layers of a print".
+
 `THREEDPO_BAMBU_STUDIO` in the environment says which Bambu Studio to use, and wins over `printer.toml`. The app always sets it, because an agent can write `printer.toml` and the program is started outside the sandbox.
 
 ## Messages
@@ -293,6 +295,27 @@ Write values into the code, each in place of its literal.
 
 The reply has no fields beyond `ok`.
 
+### `fit_test`
+
+Make the design's fit test piece: a small print that tries one fit of the design at five clearances, each numbered by raised dots. The design's folder has to have a `fit_test.py`, which the agent writes; `threedpo.fittest` says what is in it.
+
+```json
+{"id": 18, "op": "fit_test", "workdir": "/work", "name": "box", "around": 0.3, "mesh_out": "/work/.app/view-5.pkvm"}
+```
+
+`around` is the clearance in the middle, 0 to 10 mm, and the design's own if it is left out. Everything made goes to `out/fit-test/`. The design's code, its own outputs and what `describe` refers to stay as they are. Anything wrong with the script is a `build` error that names the line.
+
+| Reply field | |
+|---|---|
+| `parameter` | The design's parameter that is tried. Its name ends in `CLEARANCE`. |
+| `clearances` | In mm, tightest first. The piece with one dot has the first. |
+| `how` | A sentence for the user on how to try the pieces, from the script. |
+| `size` | `[x, y, z]` in mm. |
+| `checks` | As for `full`, without those that go by `EXPECT`. |
+| `preview` | Path of `out/fit-test/preview.png`. |
+
+`slice` with `"fit_test": true` slices it, as one filament with the design's own print settings, into `out/fit-test/<name>-fit-test.gcode.3mf`.
+
 ## Pointing at geometry
 
 Both operations refer to the last thing this worker built, by `live` or `full`.
@@ -507,6 +530,68 @@ What the app keeps of an added design is a folder that `slicer.Piece.read` reads
 | `bodies/1.stl`, … | Each body of a design in several colors, in the order of `bodies`, as a build leaves them in `out/bodies/`. |
 
 Nothing here sends a job to a printer. The file is the end of it.
+
+## The layers of a print
+
+The app shows a sliced file layer by layer. What it shows is read from the G-code in the file, which is what the printer gets, by a process of its own that is started when the layers are asked for and stopped once they are read:
+
+```
+<environment>/bin/python -I -m threedpo.layers
+```
+
+It speaks this protocol, with `ready`, `quit` and the errors as everywhere, and has one operation. It needs neither build123d nor Bambu Studio, so it starts at once, and it holds up neither a build nor a slice.
+
+### `layers`
+
+```json
+{"id": 1, "op": "layers", "file": "/exchange/tray.gcode.3mf", "out": "/exchange/layers.pklr"}
+```
+
+The app copies the sliced file to where the sandbox lets the process read it.
+
+| Reply field | |
+|---|---|
+| `layers` | How many layers there are. |
+| `lines` | How many lines of filament `out` has. |
+| `seconds` | How long it took. |
+
+The file is untrusted. Up to 1 GiB of G-code is unpacked, up to 20,000 layers are read, and a print that goes more than 1 m from the corner of the bed is refused. The error, of kind `request`, is a sentence for the person.
+
+An arc (`G2`, `G3`) becomes straight pieces within 0.01 mm of it, and corners less than 0.005 mm from a straight line are left out. What the printer does to change filament or to clean its nozzle is not in the file.
+
+At most 2,000,000 lines are written. For a print with more, these are left out, in turn, until the rest are few enough, and the header says so:
+
+1. Corners less than 0.03 mm from a straight line.
+2. The inner walls and infill of all but every second layer, or every third, up to every tenth: `insideEvery`.
+3. All but every so many whole layers, with those that stay drawn as high as those left out: `layersEvery`.
+
+### The `.pklr` format (version 1)
+
+`Core.PrintLayers` is the Swift reader, and `threedpo.layers` the Python writer. Little-endian binary:
+
+| offset | size | content |
+|---|---|---|
+| 0 | 4 | magic `PKLR` |
+| 4 | 4 | `u32` version, 1 |
+| 8 | 4 | `u32` H, byte length of the JSON header (padded with spaces to a multiple of 4) |
+| 12 | H | JSON header, UTF-8 |
+| 12 + H | 16 × `lineCount` | the lines, in the order they are printed |
+
+A line is a straight piece of filament:
+
+- `u16 × 4`: the x and y it goes from and the x and y it goes to, each `origin + value × unit`, in millimeters from the corner of the bed.
+- `u16` layer, 0-based, `u16` width and `u16` height, in thousandths of a millimeter.
+- `u8` kind: 0 an outside wall, 1 the rest of the outside, 2 an inner wall or infill, 3 a support, 4 the prime tower, 5 a brim or skirt.
+- `u8` filament, the 1-based slot.
+
+Header fields:
+
+- `layers`: `{z, start, count, changes, pause, supports}` for each layer. `z` is the height of its top. Its lines are `start … start + count`. `changes` lists the slots of the filaments changed to while it prints, `pause` says that the printer waits there for the person, and `supports` that some of it is a support.
+- `origin`, `unit`, `lineCount`.
+- `bounds`: the lowest and the highest x and y of everything.
+- `object`: the same for the outside walls alone, which is where the object and its copies stand. The app uses it to put the layers where the 3D view has the object.
+- `filaments`, `kinds`: what occurs.
+- `insideEvery`, `layersEvery`: 1, or how many layers there are to each one that has its insides, or anything.
 
 ## Model files
 

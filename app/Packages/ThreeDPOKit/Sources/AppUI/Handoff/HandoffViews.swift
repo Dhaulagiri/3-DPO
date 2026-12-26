@@ -79,7 +79,7 @@ struct HandoffRows: View {
     }
 }
 
-private struct OutcomeLine: View {
+struct OutcomeLine: View {
     let outcome: AppSetup.Outcome
     let name: String
 

@@ -18,6 +18,7 @@ struct FakeWorker {
         try Self.script.write(to: folder.appending(component: "worker.py"), atomically: true, encoding: .utf8)
         try ready.write(to: folder.appending(component: "ready.json"), atomically: true, encoding: .utf8)
         try MeshFixtures.box(size: [40, 20, 10]).data.write(to: folder.appending(component: "box.pkvm"))
+        try LayerFixtures.box(size: [4, 4, 1]).data.write(to: folder.appending(component: "box.pklr"))
     }
 
     var configuration: EngineConfiguration {
@@ -25,6 +26,7 @@ struct FakeWorker {
             python: URL(filePath: "/usr/bin/python3"),
             bambuStudio: folder.appending(component: "No Studio.app"), bambuConnect: folder.appending(component: "No Connect.app"))
         configuration.workerArguments = [folder.appending(component: "worker.py").path]
+        configuration.layerReaderArguments = configuration.workerArguments
         return configuration
     }
 
@@ -142,6 +144,12 @@ struct FakeWorker {
                         "openings": [{"axis": "z", "centre": [0, 0, 5], "diameter": 6.1}]}
             if op in ("scale", "add_base", "fit_to"):
                 return {"summary": "Did " + op + ".", "changed": True}
+            if op == "fit_test":
+                if r.get("around") == 9:
+                    return fail("build", "DesignError: fit_test.py, line 3: no")
+                shutil.copy(os.path.join(HERE, "box.pkvm"), r["mesh_out"])
+                return {"parameter": "LID_CLEARANCE", "clearances": [0.1, 0.15, 0.2, 0.25, 0.3], "how": "Try it.", "size": [92, 40, 6],
+                        "checks": [{"name": "valid solid", "status": "ok", "detail": "two"}], "preview": "/elsewhere/preview.png"}
             if op == "slice":
                 if r.get("plate") == 9:
                     return fail("slice", "T65535: the slicer was probably run inside a sandbox")
@@ -152,6 +160,13 @@ struct FakeWorker {
                         "plate": "Textured PEI Plate", "warning": "", "supports": "tree", "wall_seconds": 3,
                         "filaments": [{"slot": 1, "name": "PLA", "grams": 2.1, "metres": 0.68, "colour": None, "wasted_grams": 0.4}],
                         "filament_changes": 6, "wasted_grams": 0.4, "change_seconds": 550.5, "bodies": BODIES}
+            if op == "layers":
+                sliced = open(r["file"]).read()
+                misbehave(sliced)
+                if sliced == "empty":
+                    return fail("request", "The sliced file has no layers in it.")
+                shutil.copy(os.path.join(HERE, "worker.py" if sliced == "nonsense" else "box.pklr"), r["out"])
+                return {"layers": 5, "lines": 30, "seconds": 0.1}
             return fail("request", "no such operation")
 
         print(open(os.path.join(HERE, "ready.json")).read().strip(), flush=True)

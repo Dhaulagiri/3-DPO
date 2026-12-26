@@ -52,9 +52,14 @@ extension Session {
     /// read it, and the toolkit gives a new outline a new name.
     func keepOutlines(ticket: SerialWork.Ticket) {
         guard ticket.isCurrent else { return }
+        for (name, data) in outlinesInFolder() where package.sourceFile(name) == nil { package.setSourceFile(data, named: name) }
+    }
+
+    /// The outline files beside the code, those the document does not have yet included.
+    func outlinesInFolder() -> [(name: String, data: Data)] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.design.folder.path)) ?? []
-        for name in names.sorted() where name.hasSuffix(TraceResult.fileSuffix) && package.sourceFile(name) == nil {
-            if let data = Self.outline(at: folder.design.folder.appending(component: name)) { package.setSourceFile(data, named: name) }
+        return names.sorted().filter { $0.hasSuffix(TraceResult.fileSuffix) }.compactMap { name in
+            Self.outline(at: folder.design.folder.appending(component: name)).map { (name, $0) }
         }
     }
 
