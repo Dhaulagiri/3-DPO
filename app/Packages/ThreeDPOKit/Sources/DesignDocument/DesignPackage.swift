@@ -42,6 +42,11 @@ public final class DesignPackage {
     var previews: [Iteration.ID: Data] = [:]
     var darkPreviews: [Iteration.ID: Data] = [:]
     var sourceData: [String: Data] = [:]
+    /// The designs printed with this one, in the order they were added.
+    public internal(set) var added: [AddedDesign] = []
+    /// What is kept of each, by file name. One that was taken off the print stays here while the
+    /// document is open, so that undoing brings it back, and is not written.
+    var addedData: [AddedDesign.ID: [String: Data]] = [:]
     /// Kept as wrappers so that opening a document does not read its meshes.
     var cache: [Iteration.ID: [String: FileWrapper]] = [:]
     /// The tree that was last read or written, edited in place by `fileWrapper()`.
@@ -221,6 +226,24 @@ public final class DesignPackage {
         sourceAttribution = attribution
         onChange?(.details)
     }
+
+    // MARK: designs printed with this one
+
+    /// Keeps what is needed to print another design with this one, under the file names of
+    /// `AddedDesign.Kept`. It is in the document once `setAdded` lists the design, and what is kept
+    /// under one id never changes: a newer copy of the same design gets an id of its own.
+    public func keep(_ files: [String: Data], ofAdded id: AddedDesign.ID) {
+        if addedData[id] == nil { addedData[id] = files }
+    }
+
+    public func setAdded(_ designs: [AddedDesign]) {
+        guard added != designs else { return }
+        added = designs
+        onChange?(.details)
+    }
+
+    /// The files kept of an added design, by name. Empty if nothing is.
+    public func files(ofAdded id: AddedDesign.ID) -> [String: Data] { addedData[id] ?? [:] }
 
     /// The names of the files in `source/` that the design's code reads, without the attribution:
     /// an imported model's, and outlines traced from pictures.

@@ -173,6 +173,27 @@ enum Toolkit {
             let placement = try await engine.place(copies: 3, size: report.size, filaments: 2)
             #expect(placement == CopyPlacement(fits: placement.fits, offsets: [[0, 0], [0, 26], [0, 52]]) && placement.fits > 30)
             #expect(try await engine.slice(SliceRequest(copies: 3)).summary.copies == 3)
+
+            // Another design on the same bed, kept as the app keeps it: in a filament of its own, and in one it shares.
+            let kept = try Fixtures.temporaryFolder("kept")
+            defer { try? FileManager.default.removeItem(at: kept) }
+            try FileManager.default.copyItem(at: report.stl, to: kept.appending(component: AddedDesign.Kept.stl))
+            func keep(colour: String) throws {
+                try Data(#"{"name": "Lid", "filament": "Bambu PLA Basic", "colour": "\#(colour)", "bodies": []}"#.utf8).write(to: kept.appending(component: AddedDesign.Kept.piece))
+            }
+            let lid = PlacedWith(name: "Lid", size: report.size, copies: 2, filaments: [ProjectFilament(slot: 1, name: "Bambu PLA Basic", colour: "#00AA00")])
+            let bed = try await engine.place("Block", copies: 1, size: report.size, filaments: report.filaments, with: [lid])
+            #expect(bed.problem == nil && bed.own == CopyPlacement(fits: 1, offsets: [[0, 0]]))
+            #expect(bed.others.map(\.fits) == [2] && bed.others[0].offsets.allSatisfy { abs($0.x) >= 20 || abs($0.y) >= 20 }, "\(bed)")
+            try keep(colour: "#00AA00")
+            let together = try await engine.slice(SliceRequest(others: [SlicedWith(folder: kept, copies: 2)], title: "Block")).summary
+            #expect(together.others == [PrintedOther(name: "Lid", copies: 2)] && together.copies == 1)
+            #expect(together.filaments.map(\.colour) == ["#FFFFFF", "#0000FF", "#00AA00"])
+            try keep(colour: "#FFFFFF")
+            #expect(try await engine.slice(SliceRequest(others: [SlicedWith(folder: kept, copies: 1)])).summary.filaments.count == 2, "white is loaded once")
+
+            let many = PlacedWith(name: "Lid", size: [200, 200, 5], copies: 3, filaments: lid.filaments)
+            #expect(try await engine.place("Block", copies: 1, size: report.size, filaments: report.filaments, with: [many]).problem?.contains("“Lid”") == true)
         }
     }
 

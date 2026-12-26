@@ -35,6 +35,9 @@ public struct SessionEnvironment: Sendable {
     public var printNotes: @MainActor @Sendable (PrinterSettings) -> [PrintNote]
     /// The time of day, which turns are timed by.
     public var now: @Sendable () -> Date
+    /// Where the saved document of a design is now, by the design's own id, if the app knows of one.
+    /// Asked for to tell whether a design that was added to another's print has changed since.
+    public var findDesign: @MainActor @Sendable (UUID) -> URL?
 
     public init(
         agents: any AgentLauncher,
@@ -50,8 +53,10 @@ public struct SessionEnvironment: Sendable {
         designName: String = "part",
         filaments: @escaping @MainActor @Sendable () -> LoadedFilaments? = { nil },
         printNotes: @escaping @MainActor @Sendable (PrinterSettings) -> [PrintNote] = { _ in [] },
-        now: @escaping @Sendable () -> Date = { .now }
+        now: @escaping @Sendable () -> Date = { .now },
+        findDesign: @escaping @MainActor @Sendable (UUID) -> URL? = { _ in nil }
     ) {
+        self.findDesign = findDesign
         self.agents = agents
         self.makeEngine = makeEngine
         self.makeToolServer = makeToolServer

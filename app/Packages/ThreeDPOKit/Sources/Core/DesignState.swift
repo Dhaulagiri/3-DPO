@@ -113,6 +113,22 @@ public final class DesignState {
     /// Where they stand on the bed, for the part as it is now. `nil` for one copy, and until it is known.
     public var placement: CopyPlacement?
 
+    /// The other designs printed on the same bed, in the order they were added. This design is not
+    /// among them, and they are not edited here.
+    public var added: [AddedDesign] = []
+    /// What the 3D view draws of each.
+    public var addedMeshes: [AddedDesign.ID: ViewportMesh] = [:]
+    /// Where each of them stands, in the order of `added`. `nil` until it is known.
+    public var addedPlacement: [CopyPlacement]?
+    /// Why everything on the bed cannot be printed together as it is. Nothing is sliced while it is so.
+    public var bedProblem: String?
+    /// The added designs whose own documents have changed since they were added.
+    public var changedOriginals: Set<AddedDesign.ID> = []
+    /// Why the design last asked for was not added to the print.
+    public var addProblem: String?
+    /// The name of a design that is being added to the print.
+    public var adding: String?
+
     // MARK: what is happening
 
     public var activity: Activity
@@ -223,7 +239,7 @@ public final class DesignState {
 
     /// How many copies fit, if that is fewer than are asked for. Nothing is sliced while it is so.
     public var copiesThatFit: Int? {
-        guard copies > 1, let placement, placement.fits < copies else { return nil }
+        guard copies > 1, added.isEmpty, let placement, placement.fits < copies else { return nil }
         return placement.fits
     }
 
@@ -235,8 +251,26 @@ public final class DesignState {
 
     /// Whether one more copy can be added to the print.
     public var canAddCopy: Bool {
-        hasPart && !parametersLocked && buildError == nil && copies < CopyPlacement.most && placement.map { $0.fits > copies } ?? true
+        hasPart && !parametersLocked && buildError == nil && copies < CopyPlacement.most
+            && (added.isEmpty ? placement.map { $0.fits > copies } ?? true : bedProblem == nil)
     }
+
+    /// The added designs where they stand beside the part on screen. None beside an earlier
+    /// iteration, which is looked at by itself.
+    public var shownOthers: [StandingMesh] {
+        guard previewing == nil, let addedPlacement, addedPlacement.count == added.count else { return [] }
+        return zip(added, addedPlacement).compactMap { design, placement in
+            guard let mesh = addedMeshes[design.id], !placement.offsets.isEmpty else { return nil }
+            let colours = design.bodies.isEmpty ? [design.colour(ofBody: nil)] : design.bodies.map(\.colour)
+            return StandingMesh(mesh: mesh, offsets: placement.offsets, colours: colours)
+        }
+    }
+
+    /// Whether another design can be added to this one's print now.
+    public var canPrintWith: Bool { hasPart && !parametersLocked && buildError == nil && adding == nil }
+
+    /// How many objects the print makes: the copies of the design and of everything added.
+    public var objectsOnBed: Int { copies + added.map(\.count).reduce(0, +) }
 
     /// The value a parameter's control shows.
     public func value(of parameter: Parameter) -> ParameterValue {

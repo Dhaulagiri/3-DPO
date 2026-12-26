@@ -21,6 +21,8 @@ public enum DocumentType {
 ///       Session.json            the agent, its session id, the working folder
 ///                               and the window's arrangement                   source
 ///       source/                 an imported model and its attribution          source
+///       with/index.json         the designs printed with this one              source
+///       with/<id>/              what is kept of each to print it               source
 ///       cache/<id>/             view.pkvm, part.stl, part.step, report.json    regenerable
 ///       QuickLook/Preview.png   picture of the head, at a fixed path           regenerable
 ///
@@ -45,6 +47,11 @@ public enum PackageLayout {
     public static let source = "source"
     /// The attribution for whatever is in `source/`, as JSON.
     public static let sourceAttribution = "source/attribution.json"
+    /// Added after the first version of the layout, which passes over it: the designs printed
+    /// with this one, as `[AddedDesign]`.
+    public static let addedIndex = "with/index.json"
+    /// What is kept of one of them: the files `AddedDesign.Kept` names.
+    public static func added(_ id: UUID) -> String { "with/\(id.uuidString)" }
     public static let cache = "cache"
     public static let quickLookPreview = "QuickLook/Preview.png"
 

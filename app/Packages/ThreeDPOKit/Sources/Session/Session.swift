@@ -16,7 +16,7 @@ import Foundation
 ///
 /// The parts are in extensions: `Session+Turn` talks to the agent, `Session+Build` builds,
 /// slices and records, `Session+Parameters` handles the controls, `Session+Colours`
-/// what each body is printed in, `Session+Copies` how many are printed, `Session+Quality` the print quality, `Session+Selection` the
+/// what each body is printed in, `Session+Copies` how many are printed, `Session+PrintWith` what other designs are printed with it, `Session+Quality` the print quality, `Session+Selection` the
 /// clicked face, `Session+Pins` the pins of a request, `Session+History` going back, previews and
 /// undo, `Session+Files` the print file and imported models, and `Session+Mesh` measuring and
 /// changing an imported model.
@@ -122,6 +122,7 @@ public final class Session: DesignActions {
         state.designID = record.workingFolder
         state.chosenModel = record.models[record.agent]
         state.copies = record.copies
+        showAdded()
         if package.printerSettings == nil { package.setPrinterSettings(environment.template.printerSettings) }
         state.printer = PrinterSettings(toml: printerSettings())
         showSource()

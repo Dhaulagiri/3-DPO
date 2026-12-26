@@ -335,7 +335,7 @@ enum AgentText {
             "  quality:  \(summary.quality?.rawValue ?? "as the designer set it")",
             "  supports: \((summary.supports ?? .off).rawValue)",
             "  time:     \(summary.timeText)",
-            "  copies:   \(summary.copies ?? 1)",
+            "  copies:   \(summary.copies ?? 1)\(summary.othersText.map { ", \($0)" } ?? "")",
             "  filament: \(String(format: "%.1f g (%.2f m)", summary.grams, summary.metres)), \(summary.layers) layers",
         ]
         if summary.bodies?.isEmpty == false {
@@ -402,6 +402,17 @@ enum AgentText {
     static func copies(_ count: Int) -> String {
         "\(copiesPrefix) \(count == 1 ? "1 copy" : "\(count) copies, which the app lays out on the bed") of the design. The code stays one object, so do not add copies to it."
     }
+
+    static let printedWithPrefix = "Printed on the same bed as this design:"
+
+    /// The agent goes on editing this design only, and is told what else shares the bed with it.
+    static func printedWith(_ added: [AddedDesign]) -> String {
+        guard !added.isEmpty else { return "\(printedWithPrefix) nothing else now. The print is of this design alone." }
+        let list = added.map { "\($0.countText) (\($0.size.map(plainSize).joined(separator: " x ")) mm each)" }.joined(separator: "; ")
+        return "\(printedWithPrefix) \(list). These are other saved designs the user added in the app. They are not in this design’s code and you cannot change them, so do not add them to it. They are printed with this design’s printer, plate, print quality and supports, each in its own colors, and the print time and filament of a slice are for everything on the bed."
+    }
+
+    private static func plainSize(_ value: Double) -> String { String(format: "%g", (value * 10).rounded() / 10) }
 
     static let qualityPrefix = "The print quality of the design is now"
 

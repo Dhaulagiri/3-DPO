@@ -66,6 +66,9 @@ public protocol Engine: Sendable {
     /// Where copies of an object this size stand on the bed, and how many fit. `slice` puts them in
     /// the same places. `filaments` is how many it is printed in: more than one takes a prime tower.
     func place(copies: Int, size: [Double], filaments: Int) async throws -> CopyPlacement
+    /// Where the object and what is printed with it stand on one bed, and whether all of it can be
+    /// printed. `title` is what the object is called in a message; `filaments` what it is printed in.
+    func place(_ title: String, copies: Int, size: [Double], filaments: [ProjectFilament], with others: [PlacedWith]) async throws -> BedPlacement
 
     func slice(_ request: SliceRequest) async throws -> SliceResult
 
@@ -494,10 +497,17 @@ public struct SliceRequest: Hashable, Sendable {
     public var colourForSlot: [Int: String]
     /// How many of the design to print at once. A project is sliced in one copy.
     public var copies: Int
+    /// What else is printed in the same file. A project is sliced by itself.
+    public var others: [SlicedWith]
+    /// What the design is called in a message about what does not fit, and in the print file.
+    public var title: String?
 
     public init(
-        source: Source = .design, plate: Int? = nil, filamentForSlot: [Int: String] = [:], colourForSlot: [Int: String] = [:], copies: Int = 1
+        source: Source = .design, plate: Int? = nil, filamentForSlot: [Int: String] = [:], colourForSlot: [Int: String] = [:], copies: Int = 1,
+        others: [SlicedWith] = [], title: String? = nil
     ) {
+        self.others = others
+        self.title = title
         self.source = source
         self.plate = plate
         self.filamentForSlot = filamentForSlot

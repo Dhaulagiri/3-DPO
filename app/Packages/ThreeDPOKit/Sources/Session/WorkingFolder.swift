@@ -114,6 +114,24 @@ struct WorkingFolder: Sendable {
         return file
     }
 
+    /// Puts what the document keeps of the designs printed with this one where only the app writes,
+    /// each in a folder of its own as the toolkit reads it, and returns those folders in order.
+    func keep(added: [(id: UUID, files: [String: Data])]) throws -> [URL] {
+        let all = printFolder.appending(component: "with")
+        let wanted = Set(added.map(\.id.uuidString))
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: all.path)) ?? [] where !wanted.contains(name) {
+            try? FileManager.default.removeItem(at: all.appending(component: name))
+        }
+        return try added.map { id, files in
+            let target = all.appending(component: id.uuidString)
+            for (name, data) in files where name != AddedDesign.Kept.mesh {
+                let body = name.wholeMatch(of: /body-(\d+)\.stl/).flatMap { Int($0.1) }
+                try write(data, to: target.appending(path: body.map(AddedDesign.Kept.bodyPath) ?? name))
+            }
+            return target
+        }
+    }
+
     /// A file that already says the same is left alone, so that its date does not change.
     private func write(_ data: Data, to file: URL) throws {
         if (try? Data(contentsOf: file)) == data { return }

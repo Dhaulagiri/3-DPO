@@ -86,6 +86,11 @@ extension DesignPackage {
         if let attribution = sourceData.removeValue(forKey: PackageLayout.sourceAttribution.lastPathComponent) {
             sourceAttribution = try decode(SourceAttribution.self, attribution, from: PackageLayout.sourceAttribution)
         }
+        // A document from before designs could be printed together has none.
+        if root.child(PackageLayout.addedIndex) != nil {
+            added = try decode([AddedDesign].self, data(PackageLayout.addedIndex), from: PackageLayout.addedIndex)
+            for design in added { addedData[design.id] = try files(in: PackageLayout.added(design.id)) }
+        }
         tree = root
     }
 
@@ -106,6 +111,7 @@ extension DesignPackage {
         let index = try Self.encoder.encode(history)
         let conversation = try transcript.reduce(into: Data()) { $0 += try Self.lineEncoder.encode($1) + Data("\n".utf8) }
         let attribution = try sourceAttribution.map { try Self.encoder.encode($0) }
+        let addedIndex = try added.isEmpty ? nil : Self.encoder.encode(added)
 
         let root = tree ?? FileWrapper(directoryWithFileWrappers: [:])
         // These change under the same name, so they are always written. `FileWrapper` would
@@ -125,6 +131,7 @@ extension DesignPackage {
         where root.child(path)?.fileContents != data {
             root.put(data, at: path)
         }
+        writeAdded(addedIndex, to: root)
         writeCache(to: root)
         tree = root
         return root
@@ -137,6 +144,8 @@ extension DesignPackage {
         let copy = DesignPackage(code: code, printerSettings: printerSettings)
         copy.sourceAttribution = sourceAttribution
         copy.sourceData = sourceData
+        copy.added = added
+        copy.addedData = addedData.filter { id, _ in added.contains { $0.id == id } }
         let wrapper = try copy.fileWrapper()
         let picture = head == nil ? tree?.child(PackageLayout.quickLookPreview)?.fileContents : headPicture()
         wrapper.put(picture, at: PackageLayout.quickLookPreview)
@@ -170,6 +179,18 @@ extension DesignPackage {
         // keeps the one it came with.
         if history.isEmpty { return }
         root.put(headPicture(), at: PackageLayout.quickLookPreview)
+    }
+
+    /// What is kept of a design never changes under its id, so what is there already is left to be linked.
+    private func writeAdded(_ index: Data?, to root: FileWrapper) {
+        let folder = (PackageLayout.addedIndex as NSString).deletingLastPathComponent
+        guard let index else { return root.remove(folder) }
+        root.put(index, at: PackageLayout.addedIndex)
+        let names = Set(added.map(\.id.uuidString)).union([PackageLayout.addedIndex.lastPathComponent])
+        for name in root.folder(folder).children.keys where !names.contains(name) { root.folder(folder).remove(name) }
+        for design in added {
+            for (name, data) in addedData[design.id] ?? [:] { root.putIfAbsent(data, at: "\(PackageLayout.added(design.id))/\(name)") }
+        }
     }
 
     private func writeCache(to root: FileWrapper) {

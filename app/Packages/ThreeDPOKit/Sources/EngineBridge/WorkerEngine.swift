@@ -180,8 +180,20 @@ public actor WorkerEngine: Engine {
 
     public func place(copies: Int, size: [Double], filaments: Int) async throws -> CopyPlacement {
         let fields = designFields(["copies": .number(Double(copies)), "size": Self.json(size), "filaments": .number(Double(filaments))])
-        let reply = try await request(.place, fields, limit: configuration.timeLimits.quick, as: PlaceReply.self)
-        return CopyPlacement(fits: reply.fits, offsets: reply.offsets.compactMap { $0.count == 2 ? SIMD2($0[0], $0[1]) : nil })
+        return try await request(.place, fields, limit: configuration.timeLimits.quick, as: PlaceReply.self).placement
+    }
+
+    public func place(_ title: String, copies: Int, size: [Double], filaments: [ProjectFilament], with others: [PlacedWith]) async throws -> BedPlacement {
+        func json(_ filaments: [ProjectFilament]) -> JSONValue {
+            .array(filaments.map { .object(["name": .string($0.name), "colour": $0.colour.map(JSONValue.string) ?? .null]) })
+        }
+        let fields = designFields([
+            "title": .string(title), "copies": .number(Double(copies)), "size": Self.json(size), "filaments": json(filaments),
+            "with": .array(others.map {
+                .object(["name": .string($0.name), "size": Self.json($0.size), "copies": .number(Double($0.copies)), "filaments": json($0.filaments)])
+            }),
+        ])
+        return try await request(.place, fields, limit: configuration.timeLimits.quick, as: PlaceTogetherReply.self).placement
     }
 
     /// Slices `out/part.stl` as it is on disk, or a project. Finish the full build first: a build
@@ -197,6 +209,10 @@ public actor WorkerEngine: Engine {
                 Dictionary(uniqueKeysWithValues: request.colourForSlot.map { (String($0.key), .string($0.value)) }))
         }
         if request.copies > 1 { fields["copies"] = .number(Double(request.copies)) }
+        if !request.others.isEmpty {
+            fields["with"] = .array(request.others.map { .object(["folder": .string($0.folder.path), "copies": .number(Double($0.copies))]) })
+            fields["title"] = request.title.map(JSONValue.string)
+        }
         do {
             return try await slicer.request(.slice, fields, limit: configuration.timeLimits.slice, as: SliceReply.self).value.result
         } catch let reply as WorkerClient.ErrorReply where reply.kind == nil || reply.kind == "slice" {

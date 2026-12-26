@@ -35,6 +35,7 @@ public actor FakeEngine: Engine {
     /// Every slice that was asked for, in order.
     public private(set) var sliceRequests: [SliceRequest] = []
     private var fits = CopyPlacement.most
+    private var bedProblem: String?
     private var missingQualities: [PrintQuality: String] = [:]
     public private(set) var meshOperations: [MeshOperation] = []
     public private(set) var traces: [TraceRequest] = []
@@ -72,6 +73,9 @@ public actor FakeEngine: Engine {
 
     /// Has only so many copies fit on the bed, whatever their size.
     public func setCopiesThatFit(_ fits: Int) { self.fits = fits }
+
+    /// Has what is printed together not be printable, for this reason, or printable again with `nil`.
+    public func setBedProblem(_ problem: String?) { bedProblem = problem }
 
     /// Has the printer lack a print quality, and says why.
     public func setMissing(_ quality: PrintQuality, because problem: String) { missingQualities[quality] = problem }
@@ -129,6 +133,13 @@ public actor FakeEngine: Engine {
         try FileManager.default.createDirectory(at: design.outputFolder, withIntermediateDirectories: true)
         let stl = design.outputFolder.appending(component: "part.stl")
         try Data("solid fake\nendsolid fake\n".utf8).write(to: stl)
+        // Each body of a design in several colours, as the toolkit leaves them for the slicer.
+        let bodiesFolder = design.outputFolder.appending(component: "bodies")
+        try? FileManager.default.removeItem(at: bodiesFolder)
+        for (number, body) in colours().bodies.enumerated() {
+            try FileManager.default.createDirectory(at: bodiesFolder, withIntermediateDirectories: true)
+            try Data("solid \(body.label)\nendsolid \(body.label)\n".utf8).write(to: bodiesFolder.appending(component: "\(number + 1).stl"))
+        }
         var preview: URL?
         if options.renderPreview {
             preview = design.outputFolder.appending(component: "preview.png")
@@ -308,6 +319,39 @@ public actor FakeEngine: Engine {
         return CopyPlacement(fits: fits, offsets: (0..<min(copies, fits)).map { [Float(-$0) * (Float(size[0]) + 6), 0] })
     }
 
+    /// The object's copies as by themselves, and each of the others in a row to the right of it. They
+    /// fit while there are no more objects than copies fit.
+    public func place(_ title: String, copies: Int, size: [Double], filaments: [ProjectFilament], with others: [PlacedWith]) async throws -> BedPlacement {
+        calls.append("place")
+        var room = fits, edge = Float(size[0]) / 2
+        func take(_ count: Int) -> Int {
+            defer { room -= min(count, room) }
+            return min(count, room)
+        }
+        let own = take(copies)
+        var problem = bedProblem ?? (own < copies ? "Only \(own) of the \(copies) copies of “\(title)” fit on the bed with the rest." : nil)
+        let placed = others.map { other in
+            let fitting = take(other.copies), width = Float(other.size[0])
+            if fitting < other.copies, problem == nil { problem = "“\(other.name)” does not fit on the bed with the rest." }
+            let offsets = (0..<fitting).map { _ in
+                defer { edge += width + 6 }
+                return SIMD2<Float>(edge + 6 + width / 2, 0)
+            }
+            return CopyPlacement(fits: fitting, offsets: offsets)
+        }
+        return BedPlacement(
+            own: CopyPlacement(fits: own, offsets: (0..<own).map { [Float(-$0) * (Float(size[0]) + 6), 0] }), others: placed, problem: problem)
+    }
+
+    /// What the app keeps of an added design, as the toolkit reads it.
+    private struct KeptPiece: Decodable {
+        struct Body: Decodable { var label: String; var colour: String?; var filament: String? }
+        var name: String
+        var filament: String
+        var colour: String?
+        var bodies: [Body]?
+    }
+
     public func slice(_ request: SliceRequest) async throws -> SliceResult {
         calls.append("slice")
         sliceRequests.append(request)
@@ -316,7 +360,24 @@ public actor FakeEngine: Engine {
             throw EngineError.sliceFailed(message: "the design has not been built, or its checks failed")
         }
         if request.copies > fits { throw EngineError.sliceFailed(message: "Only \(fits) of the \(request.copies) copies fit on the bed.") }
-        let volume = Self.size(from: Self.numbers(in: code())).reduce(1, *) * Double(request.copies)
+        if let bedProblem, !request.others.isEmpty { throw EngineError.sliceFailed(message: bedProblem) }
+        // Like the toolkit, it reads what is kept of each added design from the folder it is given.
+        var others: [PrintedOther] = [], othersFilaments: [ProjectFilament] = []
+        for other in request.others {
+            guard let kept = try? JSONDecoder().decode(KeptPiece.self, from: Data(contentsOf: other.folder.appending(component: AddedDesign.Kept.piece))) else {
+                throw EngineError.sliceFailed(message: "What is kept of a design added to this print cannot be read.")
+            }
+            let bodies = kept.bodies.flatMap { $0.isEmpty ? nil : $0 }
+            let files = bodies.map { $0.indices.map { AddedDesign.Kept.bodyPath($0 + 1) } } ?? [AddedDesign.Kept.stl]
+            guard files.allSatisfy({ FileManager.default.fileExists(atPath: other.folder.appending(path: $0).path) }) else {
+                throw EngineError.sliceFailed(message: "What is kept of “\(kept.name)” is incomplete. Remove it from the print and add it again.")
+            }
+            others.append(PrintedOther(name: kept.name, copies: other.copies))
+            othersFilaments += bodies.map { $0.map { ProjectFilament(slot: 0, name: $0.filament ?? kept.filament, colour: $0.colour) } }
+                ?? [ProjectFilament(slot: 0, name: kept.filament, colour: kept.colour)]
+        }
+        // An added design counts as a small block of each.
+        let volume = Self.size(from: Self.numbers(in: code())).reduce(1, *) * Double(request.copies) + Double(others.map(\.copies).reduce(0, +)) * 1000
         // Like the toolkit, it reads the choice from the design's folder, and a project has its own.
         var supports = projectSupports
         var offer: QualityOffer?
@@ -334,10 +395,14 @@ public actor FakeEngine: Engine {
         try Data("fake sliced file".utf8).write(to: file)
         // What two colours cost: grams of each wasted at every change of filament.
         // A project uses every slot it has, in the colour and the filament asked for or else its own.
-        let (bodies, wanted) = if case .design = request.source { colours() } else {
+        var (bodies, wanted) = if case .design = request.source { colours() } else {
             ([DesignBody](), (importDetails.project?.filaments ?? []).map {
                 ProjectFilament(slot: $0.slot, name: request.filamentForSlot[$0.slot] ?? $0.name, colour: request.colourForSlot[$0.slot] ?? $0.colour)
             })
+        }
+        // The same filament in the same colour is loaded once.
+        for filament in othersFilaments where !wanted.contains(where: { $0.name == filament.name && $0.colour == filament.colour }) {
+            wanted.append(ProjectFilament(slot: wanted.count + 1, name: filament.name, colour: filament.colour))
         }
         let several = wanted.count > 1, alone = request.source == .design ? nil : wanted.first
         let filaments = several
@@ -346,7 +411,7 @@ public actor FakeEngine: Engine {
         let summary = SliceSummary(
             seconds: (300 + volume * 0.4 * solid * 0.2 / layer).rounded(), grams: filaments.map(\.grams).reduce(0, +), metres: metres, layers: Int((Self.size(from: Self.numbers(in: code()))[2] / layer).rounded()),
             presets: SlicePresets(machine: "Bambu Lab P2S 0.4 nozzle", process: "0.20mm Standard @BBL P2S", plate: "Textured PEI Plate"),
-            filaments: filaments, supports: supports, filamentChanges: several ? 2 : 0, wastedGrams: several ? 2 : 0, changeSeconds: several ? 200 : 0, bodies: bodies, copies: request.copies, quality: offer?.quality)
+            filaments: filaments, supports: supports, filamentChanges: several ? 2 : 0, wastedGrams: several ? 2 : 0, changeSeconds: several ? 200 : 0, bodies: bodies, copies: request.copies, quality: offer?.quality, others: others.isEmpty ? nil : others)
         return SliceResult(summary: summary, file: file)
     }
 
@@ -379,7 +444,7 @@ public actor FakeEngine: Engine {
     /// Which filament each body is in, worked out as the toolkit does it.
     private func colours() -> (bodies: [DesignBody], filaments: [ProjectFilament]) {
         let settings = settings(), usual = settings?.filament ?? "Bambu PLA Basic"
-        guard isColoured || code().contains(Self.coloursMarker) else { return ([], [ProjectFilament(slot: 1, name: usual)]) }
+        guard isColoured || code().contains(Self.coloursMarker) else { return ([], [ProjectFilament(slot: 1, name: usual, colour: settings?.colour)]) }
         var filaments: [ProjectFilament] = []
         let bodies = [("block", "#FFFFFF"), ("lid", "#FF0000")].map { label, designs in
             let choice = settings?.bodies[label], name = choice?.filament ?? usual, colour = choice?.colour ?? designs

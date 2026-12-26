@@ -44,6 +44,10 @@ public final class RecordingDesignActions: DesignActions {
         case setPartColour(String?)
         case setProjectSlot(Int, BodyChoice)
         case setCopies(Int)
+        case printWith(URL)
+        case setCount(Int, AddedDesign.ID)
+        case removeFromPrint(AddedDesign.ID)
+        case updateAdded(AddedDesign.ID)
         case pasteCopy
     }
 
@@ -73,6 +77,10 @@ public final class RecordingDesignActions: DesignActions {
     public func setPartColour(_ colour: String?) { calls.append(.setPartColour(colour)) }
     public func setProjectSlot(_ slot: Int, to choice: BodyChoice) { calls.append(.setProjectSlot(slot, choice)) }
     public func setCopies(_ count: Int) { calls.append(.setCopies(count)) }
+    public func printWith(_ document: URL) { calls.append(.printWith(document)) }
+    public func setCount(_ count: Int, ofAdded id: AddedDesign.ID) { calls.append(.setCount(count, id)) }
+    public func removeFromPrint(_ id: AddedDesign.ID) { calls.append(.removeFromPrint(id)) }
+    public func updateAdded(_ id: AddedDesign.ID) { calls.append(.updateAdded(id)) }
     public func pasteCopy() { calls.append(.pasteCopy) }
 }
 

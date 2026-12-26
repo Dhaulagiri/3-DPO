@@ -84,6 +84,19 @@ public protocol DesignActions: AnyObject {
     func setCopies(_ count: Int)
     /// Prints one more of the design than now, for a copy that was pasted. As `setCopies` otherwise.
     func pasteCopy()
+    /// Adds another saved design to this one's print, from its document. What is needed to print it
+    /// is kept in this document; its conversation and history are not. Everything is printed with
+    /// this design's printer, plate, print quality and supports, and the added design keeps its own
+    /// colors. Saved with the design; one undo step and not an iteration. If it cannot be added,
+    /// `DesignState.addProblem` says why. Ignored while `canPrintWith` is false.
+    func printWith(_ document: URL)
+    /// Chooses how many of an added design are printed. One undo step. Ignored while `parametersLocked` is true.
+    func setCount(_ count: Int, ofAdded id: AddedDesign.ID)
+    /// Takes an added design off this one's print. One undo step. Ignored while `parametersLocked` is true.
+    func removeFromPrint(_ id: AddedDesign.ID)
+    /// Takes an added design again from its own document, which has changed since. One undo step.
+    /// Ignored unless `DesignState.changedOriginals` has it.
+    func updateAdded(_ id: AddedDesign.ID)
 }
 
 /// What the prompt field sends.

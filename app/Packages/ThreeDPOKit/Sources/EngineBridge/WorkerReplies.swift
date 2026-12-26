@@ -188,6 +188,21 @@ struct MeshChangeReply: Decodable, Sendable {
 struct PlaceReply: Decodable, Sendable {
     var fits: Int
     var offsets: [[Float]]
+
+    var placement: CopyPlacement {
+        CopyPlacement(fits: fits, offsets: offsets.compactMap { $0.count == 2 ? SIMD2($0[0], $0[1]) : nil })
+    }
+}
+
+struct PlaceTogetherReply: Decodable, Sendable {
+    var fits: Int
+    var offsets: [[Float]]
+    var with: [PlaceReply]
+    var problem: String
+
+    var placement: BedPlacement {
+        BedPlacement(own: PlaceReply(fits: fits, offsets: offsets).placement, others: with.map(\.placement), problem: problem.isEmpty ? nil : problem)
+    }
 }
 
 struct SliceReply: Decodable, Sendable {
@@ -208,6 +223,7 @@ struct SliceReply: Decodable, Sendable {
     var bodies: [DesignBody]?
     var copies: Int?
     var quality: PrintQuality?
+    var with: [PrintedOther]?
 
     var result: SliceResult {
         SliceResult(
@@ -215,7 +231,7 @@ struct SliceReply: Decodable, Sendable {
                 seconds: seconds, grams: grams, metres: metres, layers: layers,
                 presets: SlicePresets(machine: machine, process: process, plate: plate),
                 warning: abbreviatingHome(warning), filaments: filaments, supports: supports,
-                filamentChanges: filament_changes, wastedGrams: wasted_grams, changeSeconds: change_seconds, bodies: bodies, copies: copies, quality: quality),
+                filamentChanges: filament_changes, wastedGrams: wasted_grams, changeSeconds: change_seconds, bodies: bodies, copies: copies, quality: quality, others: with.flatMap { $0.isEmpty ? nil : $0 }),
             file: URL(filePath: file))
     }
 }

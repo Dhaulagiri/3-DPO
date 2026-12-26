@@ -313,10 +313,16 @@ extension SliceSummary {
     /// "4 copies", or `nil` for one.
     public var copiesText: String? { copies.flatMap { $0 > 1 ? "\($0) copies" : nil } }
 
+    /// "with Lid and 2 of Clip", or `nil` when the print is of the design alone.
+    public var othersText: String? {
+        guard let others, !others.isEmpty else { return nil }
+        return "with " + ListFormatter.localizedString(byJoining: others.map { $0.copies == 1 ? $0.name : "\($0.copies) of \($0.name)" })
+    }
+
     /// The print in one line: "49 min · 36.2 g · 39.1 ft", and "· 4 copies" and "· with supports" if
     /// it has them, so that it is plain why the figures went up.
     public func figures(in units: DisplayUnits, locale: Locale = .current) -> String {
-        [timeText, gramsText, units.filamentLengthText(metres: metres, locale: locale), copiesText, hasSupports ? "with supports" : nil]
+        [timeText, gramsText, units.filamentLengthText(metres: metres, locale: locale), copiesText, othersText, hasSupports ? "with supports" : nil]
             .compactMap(\.self).joined(separator: " · ")
     }
 }

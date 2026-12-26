@@ -234,6 +234,8 @@ public struct SliceSummary: Codable, Hashable, Sendable {
     /// How many of the design the print makes. The figures are for all of them. `nil` in a design
     /// saved before there could be more than one.
     public var copies: Int?
+    /// The other designs the print makes too. `nil` or empty when there are none.
+    public var others: [PrintedOther]?
     /// The print quality it was sliced with. `nil` for a project sliced with its designer's settings, and
     /// in a design saved before there was a choice.
     public var quality: PrintQuality?
@@ -242,8 +244,9 @@ public struct SliceSummary: Codable, Hashable, Sendable {
         seconds: Double, grams: Double, metres: Double, layers: Int, presets: SlicePresets,
         warning: String = "", filaments: [FilamentUsage] = [], supports: Supports? = .off,
         filamentChanges: Int? = nil, wastedGrams: Double? = nil, changeSeconds: Double? = nil, bodies: [DesignBody]? = nil, copies: Int? = nil,
-        quality: PrintQuality? = nil
+        quality: PrintQuality? = nil, others: [PrintedOther]? = nil
     ) {
+        self.others = others
         self.seconds = seconds
         self.grams = grams
         self.metres = metres

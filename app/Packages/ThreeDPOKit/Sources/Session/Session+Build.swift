@@ -125,16 +125,16 @@ extension Session {
         guard slicing == nil else { return }
         showProjectPrint()
         // Fewer than were asked for are never sliced in their place.
-        guard !isProjectChoiceDue, state.copiesThatFit == nil else { return rest() }
+        guard !isProjectChoiceDue, state.copiesThatFit == nil, state.bedProblem == nil else { return rest() }
         guard let engine, let built, let report = built.report, !report.checksFailed, sliced?.hash != built.hash else {
             return rest()
         }
-        let hash = built.hash, generation = sliceGeneration
+        let hash = built.hash, generation = sliceGeneration, others = printedOthers
         let request: SliceRequest
         do {
             request = try sliceRequest()
         } catch {
-            sliceFailed("the project could not be read (\(error.localizedDescription))")
+            sliceFailed("what is to be sliced could not be written out (\(error.localizedDescription))")
             return rest()
         }
         sliceError = nil
@@ -146,11 +146,11 @@ extension Session {
             } catch {
                 outcome = .failure(error)
             }
-            self?.sliceEnded(outcome, of: hash, from: request.source, stopped: Task.isCancelled || self?.sliceGeneration != generation)
+            self?.sliceEnded(outcome, of: hash, from: request.source, with: others, stopped: Task.isCancelled || self?.sliceGeneration != generation)
         }
     }
 
-    private func sliceEnded(_ outcome: Result<SliceResult, any Error>, of hash: String, from source: SliceRequest.Source, stopped: Bool) {
+    private func sliceEnded(_ outcome: Result<SliceResult, any Error>, of hash: String, from source: SliceRequest.Source, with others: [PrintedOther]?, stopped: Bool) {
         slicing = nil
         switch outcome {
         case .success(var result) where !stopped && built?.hash == hash:
@@ -162,6 +162,8 @@ extension Session {
                 sliceFailed("the sliced file could not be kept (\(error.localizedDescription))")
                 break
             }
+            // Which copy of each added design it printed, which the slicer does not say.
+            result.summary.others = others
             sliced = Sliced(hash: hash, result: result)
             state.sliceSummary = result.summary
             state.sliceIsCurrent = true
@@ -331,7 +333,10 @@ extension Session {
                 return ToolResult(isError: true, text: text + "\nnot sliced: the user has first to choose, in the app, whose print settings to use for this project.")
             }
             if let copiesProblem {
-                return ToolResult(isError: true, text: text + "\nnot sliced: \(copiesProblem). The user chose that number in the app, and only they can change it, under Copies.")
+                let whose = state.added.isEmpty
+                    ? "The user chose that number in the app, and only they can change it, under Copies."
+                    : "The user chose in the app what is printed together, and only they can change it, under Print."
+                return ToolResult(isError: true, text: text + "\nnot sliced: \(copiesProblem). \(whose)")
             }
             await self.slicing?.value
             if let sliced, sliced.hash == built?.hash {

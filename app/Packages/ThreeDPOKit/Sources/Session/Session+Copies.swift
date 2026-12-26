@@ -1,7 +1,8 @@
 import Core
 import Foundation
 
-// How many of the design are printed at once. The count is the app's: the code stays one object, and
+// How many of the design are printed at once. What else is printed with it is in Session+PrintWith.
+// The count is the app's: the code stays one object, and
 // a change to it is a change to every copy.
 extension Session {
     // MARK: DesignActions
@@ -49,6 +50,11 @@ extension Session {
             }
             rest()
         }
+        sliceWhenStill()
+    }
+
+    /// Slices once what is on the bed has been left alone for a moment.
+    func sliceWhenStill() {
         copiesTimer?.cancel()
         copiesTimer = Task { [weak self, pause = environment.tweakPause] in
             try? await Task.sleep(for: pause)
@@ -68,6 +74,19 @@ extension Session {
     /// Asks where the copies of a part this size stand, before the part is shown. One copy stands
     /// where it is modeled, so nothing is asked.
     func placeCopies(ofSize size: [Double]) async {
+        if !package.added.isEmpty, let engine {
+            // Told what each is printed in, because a filament that two of them share is loaded once.
+            let designs = package.added
+            let bed = try? await engine.place(
+                state.title, copies: record.copies, size: size, filaments: built?.report?.filaments ?? [], with: designs.map(PlacedWith.init))
+            guard package.added == designs else { return }
+            if state.placement != bed?.own { state.placement = bed?.own }
+            if state.addedPlacement != bed?.others { state.addedPlacement = bed?.others }
+            if state.bedProblem != bed?.problem { state.bedProblem = bed?.problem }
+            return
+        }
+        if state.addedPlacement != nil { state.addedPlacement = nil }
+        if state.bedProblem != nil { state.bedProblem = nil }
         guard record.copies > 1, let engine else {
             if state.placement != nil { state.placement = nil }
             return
@@ -81,6 +100,7 @@ extension Session {
 
     /// Why the copies are not sliced, in words for the status line and for the agent.
     var copiesProblem: String? {
-        state.copiesThatFit.map { "Only \($0) of \(state.copies) copies fit on the bed" }
+        // A sentence of the toolkit's, which ends in a full stop that a status line does not.
+        state.bedProblem.map { Words.shortened($0.hasSuffix(".") ? String($0.dropLast()) : $0) } ?? state.copiesThatFit.map { "Only \($0) of \(state.copies) copies fit on the bed" }
     }
 }

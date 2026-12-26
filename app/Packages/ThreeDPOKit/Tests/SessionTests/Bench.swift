@@ -20,6 +20,8 @@ final class Bench {
     /// How many times the session said the document should be saved.
     private(set) var changes = 0
     private(set) var titles: [String] = []
+    /// Where the app would find each saved design, by its id. See `saved(as:)`.
+    let known = KnownDesigns()
 
     var state: DesignState { session.state }
     var package: DesignPackage { session.package }
@@ -60,6 +62,7 @@ final class Bench {
         environment.now = now
         environment.effort = effort
         environment.printNotes = { printNotes.relevant(to: $0) }
+        environment.findDesign = { [known] in known.files[$0] }
         self.environment = environment
         undo = UndoManager()
         session = Session(package: package ?? Session.newDesign(in: environment), record: record, undoManager: undo, environment: environment)
@@ -102,6 +105,18 @@ final class Bench {
         let launcher = ScriptedAgentLauncher(try fixtures.map(Fixtures.scriptedSession) + scripts)
         let package = try DesignPackage(fileWrapper: FileWrapper(url: file, options: .immediate))
         return try Bench(folder: folder, launcher: launcher, agents: agents?(launcher), units: units, package: package, record: record)
+    }
+
+    /// Saves the document under a name, as the app does, and leaves it open.
+    func saved(as name: String) async throws -> URL {
+        try await settle()
+        let file = folder.appending(component: "\(name).3dpo")
+        // With its history, written apart from the live tree, which stays this document's own.
+        let whole = try DesignPackage(fileWrapper: FileWrapper(serializedRepresentation: try #require(package.fileWrapper().serializedRepresentation))!).fileWrapper()
+        whole.addRegularFile(withContents: try JSONEncoder().encode(session.record), preferredFilename: PackageLayout.session)
+        try? FileManager.default.removeItem(at: file)
+        try whole.write(to: file, options: .atomic, originalContentsURL: nil)
+        return file
     }
 
     // MARK: driving it
@@ -181,6 +196,11 @@ final class Bench {
 
     nonisolated static let onePixel = Data(base64Encoded:
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")!
+}
+
+/// The saved designs an app would know of.
+@MainActor final class KnownDesigns: Sendable {
+    var files: [UUID: URL] = [:]
 }
 
 /// The engines a session made, for a test to look at. The first is the design's own; a second
@@ -282,6 +302,9 @@ actor FaceEngine: Engine {
     func trace(_ request: TraceRequest) async throws -> TraceResult { try await fake.trace(request) }
     func place(copies: Int, size: [Double], filaments: Int) async throws -> CopyPlacement {
         try await fake.place(copies: copies, size: size, filaments: filaments)
+    }
+    func place(_ title: String, copies: Int, size: [Double], filaments: [ProjectFilament], with others: [PlacedWith]) async throws -> BedPlacement {
+        try await fake.place(title, copies: copies, size: size, filaments: filaments, with: others)
     }
     func slice(_ request: SliceRequest) async throws -> SliceResult { try await fake.slice(request) }
     func help(for name: String) async throws -> String { try await fake.help(for: name) }
