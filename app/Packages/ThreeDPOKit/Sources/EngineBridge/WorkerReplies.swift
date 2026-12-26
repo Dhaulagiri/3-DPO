@@ -137,6 +137,7 @@ struct ImportReply: Decodable, Sendable {
     var attribution: Attribution?
     var description: String?
     var project: ProjectInfo?
+    var plate: Int?
 
     var result: MeshImport {
         MeshImport(
@@ -147,7 +148,7 @@ struct ImportReply: Decodable, Sendable {
                     title: $0.title, designer: $0.designer, profileAuthor: $0.profile_author, licence: $0.licence,
                     fileIDs: SourceFileIDs(designModelID: $0.design_model_id, designProfileID: $0.design_profile_id))
             },
-            descriptionText: description, project: project)
+            descriptionText: description, project: project, plate: plate)
     }
 }
 

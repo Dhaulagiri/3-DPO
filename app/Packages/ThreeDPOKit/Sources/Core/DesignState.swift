@@ -84,6 +84,8 @@ public final class DesignState {
     /// Set while the part is an imported project as it came, which can be printed with its
     /// designer's settings or with the app's.
     public var projectPrint: ProjectPrint?
+    /// Set for an imported project with more than one plate: the part is one of them.
+    public var plateChoice: PlateChoice?
     /// The last measurement of an imported model. `nil` once the part has changed since.
     public var measurement: MeshMeasurement?
 
@@ -130,6 +132,7 @@ public final class DesignState {
         source: SourceAttribution? = nil,
         sourceTerms: LicenceTerms? = nil,
         projectPrint: ProjectPrint? = nil,
+        plateChoice: PlateChoice? = nil,
         measurement: MeshMeasurement? = nil,
         printer: PrinterSettings? = nil,
         activity: Activity = .idle,
@@ -163,6 +166,7 @@ public final class DesignState {
         self.source = source
         self.sourceTerms = sourceTerms
         self.projectPrint = projectPrint
+        self.plateChoice = plateChoice
         self.measurement = measurement
         self.printer = printer
         self.activity = activity

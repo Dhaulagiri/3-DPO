@@ -209,20 +209,28 @@ public actor FakeEngine: Engine {
         return face
     }
 
-    public func importMesh(from file: URL) async throws -> MeshImport {
+    /// Plate 1 of a project is 30 mm long, and each plate after it 10 mm longer.
+    public func importMesh(from file: URL, plate: Int?) async throws -> MeshImport {
         calls.append("import")
-        let size: [Double] = [30, 20, 10]
+        let plates = importDetails.project?.plates.count ?? 1
+        if let plate, !(1...plates).contains(plate) {
+            throw EngineError.requestFailed(message: "There is no plate \(plate). The file has \(plates).")
+        }
+        let chosen = plates > 1 ? plate ?? 1 : nil
+        let mesh = (chosen ?? 1) == 1 ? "source.stl" : "source-plate-\(chosen!).stl"
+        let length = 30 + 10 * ((chosen ?? 1) - 1)
+        let size: [Double] = [Double(length), 20, 10]
         try FileManager.default.createDirectory(at: design.folder, withIntermediateDirectories: true)
-        try "\(Self.importedMarker) \(file.lastPathComponent)\nLENGTH = 30\nWIDTH = 20\nHEIGHT = 10\n"
+        try "\(Self.importedMarker) \(file.lastPathComponent), loads \(mesh)\nLENGTH = \(length)\nWIDTH = 20\nHEIGHT = 10\n"
             .write(to: design.script, atomically: true, encoding: .utf8)
-        try Data("solid fake\nendsolid fake\n".utf8).write(to: design.folder.appending(component: "source.stl"))
+        try Data("solid fake\nendsolid fake\n".utf8).write(to: design.folder.appending(component: mesh))
         if importDetails.project != nil {
             let project = design.folder.appending(components: "source", "model.3mf")
             try FileManager.default.createDirectory(at: project.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data("fake project".utf8).write(to: project)
         }
         return MeshImport(triangles: 12, size: size, volume: size.reduce(1, *), attribution: importDetails.attribution,
-                          descriptionText: importDetails.description, project: importDetails.project)
+                          descriptionText: importDetails.description, project: importDetails.project, plate: chosen)
     }
 
     public func meshOperation(_ operation: MeshOperation) async throws -> MeshOperationResult {

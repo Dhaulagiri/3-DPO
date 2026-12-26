@@ -40,7 +40,10 @@ def _fields(*needed: str):
 
 
 def _import(request: dict) -> dict:
-    return import_mesh(Path(request["source"]), Path(request["workdir"]), str(request["name"]))
+    plate = request.get("plate")
+    if plate is not None and (isinstance(plate, bool) or not isinstance(plate, int)):
+        raise RequestError("`plate` must be a whole number.")
+    return import_mesh(Path(request["source"]), Path(request["workdir"]), str(request["name"]), plate)
 
 
 def _measure(request: dict) -> dict:

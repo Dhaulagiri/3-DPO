@@ -550,6 +550,18 @@ public struct ProjectPrint: Hashable, Sendable {
     }
 }
 
+/// The plates of an imported project, and which of them the part is.
+public struct PlateChoice: Hashable, Sendable {
+    public var plates: [ProjectPlate]
+    /// Counted from 1, as the slicer counts plates.
+    public var current: Int
+
+    public init(plates: [ProjectPlate], current: Int) {
+        self.plates = plates
+        self.current = current
+    }
+}
+
 /// The ids a model file carries for its design and print profile. People's user ids are also in
 /// such files and are deliberately not kept.
 public struct SourceFileIDs: Codable, Hashable, Sendable {

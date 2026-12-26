@@ -390,8 +390,18 @@ public final class Session: DesignActions {
 enum ImportedFiles {
     static let mesh = "source.stl"
     static let project = "model.3mf"
+
+    /// Each plate of a project under a name of its own, as the toolkit writes it, so that taking
+    /// another plate leaves what earlier iterations load as it was.
+    static func mesh(plate: Int?) -> String { (plate ?? 1) == 1 ? mesh : "source-plate-\(plate ?? 1).stl" }
+
     /// Outlines traced from pictures are kept beside these, under names of their own.
-    static let models = [mesh, project]
+    static func isModel(_ name: String) -> Bool { name == mesh || name == project || name.wholeMatch(of: /source-plate-\d+\.stl/) != nil }
+
+    /// Which plate of a project the code loads: plate 1 is in the file without a plate's number.
+    static func plate(loadedBy code: String) -> Int {
+        code.firstMatch(of: /source-plate-(\d+)\.stl/).flatMap { Int($0.1) } ?? 1
+    }
 
     /// A stored file's path under the design's folder.
     static func path(of name: String) -> String { name == project ? "source/\(name)" : name }

@@ -113,7 +113,7 @@ extension Session {
 
     /// An iteration's print figures, unless they are for a printer the design is no longer for.
     func figures(of iteration: Iteration) -> SliceSummary? {
-        let asDesigned = projectChoice == .designers && iteration.codeHash == importedHash
+        let asDesigned = projectChoice == .designers && importedHashes.contains(iteration.codeHash)
         guard let slice = iteration.metrics?.slice, printer?.made(slice, asDesigned: asDesigned) ?? true else { return nil }
         return slice
     }
@@ -132,7 +132,7 @@ extension Session {
             guard let engine, ticket.isCurrent else { return }
             // The design's code loads its model by a fixed name. A second model under that name
             // would change what the earlier iterations build.
-            guard !package.sourceFileNames.contains(where: ImportedFiles.models.contains) else {
+            guard !package.sourceFileNames.contains(where: ImportedFiles.isModel) else {
                 log(.note("This design already has an imported model, and nothing was changed. To work on another one, choose New in the File menu and drop it there."))
                 return
             }
@@ -174,7 +174,7 @@ extension Session {
     /// `nil` if the ticket is no longer current, and then nothing is kept.
     private func keepModel(_ imported: MeshImport, ticket: SerialWork.Ticket) -> SourceAttribution? {
         guard ticket.isCurrent else { return nil }
-        for stored in [ImportedFiles.mesh, ImportedFiles.project] {
+        for stored in [ImportedFiles.mesh(plate: imported.plate), ImportedFiles.project] {
             let written = folder.design.folder.appending(path: ImportedFiles.path(of: stored))
             if let data = try? Data(contentsOf: written) { package.setSourceFile(data, named: stored) }
         }
@@ -202,22 +202,63 @@ extension Session {
         state.sourceTerms = package.sourceAttribution.map { LicenceRules.terms(for: $0.licence) }
     }
 
+    // MARK: plates
+
+    /// Which plate of the imported project the part is. Plate 1 unless the code loads another.
+    private var plate: Int { ImportedFiles.plate(loadedBy: package.code) }
+
+    private func showPlates() {
+        let plates = package.sourceAttribution?.project?.plates ?? []
+        let choice = plates.count > 1 && package.sourceFileNames.contains(ImportedFiles.project) ? PlateChoice(plates: plates, current: plate) : nil
+        if state.plateChoice != choice { state.plateChoice = choice }
+    }
+
+    /// The part becomes the objects on another plate of the project, as an iteration of its own.
+    /// Whatever was changed in the part before is left in the earlier iterations.
+    public func choosePlate(_ plate: Int) {
+        guard !state.parametersLocked, !isClosed, let choice = state.plateChoice, choice.current != plate,
+              choice.plates.contains(where: { $0.index == plate }) else { return }
+        commitTweakNow()
+        work.add { [self] ticket in
+            await prepare()
+            endPreview()
+            guard let engine, ticket.isCurrent, let project = package.sourceFile(ImportedFiles.project) else { return }
+            await stopSlicing()
+            state.pendingValues = [:]
+            state.failedValue = nil
+            state.activity = Activity(.building, "Reading plate \(plate)…")
+            let imported: MeshImport
+            do {
+                imported = try await engine.importMesh(from: try folder.keep(project: project), plate: plate)
+            } catch {
+                try? folder.write(code: package.code)
+                return fail("Plate \(plate) could not be opened: \(error.localizedDescription)", status: "The plate could not be opened")
+            }
+            guard keepModel(imported, ticket: ticket) != nil else { return }
+            record.tweaked = false
+            await build(renderPreview: false, showingWhole: true)
+            guard await recordIteration(kind: .imported, summary: Words.plate(plate, of: choice.plates), ticket: ticket) else { return }
+            tellAgent("The user chose plate \(plate) of the imported project. The design’s code now loads the objects on that plate, from \(ImportedFiles.mesh(plate: plate)), and nothing else.")
+            startSlice()
+        }
+    }
+
     // MARK: whose print settings
 
-    /// The imported project, while the part is still exactly what was imported and there is one
-    /// plate of it. A part that has been changed is not what the project would print.
+    /// The imported project, while the part is still exactly one plate of it as it came. A part
+    /// that has been changed is not what the project would print.
     private var untouchedProject: ProjectInfo? {
-        guard let built, importedHash == built.hash else { return nil }
+        guard let built, importedHashes.contains(built.hash) else { return nil }
         return printableProject
     }
 
     private var printableProject: ProjectInfo? {
-        guard let project = package.sourceAttribution?.project, project.plates.count == 1,
-              package.sourceFileNames.contains(ImportedFiles.project) else { return nil }
+        guard let project = package.sourceAttribution?.project, package.sourceFileNames.contains(ImportedFiles.project) else { return nil }
         return project
     }
 
-    private var importedHash: String? { package.history.first { $0.kind == .imported }?.codeHash }
+    /// The code of each plate as it was imported.
+    private var importedHashes: Set<String> { Set(package.history.filter { $0.kind == .imported }.map(\.codeHash)) }
 
     /// The designer's settings are used unless they bring printer commands along, and then only
     /// once the user has said so.
@@ -226,6 +267,7 @@ extension Session {
     }
 
     func showProjectPrint() {
+        showPlates()
         let print = untouchedProject.map { ProjectPrint(layerCommands: $0.layerCommands, choice: projectChoice) }
         if state.projectPrint != print { state.projectPrint = print }
     }
@@ -250,6 +292,6 @@ extension Session {
     /// design's folder is where the agent and the design's code can change it.
     func sliceRequest() throws -> SliceRequest {
         guard state.projectPrint?.choice == .designers, let project = package.sourceFile(ImportedFiles.project) else { return SliceRequest() }
-        return SliceRequest(source: .project(try folder.keep(project: project)))
+        return SliceRequest(source: .project(try folder.keep(project: project)), plate: plate)
     }
 }

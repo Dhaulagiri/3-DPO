@@ -185,12 +185,63 @@ import Testing
         #expect(await reopened.engine.sliceRequests.isEmpty, "the designer's figures are not compared with the design's choice")
     }
 
-    @Test func aProjectOfSeveralPlatesSaysWhatTheAppCannotDo() async throws {
-        let bench = try await bench(project: Self.project(plates: 3, commands: 1))
-        #expect(bench.state.projectPrint == nil)
-        #expect(bench.notes.last?.contains("This project has 3 plates.") == true)
-        #expect(bench.notes.last?.hasSuffix("They are not used.") == true)
-        #expect(await bench.engine.sliceRequests.map(\.source) == [.design])
+    @Test func aProjectOfSeveralPlatesOpensOnItsFirstPlate() async throws {
+        let project = Self.project(plates: 3)
+        let bench = try await bench(project: project)
+        #expect(bench.state.plateChoice == PlateChoice(plates: project.plates, current: 1))
+        #expect(bench.state.size == [30, 20, 10])
+        #expect(bench.notes.last == "This project has 3 plates, and plate 1 is open. To print another, choose it under Plate in the Design tab.")
+        #expect(bench.state.projectPrint == ProjectPrint(layerCommands: 0, choice: .designers))
+        let first = await bench.engine.sliceRequests.last
+        guard case .project = first?.source else { return #expect(Bool(false), "not the project") }
+        #expect(first?.plate == 1)
+    }
+
+    @Test func anotherPlateIsAnIterationSlicedAsDesigned() async throws {
+        let bench = try await bench(project: Self.project(plates: 3))
+        bench.session.choosePlate(3)
+        try await bench.settle()
+        #expect(bench.state.plateChoice?.current == 3)
+        #expect(bench.state.size == [50, 20, 10])
+        #expect(bench.iterations.map(\.kind) == [.imported, .imported])
+        #expect(bench.iterations.last?.summary == "Plate 3")
+        #expect(bench.package.sourceFileNames.contains("source.stl") && bench.package.sourceFileNames.contains("source-plate-3.stl"))
+        #expect(bench.state.projectPrint?.choice == .designers && bench.state.sliceIsCurrent)
+        let last = await bench.engine.sliceRequests.last
+        guard case .project = last?.source else { return #expect(Bool(false), "not the project") }
+        #expect(last?.plate == 3)
+        #expect(bench.session.record.notesForAgent.last?.contains("source-plate-3.stl") == true)
+
+        // Undone, the part is plate 1 again, and redone plate 3.
+        try await bench.undoOnce()
+        #expect(bench.state.plateChoice?.current == 1 && bench.state.size == [30, 20, 10])
+        try await bench.redoOnce()
+        #expect(bench.state.plateChoice?.current == 3)
+
+        // The plate is the document's.
+        let reopened = try await bench.reopened()
+        try await reopened.settle()
+        #expect(reopened.state.plateChoice?.current == 3 && reopened.state.size == [50, 20, 10])
+    }
+
+    @Test func aChangedPlateIsSlicedWithTheAppsSettings() async throws {
+        let bench = try await bench(project: Self.project(plates: 2))
+        bench.session.choosePlate(2)
+        try await bench.settle()
+        bench.session.changeModel(.addBase(thickness: 2, margin: 0))
+        try await bench.settle()
+        #expect(bench.state.projectPrint == nil && bench.state.plateChoice?.current == 2)
+        #expect(await bench.engine.sliceRequests.last?.source == .design)
+    }
+
+    @Test func thePlateCannotChangeDuringATurnOrToOneThereIsNot() async throws {
+        let bench = try await bench(project: Self.project(plates: 2))
+        bench.session.choosePlate(5)
+        bench.session.choosePlate(1)
+        try await bench.settle()
+        #expect(bench.iterations.count == 1)
+        let plain = try await self.bench(project: Self.project())
+        #expect(plain.state.plateChoice == nil)
     }
 
     @Test func theAgentCannotSliceBeforeTheUserHasChosen() async throws {
