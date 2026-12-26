@@ -1,8 +1,12 @@
-"""Where several copies of one object stand on the bed.
+"""Where several copies of one object stand on the bed, and where different objects stand together.
 
-The app shows the copies where this puts them, and the slicer is told to print them there, so the
-two cannot disagree. They stand in rows, all turned the way the object was modeled. How many fit is how
-many of the object's bounding box there is room for that way.
+The app shows them where this puts them, and the slicer is told to print them there, so the
+two cannot disagree. Copies of one object stand in rows, all turned the way the object was modeled. How
+many fit is how many of the object's bounding box there is room for that way.
+
+Different objects are `Footprint`s, each with a size and a count, and `lay_out_pieces` finds room for all of
+them. A piece is anything that is printed as one object: another design, or one of the parts an object
+too big for the bed is cut into. Nothing here knows which.
 """
 
 import math
@@ -79,6 +83,126 @@ def lay_out(room: Room, size, count: int, filaments: int = 1, supports: str = "n
         places, fits, tower = np.array([[(left + right) / 2, (front + back) / 2]]), 1, None
     corner = (round(tower[0] + TOWER_CORNER_MM, 3), round(tower[1] + TOWER_CORNER_MM, 3)) if tower else None
     return Layout(np.round(places[:count], 4), fits, corner)
+
+
+@dataclass(frozen=True)
+class Footprint:
+    """One kind of thing on the bed: how big it is, and how many of it are printed."""
+
+    size: tuple[float, float, float]  # mm, as it is modeled
+    count: int = 1
+
+
+@dataclass(frozen=True)
+class Standing:
+    """Where the pieces stand."""
+
+    places: list[np.ndarray]  # for each piece, (n, 2): the middle of each of it on the bed; as many as were asked for, or as found room
+    tower: tuple[float, float] | None = None  # as in `Layout`
+    fits: int | None = None  # of one piece by itself, how many there is room for
+    left_out: tuple[int, ...] = ()  # of each piece, how many found no room; if any did not, nothing is to be sliced
+
+    @property
+    def offsets(self) -> list[list[list[float]]]:
+        """For each piece, how far the middle of each of it is from the middle of the first piece's first."""
+        return [np.round(places - self.places[0][0], 4).tolist() for places in self.places]
+
+
+def lay_out_pieces(room: Room, pieces: list[Footprint], filaments: int = 1, supports: str = "none") -> Standing:
+    """Find room for every piece, and with several filaments for the prime tower. One piece stands as
+    `lay_out` has its copies. Several stand in rows from the front right, the first piece first, so the
+    design that the others were added to is where the view opens from; if they do not all fit in that
+    order, the deepest go first. A piece that finds no room is left out, and the rest stand as they would
+    without it."""
+    if len(pieces) == 1:
+        layout = lay_out(room, pieces[0].size, pieces[0].count, filaments, supports)
+        return Standing([layout.places], layout.tower, layout.fits, (max(pieces[0].count - layout.fits, 0),))
+    gap = TREE_GAP_MM if supports == "tree" else GAP_MM
+    boxes = [(index, piece.size) for index, piece in enumerate(pieces) for _ in range(piece.count)]
+    left, front, right, back = room.usable
+    widest = max(size[0] for _, size in boxes)
+    widths = sorted({max(share * (right - left), widest) for share in (0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0)})
+    orders = [boxes, sorted(boxes, key=lambda box: -box[1][1])]
+    best, found = None, ([], None)
+    for tower in _towers(room, max(float(size[2]) for _, size in boxes), filaments):
+        blocked = [*room.off_limits, *([_grown(tower, gap)] if tower else [])]
+        for turn, order in enumerate(orders):
+            for width in widths:
+                rects = _rows((right - width, front, right, back), [size for _, size in order], gap, blocked)
+                rects = _middled(room.usable, rects, blocked)
+                standing = [rect for rect in rects if rect]
+                if not standing:
+                    continue
+                around = np.array(standing)
+                across, deep = around[:, 2].max() - around[:, 0].min(), around[:, 3].max() - around[:, 1].min()
+                off = abs(around[:, 0].min() + around[:, 2].max() - left - right) + abs(around[:, 1].min() + around[:, 3].max() - front - back)
+                score = (-len(standing), turn, max(across, deep), across + deep, off)
+                if best is None or score < best:
+                    best, found = score, ([(index, rect) for (index, _), rect in zip(order, rects) if rect], tower)
+    placed, tower = found
+    places = [
+        np.round(np.array([[(l + r) / 2, (f + b) / 2] for index, (l, f, r, b) in placed if index == piece]).reshape(-1, 2), 4)
+        for piece in range(len(pieces))
+    ]
+    left_out = tuple(piece.count - len(found) for piece, found in zip(pieces, places))
+    if not len(places[0]):  # the first is shown where it is modeled, whatever else is wrong
+        places[0] = np.array([[(left + right) / 2, (front + back) / 2]])
+    corner = (round(tower[0] + TOWER_CORNER_MM, 3), round(tower[1] + TOWER_CORNER_MM, 3)) if tower else None
+    return Standing(places, corner, left_out=left_out)
+
+
+def _rows(within: Rect, sizes: list, gap: float, blocked: list[Rect]) -> list[Rect | None]:
+    """Stand boxes of these sizes in rows, each row from the right and the rows from the front, clear of
+    what is `blocked`. Where each stands, or None for one that finds no room."""
+    left, front, right, back = within
+    edge, row, deep, past = right, front, 0.0, None  # where the next goes, how deep its row is so far, and where what blocks the row ends
+    found: list[Rect | None] = []
+    for size in sizes:
+        across, depth = float(size[0]), float(size[1])
+        before, rect = (edge, row, deep, past), None
+        while rect is None and row + depth <= back + 1e-6:
+            if edge - across < left - 1e-6:  # the row is full
+                if not deep and past is None:
+                    break
+                edge, row, deep, past = right, (row + deep + gap) if deep else past, 0.0, None
+                continue
+            wanted = (edge - across, row, edge, row + depth)
+            if hit := [area for area in blocked if _overlap(wanted, area)]:
+                edge, past = min(area[0] for area in hit), min([area[3] for area in hit] + ([past] if past is not None else []))
+                continue
+            rect = wanted
+        if rect is None:
+            edge, row, deep, past = before
+        else:
+            edge, deep = edge - across - gap, max(deep, depth)
+        found.append(rect)
+    return found
+
+
+def _middled(usable: Rect, rects: list[Rect | None], blocked: list[Rect]) -> list[Rect | None]:
+    """The same, moved together to the middle of the bed if nothing is in the way there."""
+    standing = np.array([rect for rect in rects if rect])
+    if not len(standing):
+        return rects
+    left, front, right, back = usable
+    across = (left + right - standing[:, 0].min() - standing[:, 2].max()) / 2
+    along = (front + back - standing[:, 1].min() - standing[:, 3].max()) / 2
+    for x, y in ((across, along), (across, 0.0), (0.0, along)):
+        moved = [(rect[0] + x, rect[1] + y, rect[2] + x, rect[3] + y) if rect else None for rect in rects]
+        if not any(_overlap(rect, area) for rect in moved if rect for area in blocked):
+            return moved
+    return rects
+
+
+def does_not_fit(names: list[str], pieces: list[Footprint], left_out: list[int]) -> str:
+    """What to say when not everything fits, or "" if it does."""
+    said = []
+    for name, piece, missing in zip(names, pieces, left_out):
+        if missing and missing == piece.count:
+            said.append(f"“{name}” does not fit on the bed with the rest." if piece.count == 1 else f"None of the {piece.count} copies of “{name}” fit on the bed with the rest.")
+        elif missing:
+            said.append(f"Only {piece.count - missing} of the {piece.count} copies of “{name}” fit on the bed with the rest.")
+    return " ".join(said)
 
 
 def too_many(count: int, fits: int) -> str:
