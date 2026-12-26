@@ -122,6 +122,7 @@ public enum MainMenu {
             item(.showConversation), item(.showDesign), .separator(),
             item(.zoomIn), item(.zoomOut), item(.zoomToFit), .separator(),
             item(.viewTop), item(.viewFront), item(.viewRight), item(.viewIsometric), .separator(),
+            item(.showLayers), item(.nextLayer), item(.previousLayer), .separator(),
             standard("Show Toolbar", #selector(NSWindow.toggleToolbarShown(_:)), "t", [.command, .option]),
             standard("Customize Toolbar…", #selector(NSWindow.runToolbarCustomizationPalette(_:))), .separator(),
             // The system adds these to a menu bar from a nib or from SwiftUI, and not to this one.

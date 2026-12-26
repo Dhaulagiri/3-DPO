@@ -38,6 +38,9 @@ final class WindowModel {
     /// The side whose new length is being typed. See `Part/ResizeForm.swift`.
     var resizing: SizeSide?
 
+    /// The view of the layers of the sliced print. What is done with it is in `Part/WindowLayers.swift`.
+    var layers = WindowLayers()
+
     /// The pins on the part. What is done with them is in `Pins/WindowPins.swift`.
     var pins = WindowPins()
     /// Has VoiceOver say something that was done here and is not in the state.
@@ -237,8 +240,8 @@ final class WindowModel {
     }
 
     /// Whether the faces on screen are the design's own. Those of an earlier iteration can be
-    /// looked at and not picked.
-    var canPick: Bool { state.previewing == nil }
+    /// looked at and not picked, and the layers of the print have none.
+    var canPick: Bool { state.previewing == nil && !showsLayers }
 
     /// A click in the 3D view. The Design segment comes forward, because that is where the
     /// selection's details are. This follows the click and not the state, so that a selection

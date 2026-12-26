@@ -9,6 +9,7 @@ enum Command: String, CaseIterable {
     // View
     case toggleSidebar, toggleInspector, showConversation, showDesign
     case zoomIn, zoomOut, zoomToFit, viewTop, viewFront, viewRight, viewIsometric
+    case showLayers, nextLayer, previousLayer
     // Part
     case nextFace, previousFace, askAboutThis, clearSelection
     case placePins, pinSelection, nextPin, previousPin, movePin, removePin
@@ -33,6 +34,9 @@ enum Command: String, CaseIterable {
         case .viewFront: "Front"
         case .viewRight: "Right"
         case .viewIsometric: "Isometric"
+        case .showLayers: "Show Layers"
+        case .nextLayer: "Next Layer"
+        case .previousLayer: "Previous Layer"
         case .nextFace: "Select Next Face"
         case .previousFace: "Select Previous Face"
         case .askAboutThis: "Ask About This"
@@ -96,6 +100,9 @@ enum Command: String, CaseIterable {
         case .viewFront: ("2", .command)
         case .viewRight: ("3", .command)
         case .viewIsometric: ("4", .command)
+        case .showLayers: ("l", .command)
+        case .nextLayer: (Self.arrow(NSUpArrowFunctionKey), [.command, .option])
+        case .previousLayer: (Self.arrow(NSDownArrowFunctionKey), [.command, .option])
         case .nextFace: ("]", [.command, .option])
         case .previousFace: ("[", [.command, .option])
         case .askAboutThis: ("a", [.command, .shift])
@@ -118,6 +125,8 @@ enum Command: String, CaseIterable {
 }
 
 extension Command {
+    private static func arrow(_ key: Int) -> String { String(UnicodeScalar(key)!) }
+
     static let sharing: [Command] = [.shareDesign, .shareWithoutHistory, .shareModel, .shareCADModel, .sharePrintFile]
 
     /// The file that a command from the Share menu shares.
@@ -138,6 +147,9 @@ extension WindowModel {
         switch command {
         case .toggleSidebar, .toggleInspector, .showConversation, .showDesign, .attach, .planFirst: true
         case .zoomIn, .zoomOut, .zoomToFit, .viewTop, .viewFront, .viewRight, .viewIsometric: state.hasPart
+        case .showLayers: showsLayers || printFileToSend != nil
+        case .nextLayer: print.map { shownLayer < $0.layers.count - 1 } ?? false
+        case .previousLayer: print != nil && shownLayer > 0
         case .nextFace, .previousFace: state.mesh?.isCAD == true && canPick
         case .askAboutThis, .clearSelection: state.selection != nil
         case .placePins: pins.placing != nil || canAddPin
@@ -181,6 +193,7 @@ extension WindowModel {
         switch command {
         case .toggleSidebar where layout.sidebarShown: "Hide Iterations"
         case .toggleInspector where layout.inspectorShown: "Hide Inspector"
+        case .showLayers where showsLayers: "Show Object"
         case .movePin: pins.selected.map { "Move Pin \($0)" } ?? command.title
         case .removePin: pins.selected.map { "Remove Pin \($0)" } ?? command.title
         case .keepShown where shownIteration?.kept == true: "Stop Keeping Iteration"
@@ -201,6 +214,9 @@ extension WindowModel {
         case .viewFront: viewport.show(.front)
         case .viewRight: viewport.show(.right)
         case .viewIsometric: viewport.show(.isometric)
+        case .showLayers: showLayers(!showsLayers)
+        case .nextLayer: stepLayer(by: 1)
+        case .previousLayer: stepLayer(by: -1)
         case .nextFace: viewport.nextFace()
         case .previousFace: viewport.previousFace()
         case .askAboutThis: showConversation(focusingPrompt: true)

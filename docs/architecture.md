@@ -2,6 +2,8 @@
 
 3-DPO has two parts: a Python toolkit, `3dpo`, that builds, checks and slices a design, and a Mac app built on top of it. The app runs one Python worker per open document and talks to it in JSON lines, as described in [worker-protocol.md](worker-protocol.md).
 
+The layers of a sliced print are read from its G-code only when someone asks to see them, by a third process that has no network and can write to one folder. The time and filament of a slice never wait for it. The app gets the layers as a binary file, described in `docs/worker-protocol.md`, and drops them together with the print file as soon as the design changes.
+
 ## Layout
 
 ```
