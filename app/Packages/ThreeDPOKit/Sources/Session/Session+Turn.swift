@@ -260,7 +260,10 @@ extension Session {
         case .permission(let request):
             guard turn != nil else { return }
             turn?.streaming = nil
-            log(.permission(PermissionCard(id: request.id, tool: request.tool, summary: Words.shortened(request.summary))))
+            let words = Words.permission(request.tool, request.input, summary: request.summary)
+            log(.permission(PermissionCard(
+                id: request.id, tool: request.tool, summary: Words.shortened(request.summary),
+                headline: words.headline, reason: words.reason, note: words.note)))
             state.activity = Activity(.waitingForUser, "\(name) is waiting for you")
         case .permissionWithdrawn(let id):
             setPermission(id, to: .withdrawn)

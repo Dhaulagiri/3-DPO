@@ -253,6 +253,9 @@ import Testing
         let first = try #require(bench.permissions.last)
         #expect(first.tool == "Bash")
         #expect(first.summary == "python3 -c \"print(6 * 7)\"")
+        #expect(first.headline == "Run a short Python script")
+        #expect(first.reason == "Run Python one-liner multiplying 6 by 7")
+        #expect(first.note == Words.scriptNote)
         #expect(bench.state.activity == Activity(.waitingForUser, "Claude is waiting for you"))
         #expect(bench.state.isTurnRunning)
 

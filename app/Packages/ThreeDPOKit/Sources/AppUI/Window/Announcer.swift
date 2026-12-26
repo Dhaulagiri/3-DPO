@@ -30,7 +30,7 @@ struct Announcer {
         guard let before = seen, now != before else { return [] }
         var news: [Announcement] = []
         if let card = model.pendingPermission, card.id != before.permission {
-            news.append(Announcement(text: "\(state.agent.displayName) is asking for permission: \(card.summary)", isUrgent: true))
+            news.append(Announcement(text: "\(state.agent.displayName) is asking for permission: \(card.question)", isUrgent: true))
         }
         if before.isTurnRunning, !now.isTurnRunning {
             news.append(Announcement(text: "\(state.agent.displayName) has finished."))

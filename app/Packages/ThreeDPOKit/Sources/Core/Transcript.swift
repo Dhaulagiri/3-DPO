@@ -68,13 +68,27 @@ public struct PermissionCard: Codable, Equatable, Sendable {
 
     public var id: String
     public var tool: String
+    /// What would really run: the command, or the file.
     public var summary: String
     public var state: State
+    /// The same in plain words, such as "Run a short Python script". Cards saved before there was
+    /// one show `summary` alone.
+    public var headline: String?
+    /// The agent's own account of why. It is the agent's word, so the card shows `summary` too.
+    public var reason: String?
+    /// What the user should know before they allow it, if anything.
+    public var note: String?
 
-    public init(id: String, tool: String, summary: String, state: State = .pending) {
+    public init(id: String, tool: String, summary: String, state: State = .pending, headline: String? = nil, reason: String? = nil, note: String? = nil) {
         self.id = id
         self.tool = tool
         self.summary = summary
         self.state = state
+        self.headline = headline
+        self.reason = reason
+        self.note = note
     }
+
+    /// What the card asks, in the plainest words there are.
+    public var question: String { headline ?? summary }
 }

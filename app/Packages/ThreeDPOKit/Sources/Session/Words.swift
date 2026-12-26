@@ -43,6 +43,116 @@ enum Words {
         }
     }
 
+    // MARK: permissions
+
+    /// What a permission card asks, in plain words. The headline comes from what would really run,
+    /// never from the agent's description of it, which is only the reason.
+    ///
+    /// - Parameter summary: The command or the file, as the request names it.
+    static func permission(_ tool: String, _ input: JSONValue?, summary: String) -> (headline: String, reason: String?, note: String?) {
+        func text(_ key: String) -> String? { input?[key]?.stringValue.flatMap { $0.isEmpty ? nil : shortened($0) } }
+        let reason = text("description").map { String($0.prefix(240)) }
+        let file = (text("file_path") ?? text("path")).map { $0.contains(",") ? "several files" : ($0 as NSString).lastPathComponent } ?? "a file"
+        switch tool {
+        case "Bash":
+            // The summary is the command without the shell Codex wraps it in.
+            let command = command(summary)
+            return (command.headline, reason, command.isScript ? scriptNote : nil)
+        case "Read": return ("Read \(file)", reason, nil)
+        case "Write": return ("Write \(file)", reason, nil)
+        case "Edit", "MultiEdit", "NotebookEdit": return ("Change \(file)", reason, nil)
+        case "WebFetch": return ("Open a web page", reason, nil)
+        case "WebSearch": return ("Search the web", reason, nil)
+        default:
+            let parts = tool.split(separator: "__").map(String.init)
+            if parts.count >= 2, parts[0] == "mcp" {
+                return ("Use \(parts.count > 2 ? parts[2] : "a tool") from \(parts[1])", reason, nil)
+            }
+            return ("Use \(tool)", reason, nil)
+        }
+    }
+
+    static let scriptNote = "A script can read and change files anywhere on this Mac, not only in this design."
+
+    /// A shell command in plain words: "Run a short Python script", "Delete files". It is about
+    /// the first command that does something; the card shows the whole of it as well.
+    static func command(_ command: String) -> (headline: String, isScript: Bool) {
+        // A here-document's lines are its input, so only the first line has commands in it.
+        let line = command.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+        let pieces = line.split(separator: /\s*(?:&&|\|\||;)\s*/).map { words(String($0)) }
+            .filter { !$0.isEmpty && $0[0] != "cd" }
+        guard let first = pieces.first else { return ("Run a command", false) }
+        var (headline, isScript) = program(first)
+        if pieces.count > 1 {
+            headline += pieces.count == 2 ? ", and 1 more command" : ", and \(pieces.count - 1) more commands"
+        }
+        return (headline, isScript)
+    }
+
+    /// The words of one command, without what only sets up how it runs: `FOO=1`, `env`, `time`,
+    /// and `uv run` with its options.
+    private static func words(_ piece: String) -> [String] {
+        var words = piece.split(whereSeparator: \.isWhitespace).map(String.init)[...]
+        while let word = words.first, word.contains("=") && !word.hasPrefix("-") || ["env", "time", "exec", "command"].contains(word) {
+            words = words.dropFirst()
+        }
+        if words.first == "uv", words.dropFirst().first == "run" {
+            words = words.dropFirst(2)
+            while let word = words.first, word.hasPrefix("-") {
+                words = words.dropFirst()
+                if ["--with", "--python", "--project", "--directory", "--extra", "--group", "--env-file"].contains(word) { words = words.dropFirst() }
+            }
+        }
+        return Array(words)
+    }
+
+    private static func program(_ words: [String]) -> (headline: String, isScript: Bool) {
+        let name = (words[0] as NSString).lastPathComponent
+        let arguments = Array(words.dropFirst())
+        let plain = arguments.filter { !$0.hasPrefix("-") }
+        if name.wholeMatch(of: /python[0-9.]*/) != nil {
+            if let index = arguments.firstIndex(of: "-m"), index + 1 < arguments.count {
+                let module = arguments[index + 1]
+                return module == "pytest" ? ("Run the tests", true) : ("Run the Python module “\(module)”", true)
+            }
+            if let script = arguments.first(where: { $0.hasSuffix(".py") }) {
+                return ("Run the Python script \((script as NSString).lastPathComponent)", true)
+            }
+            if arguments.isEmpty { return ("Start Python", true) }
+            return ("Run a short Python script", true)
+        }
+        let scripts = ["node": "JavaScript", "ruby": "Ruby", "perl": "Perl", "osascript": "AppleScript", "swift": "Swift",
+                       "bash": "shell", "sh": "shell", "zsh": "shell", "fish": "shell"]
+        if let language = scripts[name] {
+            let article = language == "AppleScript" ? "an" : "a"
+            return ("Run \(article) \(language) script", true)
+        }
+        let installers: Set = ["pip", "pip3", "brew", "npm", "pnpm", "yarn", "gem", "cargo"]
+        if installers.contains(name) || name == "uv" && plain.first.map({ ["add", "pip", "tool"].contains($0) }) == true {
+            if plain.contains(where: { ["install", "add"].contains($0) }) { return ("Install software", true) }
+        }
+        switch name {
+        case "3dpo": return ("Run the 3-DPO toolkit" + (plain.first.map { " (\($0))" } ?? ""), false)
+        case "pytest": return ("Run the tests", true)
+        case "rm", "rmdir", "trash", "unlink": return ("Delete files", false)
+        case "mv": return ("Move or rename files", false)
+        case "cp", "rsync", "ditto": return ("Copy files", false)
+        case "mkdir": return ("Make a folder", false)
+        case "touch": return ("Make a file", false)
+        case "ln": return ("Make a link to a file", false)
+        case "chmod", "chown", "xattr": return ("Change a file’s permissions", false)
+        case "curl", "wget": return ("Download something from the internet", false)
+        case "git": return ("Use git" + (plain.first.map { " (\($0))" } ?? ""), false)
+        case "open": return ("Open something in another app", false)
+        case "kill", "pkill", "killall": return ("Stop a running program", false)
+        case "sudo": return ("Run a command as an administrator", true)
+        case "ls", "cat", "head", "tail", "less", "grep", "rg", "find", "wc", "file", "stat", "du", "tree": return ("Look at files", false)
+        case "zip", "unzip", "tar": return ("Pack or unpack an archive", false)
+        case "make", "cmake", "swiftc", "clang", "gcc", "cc", "xcodebuild": return ("Build a program", true)
+        default: return ("Run the program “\(name)”", false)
+        }
+    }
+
     /// Why a tool failed, from what the agent was told: the first line that says anything.
     static func reason(_ detail: String) -> String? {
         detail.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }

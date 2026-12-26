@@ -160,7 +160,18 @@ private struct PermissionCardView: View {
         VStack(alignment: .leading, spacing: 8) {
             Label(card.state == .pending ? "Permission needed" : "Permission", systemImage: "hand.raised.fill")
                 .font(look.type.question).accessibilityAddTraits(.isHeader)
-            Text(card.summary).font(look.type.event.monospaced()).textSelection(.enabled)
+            if let headline = card.headline {
+                Text(headline).font(look.type.event.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                if let reason = card.reason {
+                    Text("Why: \(reason)").font(look.type.event).fixedSize(horizontal: false, vertical: true)
+                }
+                if let note = card.note, card.state == .pending {
+                    Text(note).font(look.type.detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            // What would really run, for whoever wants to check it.
+            Text(card.summary).font((card.headline == nil ? look.type.event : look.type.detail).monospaced())
+                .foregroundStyle(card.headline == nil ? .primary : .secondary).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
             switch card.state {
             case .pending:
