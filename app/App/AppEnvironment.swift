@@ -313,7 +313,40 @@ private final class WorkspaceLinkOpener: LinkOpener {
     func open(_ link: URL) -> Bool {
         // `realLinks` makes none of these where links are recorded. This is in case that is changed.
         guard !AppEnvironment.recordsLinks else { return false }
-        return NSWorkspace.shared.open(link)
+        guard link.scheme == BambuConnectLink.scheme, let app = NSWorkspace.shared.urlForApplication(toOpen: link),
+              !Self.isRunning(app) else { return NSWorkspace.shared.open(link) }
+        // Bambu Connect loses a link that reaches it while it is starting: its window is not yet
+        // listening, so it opens without the file. Start it, and send the link once its window is up.
+        NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration()) { running, _ in
+            let id = running?.processIdentifier
+            Task { @MainActor in
+                if let id { await Self.waitForWindow(of: id) }
+                NSWorkspace.shared.open(link)
+            }
+        }
+        return true
+    }
+
+    private static func isRunning(_ app: URL) -> Bool {
+        guard let id = Bundle(url: app)?.bundleIdentifier else { return false }
+        return NSRunningApplication.runningApplications(withBundleIdentifier: id).contains { !$0.isTerminated }
+    }
+
+    /// Until the process shows a window and has had a moment to load what is in it, or for half a
+    /// minute at most. Which windows are on screen, and whose, needs no permission to ask.
+    private static func waitForWindow(of process: pid_t) async {
+        for _ in 0..<120 {
+            if hasWindow(process) {
+                try? await Task.sleep(for: .seconds(2))
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+    }
+
+    private static func hasWindow(_ process: pid_t) -> Bool {
+        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[CFString: Any]] ?? []
+        return windows.contains { ($0[kCGWindowOwnerPID] as? pid_t) == process && ($0[kCGWindowLayer] as? Int) == 0 }
     }
 }
 
