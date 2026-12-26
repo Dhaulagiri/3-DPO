@@ -136,7 +136,11 @@ struct MeshGeometry {
     /// first, and its copies. They are all drawn from the same buffers.
     private(set) var places: [SIMD3<Float>] = [.zero]
     /// The part with its copies.
+    private(set) var parts: Box
+    /// All that is shown whole: the parts, and in the view of the layers what is printed round them.
     private(set) var whole: Box
+    /// The lines of the sliced print, while its layers are shown.
+    private(set) var layers: LayerGeometry?
     /// All that and the grid together, for the clipping planes.
     private(set) var scene: Box
     private(set) var grid: Lines
@@ -170,7 +174,7 @@ struct MeshGeometry {
         }
     }
 
-    init(_ mesh: ViewportMesh, copies: [SIMD2<Float>] = [], gridSpacing: Double = 10, device: MTLDevice) throws {
+    init(_ mesh: ViewportMesh, copies: [SIMD2<Float>] = [], layers: LayerGeometry? = nil, gridSpacing: Double = 10, device: MTLDevice) throws {
         func copy(_ name: ViewportMesh.BufferName) throws -> MTLBuffer {
             let buffer = mesh.withBytes(of: name) { bytes in
                 // Metal refuses an empty buffer, and an empty mesh is not worth a special case.
@@ -185,15 +189,18 @@ struct MeshGeometry {
         normals = try copy(.normals)
         indices = try copy(.indices)
         edges = Lines(mesh.edgeSegments, device: device)
-        (whole, scene) = (mesh.box, mesh.box)
+        (parts, whole, scene) = (mesh.box, mesh.box, mesh.box)
         (grid, fineGrid) = (Lines([], device: device), Lines([], device: device))
-        stand(copies: copies, gridSpacing: gridSpacing, device: device)
+        stand(copies: copies, layers: layers, gridSpacing: gridSpacing, device: device)
     }
 
     /// Puts the copies where they stand now, with the grid under all of them. The part is not copied.
-    mutating func stand(copies: [SIMD2<Float>], gridSpacing: Double, device: MTLDevice) {
+    mutating func stand(copies: [SIMD2<Float>], layers: LayerGeometry? = nil, gridSpacing: Double, device: MTLDevice) {
         places = [.zero] + copies.map { SIMD3($0, 0) }
-        whole = places.reduce(mesh.box) { Box(low: simd_min($0.low, mesh.boundsMin + $1), high: simd_max($0.high, mesh.boundsMax + $1)) }
+        parts = places.reduce(mesh.box) { Box(low: simd_min($0.low, mesh.boundsMin + $1), high: simd_max($0.high, mesh.boundsMax + $1)) }
+        self.layers = layers
+        let printed = layers?.box(under: parts) ?? parts
+        whole = Box(low: simd_min(parts.low, printed.low), high: simd_max(parts.high, printed.high))
         let bed = Self.bedGrid(under: whole, spacing: Float(gridSpacing))
         grid = Lines(bed.points, device: device)
         // Quarters of an inch, halves of a centimetre.

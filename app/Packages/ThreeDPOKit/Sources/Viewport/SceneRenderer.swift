@@ -27,7 +27,7 @@ final class SceneRenderer: Sendable {
     let device: MTLDevice
     let queue: MTLCommandQueue
     private let faces, lines, ids, backdrop, outline: MTLRenderPipelineState
-    let lightPictures: MTLRenderPipelineState
+    let lightPictures, beads: MTLRenderPipelineState
     let nearest: MTLDepthStencilState
     private let behind, unhidden, always: MTLDepthStencilState
     /// Stands in for the light's pictures of a part that has none. Nothing is ever drawn into it.
@@ -45,10 +45,12 @@ final class SceneRenderer: Sendable {
         var showsBed: Bool
         /// The part is being turned, and need not be lit as finely as when it is looked at.
         var isMoving = false
+        /// Drawn in place of the part, if the geometry has them.
+        var layers: ViewportLayers?
     }
 
     /// Matches `Uniforms` in the shaders.
-    private struct Uniforms {
+    struct Uniforms {
         var view: simd_float4x4
         var projection: simd_float4x4
         var color: SIMD4<Float> = .zero
@@ -71,7 +73,7 @@ final class SceneRenderer: Sendable {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
             throw ViewportError.noGraphicsDevice
         }
-        let library = try device.makeLibrary(source: viewportShaders, options: nil)
+        let library = try device.makeLibrary(source: viewportShaders + layerShaders, options: nil)
         func pipeline(_ vertex: String, _ fragment: String, format: MTLPixelFormat, samples: Int, blends: Bool = false) throws -> MTLRenderPipelineState {
             let descriptor = MTLRenderPipelineDescriptor()
             descriptor.vertexFunction = library.makeFunction(name: vertex)
@@ -104,6 +106,7 @@ final class SceneRenderer: Sendable {
         ids = try pipeline("id_vertex", "id_fragment", format: .r32Uint, samples: 1)
         backdrop = try pipeline("backdrop_vertex", "backdrop_fragment", format: Self.colorFormat, samples: Self.sampleCount)
         outline = try pipeline("outline_vertex", "outline_fragment", format: Self.colorFormat, samples: Self.sampleCount)
+        beads = try pipeline("bead_vertex", "bead_fragment", format: Self.colorFormat, samples: Self.sampleCount)
         let light = MTLRenderPipelineDescriptor()
         light.vertexFunction = library.makeFunction(name: "light_vertex")
         light.depthAttachmentPixelFormat = .depth16Unorm
@@ -153,6 +156,9 @@ final class SceneRenderer: Sendable {
             draw(geometry.fineGrid, color: colours.grid * SIMD4(1, 1, 1, 0.4), depth: unhidden)
             draw(geometry.grid, color: colours.grid, depth: unhidden)
             uniforms.fade = .zero
+        }
+        if let layers = shot.layers, let lines = geometry.layers {
+            return drawLayers(layers, lines, under: geometry.parts, shot, &uniforms, into: encoder)
         }
         let selected = shot.highlight.flatMap(geometry.mesh.face).map { $0.triStart..<$0.triStart + $0.triCount }
         let isColoured = !geometry.mesh.bodies.isEmpty
@@ -300,10 +306,12 @@ final class SceneRenderer: Sendable {
 
     func image(_ geometry: MeshGeometry, _ shot: Shot, width: Int, height: Int) throws -> CGImage {
         guard (1...16_384).contains(width), (1...16_384).contains(height) else { throw ViewportError.imageSize }
-        geometry.light.prepare(geometry, renderer: self)
+        if geometry.layers == nil { geometry.light.prepare(geometry, renderer: self) }
+        // Millions of lines may not fit in the memory a pass has on the GPU itself.
+        let storage = geometry.layers == nil ? MTLStorageMode.memoryless : .private
         let resolved = try texture(Self.colorFormat, width: width, height: height, samples: 1, storage: .shared)
         let pass = try pass(
-            color: texture(Self.colorFormat, width: width, height: height, samples: Self.sampleCount, storage: .memoryless),
+            color: texture(Self.colorFormat, width: width, height: height, samples: Self.sampleCount, storage: storage),
             clear: shot.theme.clearColor)
         pass.colorAttachments[0].resolveTexture = resolved
         pass.colorAttachments[0].storeAction = .multisampleResolve
@@ -337,7 +345,7 @@ final class SceneRenderer: Sendable {
         pass.colorAttachments[0].loadAction = .clear
         pass.colorAttachments[0].clearColor = clear
         pass.depthAttachment.texture = try texture(Self.depthFormat, width: color.width, height: color.height,
-                                                   samples: color.sampleCount, storage: .memoryless)
+                                                   samples: color.sampleCount, storage: color.storageMode == .private ? .private : .memoryless)
         pass.depthAttachment.loadAction = .clear
         pass.depthAttachment.storeAction = .dontCare
         return pass
