@@ -152,6 +152,8 @@ public actor WorkerEngine: Engine {
             (name, fields) = (.scale, ["design": script, "factor": .number(factor)])
         case .scale(.longestSide(let length)):
             (name, fields) = (.scale, ["design": script, "longest_mm": .number(length)])
+        case .scale(.side(let side, let length)):
+            (name, fields) = (.scale, ["design": script, "side": .string(side.rawValue), "length_mm": .number(length)])
         case .addBase(let thickness, let margin):
             (name, fields) = (.addBase, ["design": script, "thickness": .number(thickness), "margin": .number(margin)])
         case .fitTo(let opening, let clearance):

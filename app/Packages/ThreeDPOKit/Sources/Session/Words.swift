@@ -192,11 +192,16 @@ enum Words {
         return "Plate \(plate): \(name)"
     }
 
-    /// What Undo is called after a change to an imported model.
+    /// The toolkit's reason without the name of the error it came in: "DesignError: The part would be…".
+    static func reason(_ message: String) -> String {
+        message.replacing(#/^[A-Za-z_.]+Error: /#, with: "")
+    }
+
+    /// What Undo is called after a change made with the model's own controls.
     static func action(_ operation: MeshOperation) -> String {
         switch operation {
         case .measure: "Measure Model"
-        case .scale: "Scale Model"
+        case .scale: "Resize"
         case .addBase: "Add Base"
         case .fitTo: "Make Peg"
         }

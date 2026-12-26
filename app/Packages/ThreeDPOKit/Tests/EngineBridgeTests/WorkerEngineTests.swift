@@ -143,12 +143,13 @@ import Testing
             #expect(measured.summary == "Measured the part: 30 x 20.46 x 10 mm.")
             #expect(!measured.changedDesign)
             #expect(measured.measurement?.openings == [CircularOpening(axis: "z", centre: [0, 0, 5], diameter: 6.1)])
-            for operation in [MeshOperation.scale(.factor(1.5)), .scale(.longestSide(50)), .addBase(thickness: 2, margin: 1), .fitTo(opening: 0, clearance: 0.3)] {
+            for operation in [MeshOperation.scale(.factor(1.5)), .scale(.longestSide(50)), .scale(.side(.z, 40)), .addBase(thickness: 2, margin: 1), .fitTo(opening: 0, clearance: 0.3)] {
                 #expect(try await engine.meshOperation(operation).changedDesign)
             }
             let scales = try fake.requests("scale")
             #expect(scales[0]["factor"] == 1.5 && scales[0]["longest_mm"] == nil)
             #expect(scales[1]["longest_mm"] == 50 && scales[1]["factor"] == nil)
+            #expect(scales[2]["side"] == "z" && scales[2]["length_mm"] == 40 && scales[2]["factor"] == nil)
             #expect(try fake.requests("add_base").first?["margin"] == 1)
             #expect(try fake.requests("fit_to").first?["clearance"] == 0.3)
         }

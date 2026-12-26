@@ -56,8 +56,9 @@ public enum AgentTools {
 
     public static let scale = AgentTool(
         name: "3dpo_scale",
-        description: "Scale an imported mesh design evenly and build it. Give either factor (1.5 is half as large again) "
-            + "or longest_mm, the length its longest side should have in mm.",
+        description: "Scale a finished design evenly, its holes, walls and clearances too, and build it. Give either factor "
+            + "(1.5 is half as large again) or longest_mm, the length its longest side should have in mm. For an imported mesh, "
+            + "or when the user wants the whole object larger or smaller; to change one dimension of a CAD design, edit its parameters.",
         inputSchema: ["type": "object", "properties": ["factor": ["type": "number"], "longest_mm": ["type": "number"]]])
 
     public static let addBase = AgentTool(

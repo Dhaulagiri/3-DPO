@@ -258,10 +258,9 @@ public actor FakeEngine: Engine {
             if values.count >= 3 { try await setNumber(values[2].name, to: values[2].value + thickness) }
             return MeshOperationResult(summary: "Added a \(Self.text(thickness)) mm base.", changedDesign: true)
         case .scale(let scale):
-            let factor: Double
-            switch scale {
-            case .factor(let value): factor = value
-            case .longestSide(let length): factor = length / (size.max() ?? 1)
+            let factor = scale.factor(for: size) ?? 1
+            if let side = size.max(), side * factor > 256 {
+                throw EngineError.requestFailed(message: "DesignError: The part would be too big for the printer.")
             }
             for value in values.prefix(3) { try await setNumber(value.name, to: value.value * factor) }
             return MeshOperationResult(summary: "Scaled the part by \(Self.text(factor)).", changedDesign: true)

@@ -158,6 +158,52 @@ enum Toolkit {
     }
 
     @Test(.enabled(if: Toolkit.isUsable, Toolkit.missing))
+    func aDesignIsResizedByOneSideAndTheSelectedFaceIsStillThatFace() async throws {
+        let slicer = try StandInSlicer(toolkit: Toolkit.repository, configuration: Toolkit.configuration)
+        defer { slicer.remove() }
+        let (session, undo, folder) = try session("block-claude", slicer: slicer)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (state, package) = (session.state, session.package)
+        func isSize(_ size: [Double]) -> Bool { zip(state.size ?? [0, 0, 0], size).allSatisfy { abs($0 - $1) < 0.01 } }
+
+        session.send(Prompt(firstPrompt))
+        try await settle(session)
+        let hole = try #require(state.mesh?.faces.first { $0.type == "cylinder" })
+        session.selectFace(FacePick(face: hole.index))
+        try await settle(session)
+
+        session.changeModel(.scale(.side(.x, 101.6)))
+        try await settle(session)
+        #expect(isSize([101.6, 50.8, 25.4]), "\(state.size ?? [])")
+        #expect(package.history.count == 2 && package.history[1].summary == "Resized to 4 × 2 × 1 in.", "\(package.history.map(\.summary))")
+        #expect(!state.checksFailed, "\(state.checks)")
+        let grown = try #require(state.selection)
+        #expect(grown.face == hole.index && abs(grown.reference.signature.vector[7] - 3.1 * 2.54) < 0.001)
+        #expect(!state.selectionParameters.contains("RESIZE_PERCENT") && state.selectionParameters.contains("HOLE_DIAMETER"))
+        #expect(state.parameters.first { $0.name == "RESIZE_PERCENT" }?.value == .number(254))
+
+        // Again, in the same step of the code.
+        session.changeModel(.scale(.factor(1.5)))
+        try await settle(session)
+        #expect(isSize([152.4, 76.2, 38.1]) && package.code.contains("RESIZE_PERCENT = 381.0") && package.history.count == 3)
+
+        let code = package.code
+        session.changeModel(.scale(.side(.x, 508)))
+        try await settle(session)
+        #expect(state.resizeProblem?.hasPrefix("The part would be 508 x 254 x 127 mm, too big for the printer’s") == true, "\(state.resizeProblem ?? "")")
+        #expect(isSize([152.4, 76.2, 38.1]) && package.history.count == 3 && package.code == code && state.buildError == nil)
+        #expect(state.selection?.face == hole.index)
+
+        undo.undo()
+        try await settle(session)
+        #expect(isSize([101.6, 50.8, 25.4]))
+        undo.undo()
+        try await settle(session)
+        #expect(isSize([40, 20, 10]) && !package.code.contains("RESIZE_PERCENT"))
+        await session.close()
+    }
+
+    @Test(.enabled(if: Toolkit.isUsable, Toolkit.missing))
     func aRecordedTurnIsSlicedAndThePrintFileIsTheAppsOwnCopy() async throws {
         let slicer = try StandInSlicer(toolkit: Toolkit.repository, configuration: Toolkit.configuration)
         defer { slicer.remove() }

@@ -46,6 +46,7 @@ public protocol DesignActions: AnyObject {
     func setSourcePageLink(_ link: String?)
     /// Measures an imported model, which sets `DesignState.measurement`, or changes it, which
     /// makes one iteration. Sizes are in millimetres. Ignored while `parametersLocked` is true.
+    /// Scaling works for any design; why one was not scaled is in `DesignState.resizeProblem`.
     func changeModel(_ operation: MeshOperation)
     /// Chooses whose settings an imported project is sliced with, and slices it.
     func chooseProjectSettings(_ settings: ProjectSettings)

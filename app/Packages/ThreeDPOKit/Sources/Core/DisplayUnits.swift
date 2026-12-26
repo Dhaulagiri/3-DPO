@@ -79,6 +79,13 @@ public enum DisplayUnits: String, Codable, Sendable, CaseIterable {
         return units.millimetres(length: number)
     }
 
+    /// A percentage as a person types it, "150%" or "62.5 %", as a factor. `nil` for anything else.
+    public static func factor(typed text: String, locale: Locale = .current) -> Double? {
+        let text = text.trimmingCharacters(in: .whitespaces)
+        guard text.hasSuffix("%") else { return nil }
+        return typedNumber(text.dropLast().trimmingCharacters(in: .whitespaces), locale).map { $0 / 100 }
+    }
+
     /// A decimal as the locale writes it, a fraction, or a whole number and a fraction.
     private static func typedNumber(_ text: String, _ locale: Locale) -> Double? {
         if let match = text.wholeMatch(of: /([-+]?)(?:(\d+)(?:\s+|\s*-\s*))?(\d+)\s*[\/⁄]\s*(\d+)/) {

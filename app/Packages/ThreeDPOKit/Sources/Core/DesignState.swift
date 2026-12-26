@@ -93,6 +93,8 @@ public final class DesignState {
     public var projectSlots: [ProjectSlot] = []
     /// The last measurement of an imported model. `nil` once the part has changed since.
     public var measurement: MeshMeasurement?
+    /// Why the object was not resized, if the last attempt to resize it was refused.
+    public var resizeProblem: String?
 
     /// What the design is sliced for. `nil` if its `printer.toml` lacks something, which a design
     /// from an older app's may.

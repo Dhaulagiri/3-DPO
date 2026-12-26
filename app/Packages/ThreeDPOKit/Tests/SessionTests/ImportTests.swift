@@ -343,8 +343,9 @@ import Testing
 
     @Test(arguments: [
         (MeshOperation.addBase(thickness: 2, margin: 0), [30.0, 20, 12], "Added a 0.079 in base.", "Add Base"),
-        (.scale(.factor(2)), [60, 40, 20], "Scaled the part by 2.", "Scale Model"),
-        (.scale(.longestSide(60)), [60, 40, 20], "Scaled the part by 2.", "Scale Model"),
+        (.scale(.factor(2)), [60, 40, 20], "Scaled the part by 2.", "Resize"),
+        (.scale(.longestSide(60)), [60, 40, 20], "Scaled the part by 2.", "Resize"),
+        (.scale(.side(.z, 20)), [60, 40, 20], "Scaled the part by 2.", "Resize"),
     ])
     func eachChangeIsOneIterationAndOneUndoStep(operation: MeshOperation, size: [Double], summary: String, action: String) async throws {
         let bench = try await bench()
@@ -394,6 +395,29 @@ import Testing
         try await bench.settle()
         #expect(bench.iterations.count == 1)
         #expect(await !bench.engine.calls.contains("mesh"))
+    }
+
+    @Test func aDesignMadeHereCanBeResizedAndStaysAsItWasIfItCannot() async throws {
+        let bench = try Bench("block-claude")
+        try await bench.turn(firstPrompt)
+        bench.session.changeModel(.scale(.side(.y, 40)))
+        try await bench.settle()
+        #expect(bench.state.size == [80, 40, 20])
+        #expect(bench.iterations.count == 2 && bench.undo.undoActionName == "Resize")
+
+        bench.session.changeModel(.scale(.factor(10)))
+        try await bench.settle()
+        #expect(bench.state.resizeProblem == "The part would be too big for the printer.")
+        #expect(bench.texts.last == "error: The part would be too big for the printer.")
+        #expect(bench.state.size == [80, 40, 20] && bench.iterations.count == 2)
+
+        bench.session.preview(bench.iterations[0].id)
+        bench.session.changeModel(.scale(.factor(2)))
+        #expect(bench.state.resizeProblem != nil, "ignored while an earlier iteration is shown")
+        bench.session.preview(nil)
+        bench.session.changeModel(.scale(.factor(0.5)))
+        try await bench.settle()
+        #expect(bench.state.size == [40, 20, 10] && bench.state.resizeProblem == nil && bench.iterations.count == 3)
     }
 
     // MARK: the agent

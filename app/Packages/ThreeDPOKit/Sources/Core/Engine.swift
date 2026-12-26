@@ -341,6 +341,7 @@ public struct ProjectFilament: Codable, Hashable, Sendable {
 public enum MeshOperation: Hashable, Sendable {
     /// Size, volume, flat faces and circular openings. Changes nothing.
     case measure
+    /// The one that works for any design, not only an imported model.
     case scale(MeshScale)
     /// A slab under the part's footprint, joined to it.
     case addBase(thickness: Double, margin: Double)
@@ -352,6 +353,26 @@ public enum MeshScale: Hashable, Sendable {
     case factor(Double)
     /// Scale so that the longest side is this many millimetres.
     case longestSide(Double)
+    /// Scale so that one side is this many millimetres. The others follow.
+    case side(SizeSide, Double)
+
+    /// How many times as large an object of this size becomes, or `nil` if that cannot be said.
+    public func factor(for size: [Double]) -> Double? {
+        let factor: Double? = switch self {
+        case .factor(let factor): factor
+        case .longestSide(let length): size.max().map { length / $0 }
+        case .side(let side, let length): size.count == 3 ? length / size[side.index] : nil
+        }
+        return factor.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+    }
+}
+
+/// One side of an object's bounding box: its width, depth or height.
+public enum SizeSide: String, Hashable, Sendable, CaseIterable {
+    case x, y, z
+
+    /// Where it is in a size.
+    public var index: Int { Self.allCases.firstIndex(of: self)! }
 }
 
 public struct MeshOperationResult: Sendable {
