@@ -63,6 +63,10 @@ public protocol Engine: Sendable {
     /// Traces a picture in the working folder into an outline file beside the design's code.
     func trace(_ request: TraceRequest) async throws -> TraceResult
 
+    /// Where copies of an object this size stand on the bed, and how many fit. `slice` puts them in
+    /// the same places. `filaments` is how many it is printed in: more than one takes a prime tower.
+    func place(copies: Int, size: [Double], filaments: Int) async throws -> CopyPlacement
+
     func slice(_ request: SliceRequest) async throws -> SliceResult
 
     /// Python `help()` text for a build123d name, for the agent's help tool.
@@ -485,12 +489,34 @@ public struct SliceRequest: Hashable, Sendable {
     public var filamentForSlot: [Int: String]
     /// For a project: the colour, `#RRGGBB`, each slot is printed in instead of the designer's.
     public var colourForSlot: [Int: String]
+    /// How many of the design to print at once. A project is sliced in one copy.
+    public var copies: Int
 
-    public init(source: Source = .design, plate: Int? = nil, filamentForSlot: [Int: String] = [:], colourForSlot: [Int: String] = [:]) {
+    public init(
+        source: Source = .design, plate: Int? = nil, filamentForSlot: [Int: String] = [:], colourForSlot: [Int: String] = [:], copies: Int = 1
+    ) {
         self.source = source
         self.plate = plate
         self.filamentForSlot = filamentForSlot
         self.colourForSlot = colourForSlot
+        self.copies = copies
+    }
+}
+
+/// Where the copies of a design stand on the bed.
+public struct CopyPlacement: Hashable, Sendable {
+    /// The most copies that can be asked for, as the toolkit has it.
+    public static let most = 200
+
+    /// How many copies fit on the bed.
+    public var fits: Int
+    /// How far each copy stands from the first, in millimetres along x and y. The first is the
+    /// design where it is modeled. When they do not all fit there are only as many as do.
+    public var offsets: [SIMD2<Float>]
+
+    public init(fits: Int, offsets: [SIMD2<Float>]) {
+        self.fits = fits
+        self.offsets = offsets
     }
 }
 

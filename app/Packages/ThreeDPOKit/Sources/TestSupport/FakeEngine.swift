@@ -22,7 +22,7 @@ public actor FakeEngine: Engine {
     public nonisolated let design: DesignLocation
 
     /// The name of every call, in order: "live", "full", "params", "apply", "describe",
-    /// "spot", "resolve", "import", "mesh", "trace", "slice", "help".
+    /// "spot", "resolve", "import", "mesh", "trace", "place", "slice", "help".
     public private(set) var calls: [String] = []
     private var overhangs = false
     private var projectSupports = Supports.off
@@ -34,6 +34,7 @@ public actor FakeEngine: Engine {
     private var importDetails: (attribution: SourceAttribution?, description: String?, project: ProjectInfo?)
     /// Every slice that was asked for, in order.
     public private(set) var sliceRequests: [SliceRequest] = []
+    private var fits = CopyPlacement.most
     public private(set) var meshOperations: [MeshOperation] = []
     public private(set) var traces: [TraceRequest] = []
     private var lastBuildSucceeded = false
@@ -67,6 +68,9 @@ public actor FakeEngine: Engine {
 
     /// Has the check of what the colours cost warn.
     public func setDearColours(_ dear: Bool) { dearColours = dear }
+
+    /// Has only so many copies fit on the bed, whatever their size.
+    public func setCopiesThatFit(_ fits: Int) { self.fits = fits }
 
     /// Makes the next slices fail with this message, or work again with `nil`.
     public func setSliceError(_ message: String?) {
@@ -293,6 +297,12 @@ public actor FakeEngine: Engine {
         return TraceResult(file: file.lastPathComponent, summary: "Traced the dark parts of \(picture.lastPathComponent): 1 piece with 0 holes, \(size).")
     }
 
+    /// In a row to the left, as far apart as the toolkit has them.
+    public func place(copies: Int, size: [Double], filaments: Int) async throws -> CopyPlacement {
+        calls.append("place")
+        return CopyPlacement(fits: fits, offsets: (0..<min(copies, fits)).map { [Float(-$0) * (Float(size[0]) + 6), 0] })
+    }
+
     public func slice(_ request: SliceRequest) async throws -> SliceResult {
         calls.append("slice")
         sliceRequests.append(request)
@@ -300,7 +310,8 @@ public actor FakeEngine: Engine {
         if case .design = request.source, !lastBuildSucceeded {
             throw EngineError.sliceFailed(message: "the design has not been built, or its checks failed")
         }
-        let volume = Self.size(from: Self.numbers(in: code())).reduce(1, *)
+        if request.copies > fits { throw EngineError.sliceFailed(message: "Only \(fits) of the \(request.copies) copies fit on the bed.") }
+        let volume = Self.size(from: Self.numbers(in: code())).reduce(1, *) * Double(request.copies)
         // Like the toolkit, it reads the choice from the design's folder, and a project has its own.
         var supports = projectSupports
         if case .design = request.source { supports = self.supports() }
@@ -323,7 +334,7 @@ public actor FakeEngine: Engine {
         let summary = SliceSummary(
             seconds: (300 + volume * 0.4).rounded(), grams: filaments.map(\.grams).reduce(0, +), metres: metres, layers: Int((Self.size(from: Self.numbers(in: code()))[2] / 0.2).rounded()),
             presets: SlicePresets(machine: "Bambu Lab P2S 0.4 nozzle", process: "0.20mm Standard @BBL P2S", plate: "Textured PEI Plate"),
-            filaments: filaments, supports: supports, filamentChanges: several ? 2 : 0, wastedGrams: several ? 2 : 0, changeSeconds: several ? 200 : 0, bodies: bodies)
+            filaments: filaments, supports: supports, filamentChanges: several ? 2 : 0, wastedGrams: several ? 2 : 0, changeSeconds: several ? 200 : 0, bodies: bodies, copies: request.copies)
         return SliceResult(summary: summary, file: file)
     }
 

@@ -16,7 +16,7 @@ import Foundation
 ///
 /// The parts are in extensions: `Session+Turn` talks to the agent, `Session+Build` builds,
 /// slices and records, `Session+Parameters` handles the controls, `Session+Colours`
-/// what each body is printed in, `Session+Selection` the clicked face, `Session+Pins` the pins
+/// what each body is printed in, `Session+Copies` how many are printed, `Session+Selection` the clicked face, `Session+Pins` the pins
 /// of a request, `Session+History` going back, previews and undo, `Session+Files` the print
 /// file and imported models, and `Session+Mesh` measuring and changing an imported model.
 @MainActor
@@ -71,6 +71,8 @@ public final class Session: DesignActions {
     // A body's colour or filament that is not yet saved. See Session+Colours.
     var colourChange: ColourChange?
     var colourTimer: Task<Void, Never>?
+    /// Waits to slice another number of copies. See Session+Copies.
+    var copiesTimer: Task<Void, Never>?
     /// The filament slots of the imported project that its last slice used, for the part of that
     /// code. See Session+Files.
     var slotsSliced: (hash: String, slots: Set<Int>)?
@@ -117,6 +119,7 @@ public final class Session: DesignActions {
         state = DesignState(agent: record.agent, planIsWaiting: record.planIsWaiting, source: package.sourceAttribution, units: environment.units())
 
         state.chosenModel = record.models[record.agent]
+        state.copies = record.copies
         if package.printerSettings == nil { package.setPrinterSettings(environment.template.printerSettings) }
         state.printer = PrinterSettings(toml: printerSettings())
         showSource()
@@ -168,6 +171,8 @@ public final class Session: DesignActions {
         commitTimer = nil
         colourTimer?.cancel()
         colourTimer = nil
+        copiesTimer?.cancel()
+        copiesTimer = nil
         slicing?.cancel()
         earlierBuild?.cancel()
         if let unitsObserver { NotificationCenter.default.removeObserver(unitsObserver) }
@@ -185,7 +190,7 @@ public final class Session: DesignActions {
     /// True while anything is in progress: a turn, a build, a slice, or a change made with a control
     /// that is not yet recorded.
     public var isBusy: Bool {
-        state.isTurnRunning || !work.isIdle || commitTimer != nil || colourTimer != nil || slicing != nil || earlierBuildsRunning > 0
+        state.isTurnRunning || !work.isIdle || commitTimer != nil || colourTimer != nil || copiesTimer != nil || slicing != nil || earlierBuildsRunning > 0
     }
 
     /// Returns once nothing is in progress.
@@ -380,6 +385,8 @@ public final class Session: DesignActions {
             state.activity = Activity(.slicing, "Slicing for the printer…")
         } else if isProjectChoiceDue {
             state.activity = Activity(.waitingForUser, "Choose how to print this project")
+        } else if let copiesProblem {
+            state.activity = Activity(.failed, copiesProblem)
         } else if let sliceError {
             state.activity = Activity(.failed, "Slicing failed: \(sliceError.prefix(80))")
         } else if let summary = state.sliceSummary, state.sliceIsCurrent {

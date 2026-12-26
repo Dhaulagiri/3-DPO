@@ -73,6 +73,13 @@ public protocol DesignActions: AnyObject {
     /// Saved with the design; one undo step and not an iteration. Ignored while `parametersLocked`
     /// is true, and while the project is printed with 3-DPO's own settings.
     func setProjectSlot(_ slot: Int, to choice: BodyChoice)
+    /// Chooses how many of the design are printed at once, from 1 to `CopyPlacement.most`, and slices
+    /// them. The design stays one object. Saved with the design; one undo step and not an iteration.
+    /// More than one of an imported project is printed with 3-DPO's own settings. Ignored while
+    /// `parametersLocked` is true.
+    func setCopies(_ count: Int)
+    /// Prints one more of the design than now, for a copy that was pasted. As `setCopies` otherwise.
+    func pasteCopy()
 }
 
 /// What the prompt field sends.

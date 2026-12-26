@@ -73,7 +73,7 @@ public enum PackageLayout {
 /// for both the Python side and the Swift side.
 public enum WorkerOperation: String, Sendable, CaseIterable {
     case live, full, params, apply, describe, resolve, help, quit
-    case slice
+    case slice, place
     case importMesh = "import_mesh"
     case measure, scale
     case addBase = "add_base"

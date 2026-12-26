@@ -109,6 +109,10 @@ import Testing
         wanted.supports = .normal
         #expect(!wanted.made(slice))
         #expect(slice.figures(in: .imperial).hasSuffix(" ft · with supports") && slice.figures(in: .metric).hasSuffix(" m · with supports"))
+        slice.copies = 4
+        #expect(slice.figures(in: .metric).hasSuffix(" m · 4 copies · with supports"))
+        slice.copies = 1
+        #expect(slice.copiesText == nil)
 
         // One saved before slices said so.
         slice.supports = nil

@@ -192,6 +192,7 @@ extension Session {
         }
 
         if let data = package.cachedFile(PackageLayout.Cached.mesh, of: head.id), let mesh = try? ViewportMesh(data: data), let metrics = head.metrics {
+            await placeCopies(of: mesh, size: metrics.size)
             show(mesh, size: metrics.size)
             state.checks = metrics.checks
             state.buildError = nil

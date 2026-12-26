@@ -72,6 +72,7 @@ extension Session {
             state.faces = report.faces
             state.bodies = report.bodies
             state.colourCost = report.colourCost
+            await placeCopies(of: report.mesh, size: report.size)
             show(report.mesh, size: report.size, whole: showingWhole)
             state.checks = report.checks
             state.buildError = nil
@@ -122,7 +123,8 @@ extension Session {
     func startSlice() {
         guard slicing == nil else { return }
         showProjectPrint()
-        guard !isProjectChoiceDue else { return rest() }
+        // Fewer than were asked for are never sliced in their place.
+        guard !isProjectChoiceDue, state.copiesThatFit == nil else { return rest() }
         guard let engine, let built, let report = built.report, !report.checksFailed, sliced?.hash != built.hash else {
             return rest()
         }
@@ -310,6 +312,9 @@ extension Session {
             startSlice()
             if isProjectChoiceDue {
                 return ToolResult(isError: true, text: text + "\nnot sliced: the user has first to choose, in the app, whose print settings to use for this project.")
+            }
+            if let copiesProblem {
+                return ToolResult(isError: true, text: text + "\nnot sliced: \(copiesProblem). The user chose that number in the app, and only they can change it, under Copies.")
             }
             await self.slicing?.value
             if let sliced, sliced.hash == built?.hash {

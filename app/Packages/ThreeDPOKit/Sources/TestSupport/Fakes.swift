@@ -42,6 +42,8 @@ public final class RecordingDesignActions: DesignActions {
         case setBody(String, BodyChoice)
         case setPartColour(String?)
         case setProjectSlot(Int, BodyChoice)
+        case setCopies(Int)
+        case pasteCopy
     }
 
     public private(set) var calls: [Call] = []
@@ -68,6 +70,8 @@ public final class RecordingDesignActions: DesignActions {
     public func setBody(_ label: String, to choice: BodyChoice) { calls.append(.setBody(label, choice)) }
     public func setPartColour(_ colour: String?) { calls.append(.setPartColour(colour)) }
     public func setProjectSlot(_ slot: Int, to choice: BodyChoice) { calls.append(.setProjectSlot(slot, choice)) }
+    public func setCopies(_ count: Int) { calls.append(.setCopies(count)) }
+    public func pasteCopy() { calls.append(.pasteCopy) }
 }
 
 /// Finds the recordings and other files under `Sources/TestSupport/Fixtures`.

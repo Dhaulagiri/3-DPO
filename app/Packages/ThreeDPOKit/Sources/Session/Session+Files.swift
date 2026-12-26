@@ -105,7 +105,7 @@ extension Session {
     func figures(of iteration: Iteration) -> SliceSummary? {
         let asDesigned = projectChoice == .designers && importedHashes.contains(iteration.codeHash)
         guard let slice = iteration.metrics?.slice, printer?.made(slice, asDesigned: asDesigned) ?? true else { return nil }
-        return slice
+        return (slice.copies ?? 1) == record.copies ? slice : nil
     }
 
     // MARK: model files
@@ -254,9 +254,10 @@ extension Session {
     private var importedHashes: Set<String> { Set(package.history.filter { $0.kind == .imported }.map(\.codeHash)) }
 
     /// The designer's settings are used unless they bring printer commands along, and then only
-    /// once the user has said so.
+    /// once the user has said so. They are for the plate as the designer laid it out, so several
+    /// copies are printed with the app's; what the user chose counts again when there is one.
     private var projectChoice: ProjectSettings? {
-        printableProject.flatMap { record.projectSettings ?? ($0.layerCommands == 0 ? .designers : nil) }
+        printableProject.flatMap { record.copies > 1 ? .apps : record.projectSettings ?? ($0.layerCommands == 0 ? .designers : nil) }
     }
 
     func showProjectPrint() {
@@ -283,7 +284,7 @@ extension Session {
     /// The part is built again, because whose supports it is printed with decides whether its
     /// overhangs are held up, and then sliced.
     public func chooseProjectSettings(_ settings: ProjectSettings) {
-        guard !state.isTurnRunning, !isClosed, let print = state.projectPrint, print.choice != settings else { return }
+        guard !state.isTurnRunning, !isClosed, let print = state.projectPrint, print.choice != settings, record.copies == 1 else { return }
         commitTweakNow()
         record.projectSettings = settings
         showProjectPrint()
@@ -310,7 +311,7 @@ extension Session {
     /// What to slice. A project is written out from the document each time: the copy in the
     /// design's folder is where the agent and the design's code can change it.
     func sliceRequest() throws -> SliceRequest {
-        guard state.projectPrint?.choice == .designers, let project = package.sourceFile(ImportedFiles.project) else { return SliceRequest() }
+        guard state.projectPrint?.choice == .designers, let project = package.sourceFile(ImportedFiles.project) else { return SliceRequest(copies: record.copies) }
         // Only for slots the project has, and colours the toolkit takes.
         let slots = Set(printableProject?.filaments.map(\.slot) ?? [])
         let chosen = record.projectSlots.filter { slots.contains($0.key) }

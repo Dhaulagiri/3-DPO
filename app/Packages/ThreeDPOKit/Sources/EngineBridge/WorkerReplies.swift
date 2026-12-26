@@ -184,6 +184,11 @@ struct MeshChangeReply: Decodable, Sendable {
     var changed: Bool
 }
 
+struct PlaceReply: Decodable, Sendable {
+    var fits: Int
+    var offsets: [[Float]]
+}
+
 struct SliceReply: Decodable, Sendable {
     var file: String
     var seconds: Double
@@ -200,6 +205,7 @@ struct SliceReply: Decodable, Sendable {
     var wasted_grams: Double?
     var change_seconds: Double?
     var bodies: [DesignBody]?
+    var copies: Int?
 
     var result: SliceResult {
         SliceResult(
@@ -207,7 +213,7 @@ struct SliceReply: Decodable, Sendable {
                 seconds: seconds, grams: grams, metres: metres, layers: layers,
                 presets: SlicePresets(machine: machine, process: process, plate: plate),
                 warning: abbreviatingHome(warning), filaments: filaments, supports: supports,
-                filamentChanges: filament_changes, wastedGrams: wasted_grams, changeSeconds: change_seconds, bodies: bodies),
+                filamentChanges: filament_changes, wastedGrams: wasted_grams, changeSeconds: change_seconds, bodies: bodies, copies: copies),
             file: URL(filePath: file))
     }
 }

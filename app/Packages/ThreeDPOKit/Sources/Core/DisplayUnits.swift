@@ -310,10 +310,14 @@ extension SliceSummary {
 
     public var hasSupports: Bool { supports.map { $0 != .off } ?? false }
 
-    /// The print in one line: "49 min · 36.2 g · 39.1 ft", and "· with supports" if it has them,
-    /// so that it is plain why the figures went up.
+    /// "4 copies", or `nil` for one.
+    public var copiesText: String? { copies.flatMap { $0 > 1 ? "\($0) copies" : nil } }
+
+    /// The print in one line: "49 min · 36.2 g · 39.1 ft", and "· 4 copies" and "· with supports" if
+    /// it has them, so that it is plain why the figures went up.
     public func figures(in units: DisplayUnits, locale: Locale = .current) -> String {
-        "\(timeText) · \(gramsText) · \(units.filamentLengthText(metres: metres, locale: locale))" + (hasSupports ? " · with supports" : "")
+        [timeText, gramsText, units.filamentLengthText(metres: metres, locale: locale), copiesText, hasSupports ? "with supports" : nil]
+            .compactMap(\.self).joined(separator: " · ")
     }
 }
 

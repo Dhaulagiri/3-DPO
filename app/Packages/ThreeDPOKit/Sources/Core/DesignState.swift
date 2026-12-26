@@ -100,6 +100,12 @@ public final class DesignState {
     /// from an older app's may.
     public var printer: PrinterSettings?
 
+    /// How many of the design are printed at once. Everything else here is about one of them, except
+    /// what the slicer reported.
+    public var copies = 1
+    /// Where they stand on the bed, for the part as it is now. `nil` for one copy, and until it is known.
+    public var placement: CopyPlacement?
+
     // MARK: what is happening
 
     public var activity: Activity
@@ -204,6 +210,23 @@ public final class DesignState {
     /// Parameter controls are locked while the agent works and while an older iteration is
     /// being looked at.
     public var parametersLocked: Bool { isTurnRunning || previewing != nil }
+
+    /// How many copies fit, if that is fewer than are asked for. Nothing is sliced while it is so.
+    public var copiesThatFit: Int? {
+        guard copies > 1, let placement, placement.fits < copies else { return nil }
+        return placement.fits
+    }
+
+    /// Where the copies beside the part on screen stand. None beside an earlier iteration, which is
+    /// looked at by itself.
+    public var shownCopies: [SIMD2<Float>] {
+        copies > 1 && previewing == nil ? Array(placement?.offsets.dropFirst() ?? []) : []
+    }
+
+    /// Whether one more copy can be added to the print.
+    public var canAddCopy: Bool {
+        hasPart && !parametersLocked && buildError == nil && copies < CopyPlacement.most && placement.map { $0.fits > copies } ?? true
+    }
 
     /// The value a parameter's control shows.
     public func value(of parameter: Parameter) -> ParameterValue {

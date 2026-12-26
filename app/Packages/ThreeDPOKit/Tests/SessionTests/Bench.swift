@@ -278,6 +278,9 @@ actor FaceEngine: Engine {
     func importMesh(from file: URL, plate: Int?) async throws -> MeshImport { try await fake.importMesh(from: file, plate: plate) }
     func meshOperation(_ operation: MeshOperation) async throws -> MeshOperationResult { try await fake.meshOperation(operation) }
     func trace(_ request: TraceRequest) async throws -> TraceResult { try await fake.trace(request) }
+    func place(copies: Int, size: [Double], filaments: Int) async throws -> CopyPlacement {
+        try await fake.place(copies: copies, size: size, filaments: filaments)
+    }
     func slice(_ request: SliceRequest) async throws -> SliceResult { try await fake.slice(request) }
     func help(for name: String) async throws -> String { try await fake.help(for: name) }
     func shutdown() async { await fake.shutdown() }

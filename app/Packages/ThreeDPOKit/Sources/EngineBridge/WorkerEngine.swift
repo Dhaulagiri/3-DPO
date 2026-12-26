@@ -178,6 +178,12 @@ public actor WorkerEngine: Engine {
 
     // MARK: slicing, help, the end
 
+    public func place(copies: Int, size: [Double], filaments: Int) async throws -> CopyPlacement {
+        let fields = designFields(["copies": .number(Double(copies)), "size": Self.json(size), "filaments": .number(Double(filaments))])
+        let reply = try await request(.place, fields, limit: configuration.timeLimits.quick, as: PlaceReply.self)
+        return CopyPlacement(fits: reply.fits, offsets: reply.offsets.compactMap { $0.count == 2 ? SIMD2($0[0], $0[1]) : nil })
+    }
+
     /// Slices `out/part.stl` as it is on disk, or a project. Finish the full build first: a build
     /// that runs meanwhile rewrites the file being sliced.
     public func slice(_ request: SliceRequest) async throws -> SliceResult {
@@ -190,6 +196,7 @@ public actor WorkerEngine: Engine {
             fields["colours"] = .object(
                 Dictionary(uniqueKeysWithValues: request.colourForSlot.map { (String($0.key), .string($0.value)) }))
         }
+        if request.copies > 1 { fields["copies"] = .number(Double(request.copies)) }
         do {
             return try await slicer.request(.slice, fields, limit: configuration.timeLimits.slice, as: SliceReply.self).value.result
         } catch let reply as WorkerClient.ErrorReply where reply.kind == nil || reply.kind == "slice" {

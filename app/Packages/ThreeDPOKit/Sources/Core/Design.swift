@@ -231,11 +231,14 @@ public struct SliceSummary: Codable, Hashable, Sendable {
     /// The bodies of a design in several colours, as they were sliced. Empty for one filament, and
     /// for an imported project.
     public var bodies: [DesignBody]?
+    /// How many of the design the print makes. The figures are for all of them. `nil` in a design
+    /// saved before there could be more than one.
+    public var copies: Int?
 
     public init(
         seconds: Double, grams: Double, metres: Double, layers: Int, presets: SlicePresets,
         warning: String = "", filaments: [FilamentUsage] = [], supports: Supports? = .off,
-        filamentChanges: Int? = nil, wastedGrams: Double? = nil, changeSeconds: Double? = nil, bodies: [DesignBody]? = nil
+        filamentChanges: Int? = nil, wastedGrams: Double? = nil, changeSeconds: Double? = nil, bodies: [DesignBody]? = nil, copies: Int? = nil
     ) {
         self.seconds = seconds
         self.grams = grams
@@ -249,6 +252,7 @@ public struct SliceSummary: Codable, Hashable, Sendable {
         self.wastedGrams = wastedGrams
         self.changeSeconds = changeSeconds
         self.bodies = bodies
+        self.copies = copies
     }
 }
 

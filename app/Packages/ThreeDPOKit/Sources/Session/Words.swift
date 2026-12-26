@@ -330,6 +330,7 @@ enum AgentText {
             "  process:  \(summary.presets.process)",
             "  supports: \((summary.supports ?? .off).rawValue)",
             "  time:     \(summary.timeText)",
+            "  copies:   \(summary.copies ?? 1)",
             "  filament: \(String(format: "%.1f g (%.2f m)", summary.grams, summary.metres)), \(summary.layers) layers",
         ]
         if summary.bodies?.isEmpty == false {
@@ -388,6 +389,13 @@ enum AgentText {
         let chosen = bodies.sorted { $0.key < $1.key }.map { "“\($0.key)” in \([$0.value.colour, $0.value.filament].compactMap(\.self).joined(separator: ", "))" }
         let whole = part.map { " A part in one piece is printed in \($0)." } ?? ""
         return "\(coloursPrefix) \(chosen.isEmpty ? "each as the code says" : chosen.joined(separator: "; ")).\(whole) printer.toml has this, and it goes before the code."
+    }
+
+    static let copiesPrefix = "The user chose how many to print:"
+
+    /// The app lays the copies out, and an agent that adds them to the code would print them twice.
+    static func copies(_ count: Int) -> String {
+        "\(copiesPrefix) \(count == 1 ? "1 copy" : "\(count) copies, which the app lays out on the bed") of the design. The code stays one object, so do not add copies to it."
     }
 
     static let movedPrefix = "The user moved the design through its history:"

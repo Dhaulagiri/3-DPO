@@ -167,7 +167,12 @@ enum Toolkit {
             #expect(slice.grams == 4.12 && abs(slice.metres - 2 * 0.67848) < 1e-9)
             #expect(slice.bodies == bodies && slice.filamentChanges == 2 && slice.wastedGrams == 1 && slice.changeSeconds == 200)
             #expect(slice.filaments.map(\.colour) == ["#FFFFFF", "#0000FF"])
+            #expect(slice.copies == 1)
             #expect(settings.made(slice) && PrinterSettings(toml: toml)?.made(slice) == false)
+
+            let placement = try await engine.place(copies: 3, size: report.size, filaments: 2)
+            #expect(placement == CopyPlacement(fits: placement.fits, offsets: [[0, 0], [0, 26], [0, 52]]) && placement.fits > 30)
+            #expect(try await engine.slice(SliceRequest(copies: 3)).summary.copies == 3)
         }
     }
 
