@@ -76,11 +76,12 @@ extension Color {
 struct Swatch: View {
     @Environment(\.look) private var look
     let hex: String?
+    var size: CGFloat = 14
 
     var body: some View {
         Circle().fill(Color(hex: hex) ?? .clear)
             .overlay { Circle().strokeBorder(look.colours.captionBorder) }
-            .frame(width: 14, height: 14)
+            .frame(width: size, height: size)
             .accessibilityHidden(true)
     }
 

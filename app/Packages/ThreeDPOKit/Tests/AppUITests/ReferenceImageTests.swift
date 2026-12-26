@@ -30,7 +30,7 @@ import Testing
         case supports, supportsMetric, supportsCheck, supportsConversation
         case facesListed
         case modelChosen, modelRejected
-        case colors, colorsEstimate, colorsCostly, colorsFace
+        case colors, colorsEstimate, colorsCostly, colorsFace, colorsPrinter
         case pinPlacing, pinNotes, pinsFull, pinsEarlier, pinImported
 
         /// A model with everything a file can say about itself, and a page the user has pasted.
@@ -257,6 +257,13 @@ import Testing
             case .colorsEstimate: return await window(DesignFixtures.postNotSliced(), .design)
             case .colorsCostly: return await window(DesignFixtures.post(), .design)
             case .colorsFace: return await window(DesignFixtures.nameTagWithSelection(), .design)
+            case .colorsPrinter:
+                let window = await window(DesignFixtures.nameTagWithSelection(), .design)
+                let setup = SetupFixtures.setup()
+                setup.bambu = BambuAccountModel(FakeBambuAccount())
+                window.model.setup = setup
+                await window.settle()
+                return window
             case .pinPlacing:
                 let window = await window(PinScenes.block())
                 window.model.togglePlacing()

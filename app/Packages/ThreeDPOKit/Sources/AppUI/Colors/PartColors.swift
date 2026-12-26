@@ -110,7 +110,7 @@ extension WindowModel {
         choose(piece, BodyChoice(colour: state.printer?.bodies[piece.label]?.colour, filament: filament))
     }
 
-    private func choose(_ piece: Piece, _ choice: BodyChoice) {
+    func choose(_ piece: Piece, _ choice: BodyChoice) {
         guard !state.parametersLocked, choice != state.printer?.bodies[piece.label] ?? BodyChoice() else { return }
         actions.setBody(piece.label, to: choice)
     }

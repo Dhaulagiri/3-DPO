@@ -10,6 +10,7 @@ struct PartArea: View {
     /// The width between the panes, and what the row at the bottom takes of the height.
     @State private var width: CGFloat = 0
     @State private var footerHeight: CGFloat = 0
+    @State private var stripHeight: CGFloat = 0
     private var state: DesignState { model.state }
 
     var body: some View {
@@ -37,6 +38,10 @@ struct PartArea: View {
         .overlay { if !state.hasPart { NoPart(model: model).allowsHitTesting(state.buildError != nil) } }
         .overlay(alignment: .top) {
             VStack(spacing: 8) {
+                if state.hasPart, state.previewing == nil {
+                    FilamentStrip(model: model)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { stripHeight = $0 }
+                }
                 if let id = state.previewing { PreviewBanner(model: model, iteration: id) }
                 if let request = model.earlierRequest { EarlierPinsCard(model: model, request: request) }
                 if let placing = model.pins.placing { PlacingBanner(model: model, placing: placing) }
@@ -58,7 +63,8 @@ struct PartArea: View {
     /// the bottom, and room for the sizes beside the part.
     private func margins(_ panes: EdgeInsets) -> EdgeInsets {
         let marks = look.space.marks
-        return EdgeInsets(top: panes.top + 8 + (model.earlierRequest == nil ? 0 : EarlierPinsCard.height), leading: panes.leading + marks,
+        let strip = state.hasPart && state.previewing == nil ? stripHeight + 8 : 0
+        return EdgeInsets(top: panes.top + 8 + strip + (model.earlierRequest == nil ? 0 : EarlierPinsCard.height), leading: panes.leading + marks,
                           bottom: panes.bottom + look.space.floating + footerHeight + marks, trailing: panes.trailing + look.space.markWords)
     }
 
