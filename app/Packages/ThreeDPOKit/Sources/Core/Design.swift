@@ -14,7 +14,7 @@ public enum AgentKind: String, Codable, Sendable, CaseIterable, Identifiable {
 
 public enum IterationKind: String, Codable, Sendable {
     case agent     // an agent turn changed the code
-    case tweak     // the user changed a parameter with a control
+    case tweak     // the user changed a parameter with a control, or opened a ready-made design
     case restore   // the user went back to an earlier iteration
     case imported  // a model file was opened or dropped in
 }

@@ -386,6 +386,7 @@ enum Templates {
         var part: String
         var instructions: [String: String]
         var guides: [String: String]
+        var starters: [StarterDesign]
         var printer: String?
     }
 
@@ -406,6 +407,6 @@ enum Templates {
         }
         var instructions: [DisplayUnits: String] = [:]
         for units in DisplayUnits.allCases { instructions[units] = printed.instructions[units.rawValue] }
-        return DesignTemplate(code: printed.part, printerSettings: printed.printer ?? AppEnvironment.usualPrinter, instructions: instructions, guides: printed.guides)
+        return DesignTemplate(code: printed.part, printerSettings: printed.printer ?? AppEnvironment.usualPrinter, instructions: instructions, guides: printed.guides, starters: printed.starters)
     }
 }

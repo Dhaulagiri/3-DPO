@@ -187,6 +187,20 @@ final class WindowModel {
 
     // MARK: the part
 
+    /// Whether the ready-made designs are on offer: there is no part, and nothing on its way to one
+    /// or in the way of one.
+    var offersStarters: Bool {
+        !state.starters.isEmpty && !state.hasPart && !state.isTurnRunning && state.buildError == nil && setup.whyNothingBuilds == nil
+            && ![.building, .waitingForUser].contains(state.activity.phase)
+    }
+
+    /// Opens a ready-made design and shows the controls it can be changed with.
+    func open(_ starter: StarterDesign) {
+        guard offersStarters else { return }
+        show(.design)
+        actions.openStarter(starter.id)
+    }
+
     /// The selected face or point in a few words. A face can go when the part changes; the
     /// selection stays to say what was pointed at, and nothing about it is sent.
     ///

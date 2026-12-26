@@ -46,6 +46,8 @@ public final class DesignState {
 
     // MARK: the part
 
+    /// The ready-made designs offered while there is no part.
+    public var starters: [StarterDesign] = []
     /// The mesh on screen: the head's, a live rebuild's, or the previewed iteration's.
     public var mesh: ViewportMesh?
     /// The last mesh the 3D view is to show whole as it appears, rather than from where the camera

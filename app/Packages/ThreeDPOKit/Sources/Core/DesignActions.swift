@@ -21,6 +21,8 @@ public protocol DesignActions: AnyObject {
 
     // MARK: the part
 
+    /// Opens one of `DesignState.starters` in a design that has no part, as its first iteration.
+    func openStarter(_ id: StarterDesign.ID)
     /// Sets a parameter. The part rebuilds live, and after a short pause the change becomes one
     /// iteration. Ignored while `DesignState.parametersLocked` is true.
     func setParameter(_ name: String, to value: ParameterValue)

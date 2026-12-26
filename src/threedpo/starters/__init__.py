@@ -12,7 +12,7 @@ from pathlib import Path
 FOLDER = Path(__file__).parent
 # In the order they are offered, by folder, with the name the user sees.
 NAMES = {
-    "tray": "Small-parts tray",
+    "tray": "Parts tray",
     "hook": "Wall hook",
     "clip": "Cable clip",
     "tag": "Name tag",
