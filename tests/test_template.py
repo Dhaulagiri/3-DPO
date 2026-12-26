@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw
 from threedpo import outlines
 from threedpo.design import build, run_design
 from threedpo.params import expect_is_parametric, extract
-from threedpo.template import PART_TEMPLATE, app_instructions, color_guide, picture_guide, sculpt_guide
+from threedpo.template import PART_TEMPLATE, app_instructions, color_guide, fit_guide, picture_guide, sculpt_guide
 
 BED = (256, 256, 256)
 
@@ -119,7 +119,7 @@ def test_the_app_can_ask_for_its_templates_as_json():
 
     assert templates["part"] == PART_TEMPLATE.format(name="tray")
     assert templates["instructions"] == {"imperial": app_instructions("tray"), "metric": app_instructions("tray", "metric")}
-    assert templates["guides"] == {"COLOR-GUIDE.md": color_guide(), "PICTURE-GUIDE.md": picture_guide(), "SCULPT-GUIDE.md": sculpt_guide()}
+    assert templates["guides"] == {"COLOR-GUIDE.md": color_guide(), "FIT-GUIDE.md": fit_guide(), "PICTURE-GUIDE.md": picture_guide(), "SCULPT-GUIDE.md": sculpt_guide()}
     assert "[printer]" in templates["printer"]
 
 

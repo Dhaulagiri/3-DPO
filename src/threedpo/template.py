@@ -60,9 +60,14 @@ def sculpt_guide() -> str:
     return (Path(__file__).parent / "templates" / "SCULPT-GUIDE.md").read_text()
 
 
+def fit_guide() -> str:
+    """The FIT-GUIDE.md the app puts beside it, for a small print that tries a fit before the design is printed."""
+    return (Path(__file__).parent / "templates" / "FIT-GUIDE.md").read_text()
+
+
 def guides() -> dict[str, str]:
     """Each guide the app puts in the working folder, by its file name."""
-    return {"COLOR-GUIDE.md": color_guide(), "PICTURE-GUIDE.md": picture_guide(), "SCULPT-GUIDE.md": sculpt_guide()}
+    return {"COLOR-GUIDE.md": color_guide(), "FIT-GUIDE.md": fit_guide(), "PICTURE-GUIDE.md": picture_guide(), "SCULPT-GUIDE.md": sculpt_guide()}
 
 
 def app_templates(name: str) -> dict:
