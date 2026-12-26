@@ -31,6 +31,8 @@ public actor FakeEngine: Engine {
     /// Parameter values that do not build, for `liveRebuild` and `apply` followed by a build.
     private var valuesThatDoNotBuild: [String: Double] = [:]
     private var sliceError: String?
+    private var layersError: String?
+    private var layersPause = Duration.zero
     private var importDetails: (attribution: SourceAttribution?, description: String?, project: ProjectInfo?)
     /// Every slice that was asked for, in order.
     public private(set) var sliceRequests: [SliceRequest] = []
@@ -76,6 +78,9 @@ public actor FakeEngine: Engine {
     public func setSliceError(_ message: String?) {
         sliceError = message
     }
+
+    /// Makes the reading of layers take a while, or fail.
+    public func setLayers(pause: Duration = .zero, error: String? = nil) { (layersPause, layersError) = (pause, error) }
 
     /// What the next imported file is found to carry. The shape is always the same box. With a
     /// `project`, a stand-in for the project's own file is left where the toolkit leaves it.
@@ -336,6 +341,19 @@ public actor FakeEngine: Engine {
             presets: SlicePresets(machine: "Bambu Lab P2S 0.4 nozzle", process: "0.20mm Standard @BBL P2S", plate: "Textured PEI Plate"),
             filaments: filaments, supports: supports, filamentChanges: several ? 2 : 0, wastedGrams: several ? 2 : 0, changeSeconds: several ? 200 : 0, bodies: bodies, copies: request.copies)
         return SliceResult(summary: summary, file: file)
+    }
+
+    /// The layers of the box it last sliced, as many times as it was asked for.
+    public func layers(of printFile: URL) async throws -> PrintLayers {
+        calls.append("layers")
+        if layersPause > .zero { try await Task.sleep(for: layersPause) }
+        if let layersError { throw EngineError.requestFailed(message: layersError) }
+        guard let last = sliceRequests.last, FileManager.default.fileExists(atPath: printFile.path) else {
+            throw EngineError.requestFailed(message: "The sliced file could not be read.")
+        }
+        let size = Self.size(from: Self.numbers(in: code()))
+        let places = try await place(copies: last.copies, size: size, filaments: 1).offsets
+        return LayerFixtures.box(size: size, copies: places, topFrom: isColoured ? size[2] * 0.8 : nil, supportsTo: supports() == .off ? nil : size[2] / 2)
     }
 
     public func help(for name: String) async throws -> String {

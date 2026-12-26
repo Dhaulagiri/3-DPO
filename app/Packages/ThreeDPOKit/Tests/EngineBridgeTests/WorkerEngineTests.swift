@@ -381,6 +381,54 @@ import Testing
         #expect(try await eventually { !isRunning(worker) })
     }
 
+    // MARK: layers
+
+    private func printFile(_ fake: FakeWorker, _ says: String) throws -> URL {
+        let file = fake.folder.appending(component: "tray.gcode.3mf")
+        try Data(says.utf8).write(to: file)
+        return file
+    }
+
+    @Test func readsLayersInAProcessOfItsOwnThatEnds() async throws {
+        try await withEngine { engine, fake in
+            let print = try await engine.layers(of: printFile(fake, "sliced"))
+            #expect(print.layers.count == 5)
+            let request = try #require(try fake.requests("layers").first), read = try #require(request["file"]?.stringValue)
+            #expect(URL(filePath: read).lastPathComponent == "tray.gcode.3mf" && !read.hasPrefix(fake.folder.path), "a copy, which the sandbox lets it read")
+            #expect(!FileManager.default.fileExists(atPath: URL(filePath: read).deletingLastPathComponent().path))
+            let reader = pid_t(try #require(request["pid"]?.intValue))
+            #expect(try await eventually { !isRunning(reader) })
+        }
+    }
+
+    @Test func layersThatCannotBeReadSayWhy() async throws {
+        try await withEngine { engine, fake in
+            await #expect(throws: EngineError.requestFailed(message: "The sliced file has no layers in it.")) { try await engine.layers(of: printFile(fake, "empty")) }
+            await #expect(throws: EngineError.invalidReply("the layers could not be read: notLayers")) { try await engine.layers(of: printFile(fake, "nonsense")) }
+            await #expect(throws: EngineError.workerStopped(detail: "Segmentation fault: 11")) { try await engine.layers(of: printFile(fake, "die")) }
+            await #expect(throws: EngineError.self) { try await engine.layers(of: fake.folder.appending(component: "none.3mf")) }
+        }
+        try await withEngine(configure: { $0.timeLimits.layers = .milliseconds(400) }) { engine, fake in
+            await #expect(throws: EngineError.requestFailed(message: "The layers could not be read within 400 milliseconds.")) {
+                try await engine.layers(of: printFile(fake, "hang"))
+            }
+        }
+    }
+
+    @Test func layersNoLongerWantedAreNotRead() async throws {
+        try await withEngine { engine, fake in
+            let file = try printFile(fake, "hang")
+            let reading = Task { try await engine.layers(of: file) }
+            #expect(try await eventually { FileManager.default.fileExists(atPath: fake.folder.appending(component: "child.pid").path) })
+            let reader = pid_t(try #require(try fake.requests("layers").first?["pid"]?.intValue))
+            // Nothing else waits for it.
+            try await expectAnswer(from: engine)
+            reading.cancel()
+            await #expect(throws: CancellationError.self) { try await reading.value }
+            #expect(try await eventually { !isRunning(reader) })
+        }
+    }
+
     // MARK: slices
 
     @Test func liveRebuildsWorkDuringASliceAndCancellingItStopsTheSlicer() async throws {

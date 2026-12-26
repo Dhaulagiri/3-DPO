@@ -14,6 +14,8 @@ public struct EngineConfiguration: Sendable, Equatable {
     /// file from shadowing the toolkit's modules (docs/worker-protocol.md).
     public var pythonFlags = ["-I"]
     public var workerArguments = ["-m", "threedpo.worker"]
+    /// The process that reads a sliced file layer by layer.
+    public var layerReaderArguments = ["-m", "threedpo.layers"]
     public var bambuStudio: URL
     public var bambuConnect: URL
     /// Set when a variable names the agent's program outright; otherwise `commandFolders` is searched.
@@ -32,6 +34,8 @@ public struct EngineConfiguration: Sendable, Equatable {
         public var build = Duration.seconds(300)
         /// Longer than the toolkit's own limit on the slicer, whose message is the better one.
         public var slice = Duration.seconds(900)
+        /// Reading a sliced file layer by layer. The largest prints take some ten seconds.
+        public var layers = Duration.seconds(120)
         /// Everything that runs no design code.
         public var quick = Duration.seconds(30)
 

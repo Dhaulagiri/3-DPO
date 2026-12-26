@@ -80,13 +80,15 @@ slots = range(1, len(option("--load-filaments").split(";")) + 1)
 lengths, numbers = ",".join("678.48" for _ in slots), ",".join(map(str, slots))
 (out / f"plate_{plate}.gcode").write_text(
     f"; HEADER_BLOCK_START\n; total layer number: 64\n; total filament length [mm] : {lengths}\n"
-    f"; filament: {numbers}\n; HEADER_BLOCK_END\nG1 X0\n"
+    f"; filament: {numbers}\n; HEADER_BLOCK_END\nM83\nG1 X100 Y100\n"
+    "; CHANGE_LAYER\n; Z_HEIGHT: 0.2\n; FEATURE: Outer wall\nG1 X140 E1\n; CHANGE_LAYER\n; Z_HEIGHT: 0.4\nG1 Y120 E1\n"
 )
 print("[error]   [GCodeProcessor.cpp:6045 process_T] Invalid T command (T65535).")
 if mode == "sandbox":
     sys.exit(1)
 
 with zipfile.ZipFile(out / option("--export-3mf"), "w") as archive:
+    archive.write(out / f"plate_{plate}.gcode", f"Metadata/plate_{plate}.gcode")
     if model.suffix == ".3mf" and mode != "draws":
         with zipfile.ZipFile(model) as project:
             for name in project.namelist():

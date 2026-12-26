@@ -161,7 +161,7 @@ def test_a_project_keeps_the_pictures_it_came_with(config, library, tmp_path, qu
     result = slice_project(config, source, tmp_path / "out", "project", plate=2)
 
     with Archive(result.file) as made:
-        assert made.names == set(names)
+        assert made.names == {*names, "Metadata/plate_2.gcode"}
         assert {name: made.read(name) for name in names[:3]} == theirs and made.read(names[3]).startswith(b"\x89PNG")
 
 

@@ -35,6 +35,9 @@ actor WorkerClient {
         /// Starts Bambu Studio, which does not work inside a sandbox. It is outside, and takes no
         /// request but a slice.
         case slicing
+        /// Reads a sliced file layer by layer, and nothing else. Inside the sandbox, because the file
+        /// can be made from someone else's project; `nil` is outside it, for tests with a stand-in.
+        case layers(WorkerSandbox?)
         /// Any request, outside the sandbox: for tests whose worker is a stand-in that runs no design.
         case standIn
     }
@@ -85,6 +88,7 @@ actor WorkerClient {
         if case .slicing = role, operation != .slice {
             throw EngineError.requestFailed(message: "The slicing worker is not sandboxed, so it only slices.")
         }
+        if case .layers = role, operation != .layers { throw EngineError.requestFailed(message: "The reader of layers does nothing else.") }
         return try await enqueue { client in
             let line = try await client.exchange(operation, fields, limit: limit)
             do {
@@ -187,7 +191,7 @@ actor WorkerClient {
         guard let line else {
             if timedOut { throw EngineError.workerStopped(detail: "It was not ready within \(Self.text(configuration.timeLimits.start)).") }
             if stopsWhenCancelled { try Task.checkCancellation() }
-            if case .designs = role, let refusal = WorkerSandbox.refusal(in: process.errorTail) {
+            if sandbox != nil, let refusal = WorkerSandbox.refusal(in: process.errorTail) {
                 throw EngineError.workerStopped(detail: refusal.message)
             }
             throw stopped(process)
@@ -204,14 +208,22 @@ actor WorkerClient {
         return process
     }
 
+    private var sandbox: WorkerSandbox? {
+        switch role {
+        case .designs(let sandbox): sandbox
+        case .layers(let sandbox): sandbox
+        case .slicing, .standIn: nil
+        }
+    }
+
     private func launch(of python: URL) throws -> WorkerSandbox.Launch {
-        let arguments = configuration.pythonFlags + configuration.workerArguments
-        var launch = switch role {
-        case .designs(let sandbox):
+        let module = if case .layers = role { configuration.layerReaderArguments } else { configuration.workerArguments }
+        let arguments = configuration.pythonFlags + module
+        var launch = if let sandbox {
             try sandbox.launch(
                 python: python, arguments: arguments, design: design,
                 bambuStudio: configuration.bambuStudio, scratch: scratch)
-        case .slicing, .standIn:
+        } else {
             WorkerSandbox.Launch(
                 executable: python, arguments: arguments, environment: ProcessInfo.processInfo.environment)
         }

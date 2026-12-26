@@ -168,6 +168,12 @@ enum Toolkit {
             #expect(slice.bodies == bodies && slice.filamentChanges == 2 && slice.wastedGrams == 1 && slice.changeSeconds == 200)
             #expect(slice.filaments.map(\.colour) == ["#FFFFFF", "#0000FF"])
             #expect(slice.copies == 1)
+            // The reader runs in the sandbox too, over a file that is not in the design's folder.
+            let elsewhere = try Fixtures.temporaryFolder("print-files"), kept = elsewhere.appending(component: "kept.gcode.3mf")
+            defer { try? FileManager.default.removeItem(at: elsewhere) }
+            try FileManager.default.copyItem(at: sliced.file, to: kept)
+            let print = try await engine.layers(of: kept)
+            #expect(print.layers.map(\.z) == [0.2, 0.4] && print.lineCount == 2 && print.object.high.x > 140)
             #expect(settings.made(slice) && PrinterSettings(toml: toml)?.made(slice) == false)
 
             let placement = try await engine.place(copies: 3, size: report.size, filaments: 2)

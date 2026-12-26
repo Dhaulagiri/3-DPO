@@ -69,6 +69,10 @@ public protocol Engine: Sendable {
 
     func slice(_ request: SliceRequest) async throws -> SliceResult
 
+    /// What a sliced file prints, layer by layer. It holds up neither a build nor a slice, and
+    /// cancelling it stops it.
+    func layers(of printFile: URL) async throws -> PrintLayers
+
     /// Python `help()` text for a build123d name, for the agent's help tool.
     func help(for name: String) async throws -> String
 
