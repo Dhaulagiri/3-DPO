@@ -163,12 +163,13 @@ private struct ProjectPrintSection: View {
                             Text(print.layerCommands > 0 ? "Designer’s settings and commands" : "Designer’s settings").tag(ProjectSettings.designers)
                             Text("3-DPO’s own settings").tag(ProjectSettings.apps)
                         }
+                        .disabled(model.state.copies > 1)
                     } else {
                         Text("Nothing is sliced until you choose.").font(.callout)
                         Button("Go Ahead with the Designer’s Commands") { model.actions.chooseProjectSettings(.designers) }
                         Button("Slice the Shape Alone") { model.actions.chooseProjectSettings(.apps) }
                     }
-                    Text("The designer’s settings are for the model as it came. Once you change it, it is sliced with 3-DPO’s own.")
+                    Text("The designer’s settings are for one copy of the model as it came. Once you change it or print more copies, it is sliced with 3-DPO’s own.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .disabled(model.state.parametersLocked)

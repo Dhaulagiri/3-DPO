@@ -154,6 +154,15 @@ enum Toolkit {
         session.setSupports(.tree)
         try await settle(session)
         #expect(state.sliceIsCurrent && state.sliceSummary?.supports == .tree, "\(state.activity)")
+
+        // Several at once, where the toolkit says they stand, and more than there is room for.
+        session.setCopies(4)
+        try await settle(session)
+        #expect(state.sliceIsCurrent && state.sliceSummary?.copies == 4 && state.shownCopies.count == 3, "\(state.activity)")
+        session.setCopies(200)
+        try await settle(session)
+        let fits = try #require(state.copiesThatFit)
+        #expect(state.activity == Activity(.failed, "Only \(fits) of 200 copies fit on the bed") && state.printFile == nil)
         await session.close()
     }
 

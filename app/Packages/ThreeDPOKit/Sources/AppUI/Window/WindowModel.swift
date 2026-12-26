@@ -287,6 +287,31 @@ final class WindowModel {
         Task { viewport.fit() }
     }
 
+    /// How many are printed at once. What is typed past the most that can be asked for is that many.
+    func setCopies(_ count: Int) {
+        let count = min(max(count, 1), CopyPlacement.most)
+        if count != state.copies, !state.parametersLocked { actions.setCopies(count) }
+    }
+
+    /// Where Copy puts the design. A test has one of its own.
+    @ObservationIgnored var pasteboard = NSPasteboard.general
+    /// Says on the pasteboard which window's design was copied. Only that window can paste it, as
+    /// another copy of the same design: in any other it would be a second design on the bed.
+    private static let copied = NSPasteboard.PasteboardType("io.github.dhaulagiri.3dpo.copied-design")
+    @ObservationIgnored private let copyName = UUID().uuidString
+
+    var clipboard: ViewportClipboard {
+        var clipboard = ViewportClipboard()
+        clipboard.canCopy = { [state] in state.hasPart && state.previewing == nil }
+        clipboard.onCopy = { [pasteboard, copyName] in
+            pasteboard.clearContents()
+            pasteboard.setString(copyName, forType: Self.copied)
+        }
+        clipboard.canPaste = { [state, pasteboard, copyName] in state.canAddCopy && pasteboard.string(forType: Self.copied) == copyName }
+        clipboard.onPaste = { [actions] in actions.pasteCopy() }
+        return clipboard
+    }
+
     /// There is another number of copies on the bed: all of them are shown.
     func copiesChanged() {
         guard state.previewing == nil else { return }

@@ -17,6 +17,7 @@ struct Announcer {
         var permission: String?
         var activity: Activity
         var selection: String?
+        var copies: Int
     }
 
     private var seen: Seen?
@@ -25,7 +26,7 @@ struct Announcer {
     mutating func news(in model: WindowModel) -> [Announcement] {
         let state = model.state
         let now = Seen(isTurnRunning: state.isTurnRunning, permission: model.pendingPermission?.id, activity: state.activity,
-                       selection: state.selection.map(model.spokenName))
+                       selection: state.selection.map(model.spokenName), copies: state.copies)
         defer { seen = now }
         guard let before = seen, now != before else { return [] }
         var news: [Announcement] = []
@@ -34,6 +35,9 @@ struct Announcer {
         }
         if before.isTurnRunning, !now.isTurnRunning {
             news.append(Announcement(text: "\(state.agent.displayName) has finished."))
+        }
+        if now.copies != before.copies {
+            news.append(Announcement(text: now.copies == 1 ? "1 copy" : "\(now.copies) copies"))
         }
         if now.activity != before.activity {
             switch now.activity.phase {

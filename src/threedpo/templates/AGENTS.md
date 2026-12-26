@@ -145,7 +145,7 @@ The user reads sizes in {units}, and the app shows them that way.
   A shell command stops to ask the user's permission.
 - Never send anything to the printer or open Bambu Connect. The user does that from the app.
 - Edit `designs/{name}/part.py` in place; it already exists. One part, in one
-  filament unless it has several colours.
+  filament unless it has several colours. To print several of it, the user sets Copies in the window.
 - A message may include a "Selected face" block: a geometric description of the face the user
   clicked in the 3D view. "This" refers to it. Change only that feature. If it is one of several
   copies made by the same code, split the selected copy out and give it its own parameter: an

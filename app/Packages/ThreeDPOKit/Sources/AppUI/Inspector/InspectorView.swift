@@ -98,6 +98,7 @@ private struct PrintSection: View {
         let found = [
             slice.map { model.warning(of: $0).isEmpty ? "" : $0.warning },
             state.supportsAreTheDesigners ? nil : model.unsupportedOverhang,
+            state.copiesThatFit.map { "\($0) of \(state.copies) fit" },
             model.printFileToSend.flatMap { file in model.handOff.flatMap { $0.file == file ? "\($0.outcome)" : nil } },
         ].compactMap(\.self).filter { !$0.isEmpty }
         return found.isEmpty ? nil : found.joined(separator: "\n")
@@ -127,6 +128,7 @@ private struct PrintSection: View {
                 Text(state.checksFailed ? "Not sliced. Fix the failing checks first." : "Print time and filament appear after every change.")
                     .font(.callout).foregroundStyle(.secondary)
             }
+            if state.hasPart { CopiesRow(model: model) }
             SupportsRow(model: model)
             // The file is the current part's, so it is not offered beside another one.
             if let file = model.printFileToSend { PrintHandoffPlace(model: model, file: file) }
@@ -139,10 +141,53 @@ private struct PrintFigures: View {
     let slice: SliceSummary
     let units: DisplayUnits
 
+    /// "For all 4 copies, with supports".
+    private var extras: String? {
+        let words = [slice.copiesText.map { "for all \($0)" }, slice.hasSupports ? "with supports" : nil].compactMap(\.self).joined(separator: ", ")
+        return words.isEmpty ? nil : words.prefix(1).uppercased() + words.dropFirst()
+    }
+
     var body: some View {
         FigureCells(figures: [("Print time", slice.timeText), ("Weight", slice.gramsText), ("Filament", units.filamentLengthText(metres: slice.metres))])
-        if slice.hasSupports { Text("With supports").font(.callout).foregroundStyle(.secondary) }
+        if let extras { Text(extras).font(.callout).foregroundStyle(.secondary) }
     }
+}
+
+/// How many of the design are printed at once. The design itself stays one object.
+private struct CopiesRow: View {
+    let model: WindowModel
+    private var state: DesignState { model.state }
+
+    var body: some View {
+        LabeledContent("Copies") {
+            HStack(spacing: 4) {
+                WordField(label: "Copies", value: "\(state.copies)", width: 60) { text in
+                    guard let count = Int(text.trimmingCharacters(in: .whitespaces)) else { return nil }
+                    model.setCopies(count)
+                    return "\(state.copies)"
+                }
+                Stepper("Copies", value: Binding { state.copies } set: { model.setCopies($0) }, in: 1...CopyPlacement.most)
+                    .labelsHidden()
+                    .accessibilityValue("\(state.copies)")
+                    .accessibilityIdentifier("stepper-copies")
+            }
+        }
+        .help("Prints this many of the design at once, side by side on the bed. With the 3D view selected, Copy and then Paste adds one more.")
+        .disabled(state.parametersLocked)
+        if let fits = state.copiesThatFit {
+            VStack(alignment: .leading, spacing: 4) {
+                Label("Only \(fits) of \(state.copies) copies fit on the bed, so nothing is sliced.", systemImage: "exclamationmark.triangle").font(.caption)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .spoken("Warning: Only \(fits) of \(state.copies) copies fit on the bed, so nothing is sliced.")
+                Button(fits == 1 ? "Print 1 Copy" : "Print \(fits) Copies") { model.setCopies(fits) }.disabled(state.parametersLocked)
+            }
+        }
+        if state.copies > 1, state.projectPrint != nil {
+            Text(Self.projectNote).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    static let projectNote = "More than one copy is sliced with 3-DPO’s own settings, not the designer’s."
 }
 
 /// The design's choice of supports, beside what it costs. The printer, the filament and the process

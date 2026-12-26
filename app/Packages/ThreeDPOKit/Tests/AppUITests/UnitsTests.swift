@@ -102,7 +102,7 @@ import Testing
     // MARK: the controls in the window
 
     private func fields(_ window: TestWindow) -> [NSTextField] {
-        window.views(NSTextField.self, in: window.controller.panes.inspectorItem.viewController.view).filter(\.isEditable)
+        window.parameterFields
     }
 
     /// Types into a field as a person would: focus, replace what is there, Return.

@@ -70,6 +70,6 @@ private struct FigureLine: View {
     }
 
     private var words: [String] {
-        [slice.timeText, slice.gramsText, units.filamentLengthText(metres: slice.metres)] + (slice.hasSupports ? ["with supports"] : [])
+        [slice.timeText, slice.gramsText, units.filamentLengthText(metres: slice.metres)] + [slice.copiesText, slice.hasSupports ? "with supports" : nil].compactMap(\.self)
     }
 }

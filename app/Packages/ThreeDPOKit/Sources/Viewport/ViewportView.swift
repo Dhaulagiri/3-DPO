@@ -23,6 +23,7 @@ public struct ViewportView<MenuContent: View>: View {
     private let summary: String
     private let marks: [String]
     private let pins: ViewportPins
+    private let clipboard: ViewportClipboard
     private let faceName: (ViewportMesh.Face) -> String
     private let onPick: (FacePick?) -> Void
     private let menu: ((FacePick?) -> MenuContent)?
@@ -47,6 +48,7 @@ public struct ViewportView<MenuContent: View>: View {
     ///   - summary: What VoiceOver says of the part as a whole.
     ///   - marks: The part's width, depth and height in words, which are written beside it.
     ///   - pins: The pins on the part, and what is done with them.
+    ///   - clipboard: What Copy and Paste do while the view has the keyboard.
     ///   - faceName: What VoiceOver calls a face.
     ///   - onPick: A click on a face, or `nil` for a click beside the part. Also called for faces
     ///     chosen from the keyboard, the controller or VoiceOver.
@@ -55,16 +57,16 @@ public struct ViewportView<MenuContent: View>: View {
     public init(
         mesh: ViewportMesh?, shownWhole: ViewportMesh? = nil, copies: [SIMD2<Float>] = [], highlight: Int? = nil, bodyColours: [String?]? = nil, hasSelection: Bool = false, appearance: ViewportAppearance? = nil, style: ViewportLook = .standard,
         gridSpacing: Double = 10, obscured: EdgeInsets = EdgeInsets(), controller: ViewportController,
-        summary: String = "", marks: [String] = [], pins: ViewportPins = ViewportPins(), faceName: @escaping (ViewportMesh.Face) -> String, onPick: @escaping (FacePick?) -> Void,
+        summary: String = "", marks: [String] = [], pins: ViewportPins = ViewportPins(), clipboard: ViewportClipboard = ViewportClipboard(), faceName: @escaping (ViewportMesh.Face) -> String, onPick: @escaping (FacePick?) -> Void,
         @ViewBuilder menu: @escaping (FacePick?) -> MenuContent
     ) {
         self.init(mesh: mesh, shownWhole: shownWhole, copies: copies, highlight: highlight, bodyColours: bodyColours, hasSelection: hasSelection, appearance: appearance, style: style, gridSpacing: gridSpacing,
-                  obscured: obscured, controller: controller, summary: summary, marks: marks, pins: pins, faceName: faceName, onPick: onPick, optionalMenu: menu)
+                  obscured: obscured, controller: controller, summary: summary, marks: marks, pins: pins, clipboard: clipboard, faceName: faceName, onPick: onPick, optionalMenu: menu)
     }
 
     private init(
         mesh: ViewportMesh?, shownWhole: ViewportMesh?, copies: [SIMD2<Float>], highlight: Int?, bodyColours: [String?]?, hasSelection: Bool, appearance: ViewportAppearance?, style: ViewportLook, gridSpacing: Double,
-        obscured: EdgeInsets, controller: ViewportController, summary: String, marks: [String], pins: ViewportPins, faceName: @escaping (ViewportMesh.Face) -> String,
+        obscured: EdgeInsets, controller: ViewportController, summary: String, marks: [String], pins: ViewportPins, clipboard: ViewportClipboard, faceName: @escaping (ViewportMesh.Face) -> String,
         onPick: @escaping (FacePick?) -> Void, optionalMenu: ((FacePick?) -> MenuContent)?
     ) {
         self.mesh = mesh
@@ -81,6 +83,7 @@ public struct ViewportView<MenuContent: View>: View {
         self.summary = summary
         self.marks = marks
         self.pins = pins
+        self.clipboard = clipboard
         self.faceName = faceName
         self.onPick = onPick
         menu = optionalMenu
@@ -125,6 +128,7 @@ public struct ViewportView<MenuContent: View>: View {
             surface.bodyColours = view.bodyColours
             surface.hasSelection = view.hasSelection
             surface.pins = view.pins
+            surface.clipboard = view.clipboard
             surface.gridSpacing = view.gridSpacing
             surface.copies = view.copies
             // Comparing meshes is cheap: the same mesh shares its bytes, and another one almost
@@ -145,6 +149,6 @@ public extension ViewportView where MenuContent == EmptyView {
         summary: String = "", marks: [String] = [], faceName: @escaping (ViewportMesh.Face) -> String, onPick: @escaping (FacePick?) -> Void
     ) {
         self.init(mesh: mesh, shownWhole: shownWhole, copies: copies, highlight: highlight, bodyColours: bodyColours, hasSelection: hasSelection, appearance: appearance, style: style, gridSpacing: gridSpacing,
-                  obscured: obscured, controller: controller, summary: summary, marks: marks, pins: ViewportPins(), faceName: faceName, onPick: onPick, optionalMenu: nil)
+                  obscured: obscured, controller: controller, summary: summary, marks: marks, pins: ViewportPins(), clipboard: ViewportClipboard(), faceName: faceName, onPick: onPick, optionalMenu: nil)
     }
 }

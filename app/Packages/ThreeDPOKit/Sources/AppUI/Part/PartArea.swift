@@ -30,6 +30,7 @@ struct PartArea: View {
                 summary: summary,
                 marks: (state.size ?? []).map { state.units.lengthText(millimetres: $0) },
                 pins: model.viewportPins,
+                clipboard: model.clipboard,
                 faceName: name,
                 onPick: { model.pick($0) },
                 menu: { GeometryMenu(model: model, pick: $0) })
@@ -75,7 +76,8 @@ struct PartArea: View {
         guard state.hasPart else { return "No part yet" }
         let faces = state.mesh.map { $0.isCAD ? "\($0.faces.count) faces" : "an imported model" }
         let colours = model.pieces.count > 1 ? model.pieces.map { "\($0.name) in \($0.colourName.lowercased())" }.joined(separator: ", ") : nil
-        return [state.size.map { state.units.spokenSizeText(millimetres: $0) }, faces, colours, state.previewing == nil ? nil : "an earlier iteration", pins]
+        let copies = state.shownCopies.isEmpty ? nil : "\(state.shownCopies.count + 1) copies on the bed"
+        return [state.size.map { state.units.spokenSizeText(millimetres: $0) }, faces, colours, copies, state.previewing == nil ? nil : "an earlier iteration", pins]
             .compactMap { $0 }.joined(separator: ", ")
     }
 

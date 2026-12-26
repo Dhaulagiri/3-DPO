@@ -14,6 +14,7 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
     var summary = "" { didSet { if summary != oldValue { setAccessibilityValue(summary) } } }
     /// Builds the context menu for what is under the pointer. `nil` shows none.
     var contextMenu: (FacePick?) -> NSMenu? = { _ in nil }
+    var clipboard = ViewportClipboard()
     /// Called with each frame's drawable and commands before they are sent. For the benchmark.
     var onFrame: ((MTLDrawable, MTLCommandBuffer) -> Void)?
 

@@ -29,6 +29,7 @@ import Testing
         case modelSource, modelChanges, printerCommands
         case supports, supportsMetric, supportsCheck, supportsConversation
         case facesListed
+        case copies, copiesTooMany
         case modelChosen, modelRejected
         case colors, colorsEstimate, colorsCostly, colorsFace, colorsPrinter
         case pinPlacing, pinNotes, pinsFull, pinsEarlier, pinImported
@@ -247,6 +248,8 @@ import Testing
                 let window = await window(Self.trayWithSupports(), .design)
                 await window.scrollInspectorToEnd()
                 return window
+            case .copies: return await window(CopiesTests.fourTrays(), .design)
+            case .copiesTooMany: return await window(CopiesTests.tooManyTrays(), .design)
             case .facesListed:
                 let window = await window(DesignFixtures.trayWithFaces(), .design)
                 window.model.layout.openSections = ["faces": true]

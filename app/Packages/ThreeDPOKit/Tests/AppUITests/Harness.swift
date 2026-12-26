@@ -178,6 +178,12 @@ final class TestWindow {
         }
     }
 
+    /// The fields of the Design segment that a parameter is typed into. The one before them is for
+    /// how many copies to print.
+    var parameterFields: [NSTextField] {
+        Array(views(NSTextField.self, in: controller.panes.inspectorItem.viewController.view).filter(\.isEditable).dropFirst())
+    }
+
     func views<V: NSView>(_ type: V.Type, in root: NSView? = nil) -> [V] {
         func search(_ view: NSView) -> [V] { ((view as? V).map { [$0] } ?? []) + view.subviews.flatMap(search) }
         return search(root ?? window.contentView!)

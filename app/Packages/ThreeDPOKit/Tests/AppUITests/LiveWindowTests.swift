@@ -90,6 +90,25 @@ import Testing
         #expect(text.string == "Make it taller" && live.window.model.draft == "Make it taller")
     }
 
+    @Test func copyAndPasteInThe3DViewPrintOneMoreAndUndoTakesItBack() async throws {
+        let live = try await LiveWindow("block-claude")
+        try await live.turn(Self.firstPrompt)
+        let pasteboard = NSPasteboard.withUniqueName(), surface = try #require(live.window.surface)
+        defer { pasteboard.releaseGlobally() }
+        live.window.model.pasteboard = pasteboard
+        surface.clipboard = live.window.model.clipboard
+        live.window.window.makeFirstResponder(surface)
+        _ = try await choose("copy:", in: live)
+        _ = try await choose("paste:", in: live)
+        #expect(live.state.copies == 2 && live.state.sliceSummary?.copies == 2 && live.document.isDocumentEdited)
+        await live.window.settle()
+        #expect(live.window.surface?.copies.count == 1)
+        #expect(try await choose("undo:", in: live) == "Undo Paste Copy")
+        #expect(live.state.copies == 1 && live.state.hasPart)
+        #expect(try await choose("redo:", in: live) == "Redo Paste Copy")
+        #expect(live.state.copies == 2)
+    }
+
     @Test func typingInThePromptIsNotAChangeToTheDocument() async throws {
         let live = try await LiveWindow("block-claude")
         let design = try #require(live.document.undoManager)
@@ -110,7 +129,7 @@ import Testing
         try await live.turn(Self.firstPrompt)
         live.window.model.show(.design)
         await live.window.settle()
-        let field = try #require(live.window.views(NSTextField.self).first { $0.isEditable })
+        let field = try #require(live.window.parameterFields.first)
         live.window.window.makeFirstResponder(field)
         let editor = try #require(live.window.window.firstResponder as? NSTextView)
         let before = editor.string, values = live.state.parameters
@@ -199,7 +218,7 @@ import Testing
 
         model.show(live.state.iterations[0].id)
         await live.window.settle()
-        let fields = live.window.views(NSTextField.self).filter(\.isEditable).map(\.stringValue)
+        let fields = live.window.parameterFields.map(\.stringValue)
         #expect(fields.first == "1.575", "the length it had, not the length now")
         let earlier = live.window.words().filter { !$0.hasPrefix("Status:") }
         #expect(earlier.contains { $0.contains(figures[0]) } && !earlier.contains { $0.contains(figures[1]) })

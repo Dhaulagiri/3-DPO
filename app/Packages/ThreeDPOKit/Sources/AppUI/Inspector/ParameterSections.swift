@@ -197,7 +197,7 @@ private struct NumberField: View {
 }
 
 /// A word typed by hand, taking effect the same way. What is not taken goes back to what it was.
-private struct WordField: View {
+struct WordField: View {
     let label: String
     let value: String
     var width: CGFloat = 110
