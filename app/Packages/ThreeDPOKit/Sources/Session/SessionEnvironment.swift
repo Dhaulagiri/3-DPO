@@ -22,6 +22,8 @@ public struct SessionEnvironment: Sendable {
     public var units: @Sendable () -> DisplayUnits
     /// The model each agent starts a new design with, where the user has chosen one.
     public var models: @Sendable () -> [AgentKind: String]
+    /// How hard Claude is to work, asked for before each request.
+    public var effort: @Sendable () -> AgentEffort?
     /// How long after the last parameter change the change becomes an iteration.
     public var tweakPause: Duration
     /// The design's folder name under `designs/` in a new design's working folder.
@@ -41,6 +43,7 @@ public struct SessionEnvironment: Sendable {
         picture: (@Sendable (ViewportMesh) async -> PreviewImage?)? = nil,
         units: @escaping @Sendable () -> DisplayUnits = { DisplayUnits.saved() },
         models: @escaping @Sendable () -> [AgentKind: String] = { [:] },
+        effort: @escaping @Sendable () -> AgentEffort? = { nil },
         tweakPause: Duration = .milliseconds(900),
         designName: String = "part",
         filaments: @escaping @MainActor @Sendable () -> LoadedFilaments? = { nil },
@@ -54,6 +57,7 @@ public struct SessionEnvironment: Sendable {
         self.picture = picture
         self.units = units
         self.models = models
+        self.effort = effort
         self.tweakPause = tweakPause
         self.designName = designName
         self.filaments = filaments

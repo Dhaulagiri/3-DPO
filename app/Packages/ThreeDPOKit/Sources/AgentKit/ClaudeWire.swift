@@ -54,7 +54,7 @@ struct ClaudeWire: AgentWire {
 
     /// The arguments after `claude`. `instructions` is the file that tells Claude how to work here.
     static func arguments(
-        workingFolder: URL, instructions: URL?, mcpConfig: URL?, toolNames: [String], resume sessionID: String?, model: String?
+        workingFolder: URL, instructions: URL?, mcpConfig: URL?, toolNames: [String], resume sessionID: String?, model: String?, effort: AgentEffort? = nil
     ) -> [String] {
         var arguments = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages"]
         arguments += ClaudePermissionBridge.arguments
@@ -71,6 +71,7 @@ struct ClaudeWire: AgentWire {
         arguments += ["--allowedTools"] + allowedTools(in: workingFolder) + toolNames
         arguments += ["--disallowedTools"] + disallowedTools + settingsRules(in: workingFolder)
         if let model { arguments += ["--model", model] }
+        if let effort { arguments += ["--effort", effort.rawValue] }
         if let sessionID { arguments += ["--resume", sessionID] }
         return arguments
     }

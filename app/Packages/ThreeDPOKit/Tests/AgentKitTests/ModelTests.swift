@@ -26,6 +26,18 @@ import Testing
         #expect(started["environment"]?["CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK"]?.stringValue == (model == nil ? nil : "1"))
     }
 
+    @Test(arguments: [(AgentEffort?.none, [String]()), (.xhigh, ["xhigh"])])
+    func claudeIsToldHowHardToWorkOnlyIfThatWasChosen(effort: AgentEffort?, expected: [String]) async throws {
+        let standIn = try StandInAgent(.claude, cases: ["start"])
+        var launch = LiveAgentSessionTests.launch(standIn)
+        launch.effort = effort
+        let session = try LiveAgentSessionTests.launcher(standIn).makeSession(launch)
+        try await session.start()
+        await session.close()
+        let arguments = try standIn.started()["arguments"]?.arrayValue?.compactMap(\.stringValue) ?? []
+        #expect(arguments.indices.filter { arguments[$0] == "--effort" }.map { arguments[$0 + 1] } == expected)
+    }
+
     @Test func claudesListIsWhatItsProgramSaysWhenItStarts() async throws {
         let standIn = try StandInAgent(.claude, cases: ["start"])
         let models = try await LiveAgentSessionTests.launcher(standIn).models(of: .claude)

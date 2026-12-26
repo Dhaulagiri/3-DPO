@@ -131,6 +131,8 @@ The app names no model itself. Each agent's program is asked which there are, on
 | A model it cannot use | `CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK=1` makes the request fail and not move to another model. The error is `model_not_found`. | The app looks for the model in `model/list`, hidden ones included, before it starts the conversation |
 | Another model answers anyway | `model_refusal_fallback`, when a safety check moves the request | `model/rerouted` |
 
+Claude Code can take a model before it lists it, so Settings also takes one by its identifier. Codex turns down what it does not list, so there it is not offered. Settings also has Claude's effort, passed as `--effort` when one is chosen.
+
 So a change applies from the next request and the conversation goes on, with both. The app ends the agent's program and starts it again with the same conversation. In the last case of the table the conversation says which model answered.
 
 Two things are less certain. Anthropic documents the list for its SDK, and the app reads the same message without the SDK, as it does everything else Claude Code says. OpenAI documents no error of its own for a model turned down in the middle of a request, so the app takes an error that names the chosen model for one.

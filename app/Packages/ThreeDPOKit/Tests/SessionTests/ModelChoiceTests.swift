@@ -1,6 +1,7 @@
 import Core
 import Foundation
 @testable import Session
+import Synchronization
 import TestSupport
 import Testing
 
@@ -36,6 +37,19 @@ import Testing
         #expect(launches[2].resumeSessionID != nil)
         #expect(launches.map(\.returnsToDefaultModel) == [false, false, true])
         #expect(bench.iterations == iterations)
+    }
+
+    @Test func anotherEffortGoesOnWithTheSameConversationFromTheNextPrompt() async throws {
+        let chosen = Mutex<AgentEffort?>(nil)
+        let launcher = ScriptedAgentLauncher([try answers("One"), try answers("Two")])
+        let bench = try Bench(folder: Fixtures.temporaryFolder("effort"), launcher: launcher, package: nil, record: nil, effort: { chosen.withLock { $0 } })
+        try await bench.turn("A block")
+        let session = bench.session.record.agentSessions[.claude]
+        chosen.withLock { $0 = .high }
+        try await bench.turn("Now better")
+
+        #expect(bench.launcher.launches.map(\.effort) == [nil, .high])
+        #expect(bench.launcher.launches[1].resumeSessionID == session)
     }
 
     @Test func theDocumentRemembersTheChoiceOfEachAgent() async throws {

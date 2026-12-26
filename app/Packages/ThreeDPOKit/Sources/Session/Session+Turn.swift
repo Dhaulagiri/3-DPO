@@ -8,6 +8,7 @@ struct RunningAgent {
     var kind: AgentKind
     /// The model it was asked to use, or `nil` for its default.
     var model: String?
+    var effort: AgentEffort?
     /// It has no memory of this design: a conversation that is starting, not one picked up
     /// again. Its first prompt says what it cannot know.
     var isNew: Bool
@@ -154,11 +155,11 @@ extension Session {
     }
 
     /// The session for an agent: the one that is running, or a new one that picks up the
-    /// conversation this design had with that agent before. Another model means a new one too:
-    /// both agents take a model for a conversation they pick up again, and carry on with it.
+    /// conversation this design had with that agent before. Another model or effort means a new one
+    /// too: agents take these for a conversation they pick up again, and carry on with it.
     private func agentSession(for kind: AgentKind) async throws -> RunningAgent {
         if let agent, agent.kind == kind {
-            if agent.model == record.models[kind] { return agent }
+            if agent.model == record.models[kind], agent.effort == effort(for: kind) { return agent }
             self.agent = nil
             await agent.session.close()
         }
@@ -186,17 +187,19 @@ extension Session {
         }
     }
 
+    private func effort(for kind: AgentKind) -> AgentEffort? { kind == .claude ? environment.effort() : nil }
+
     private func startAgent(_ kind: AgentKind, resuming resume: String?) async throws -> RunningAgent {
         guard !isCalledOff else { throw CancellationError() }
-        let model = record.models[kind]
+        let model = record.models[kind], effort = effort(for: kind)
         let launch = AgentLaunch(
             kind: kind, workingFolder: folder.url, resumeSessionID: resume, model: model,
-            returnsToDefaultModel: resume != nil && model == nil && record.sessionModels[kind] != nil,
+            returnsToDefaultModel: resume != nil && model == nil && record.sessionModels[kind] != nil, effort: effort,
             toolRelay: toolServer?.command,
             agentStarted: { [weak toolServer] in toolServer?.answer(onlyAgent: $0) }, tools: tools)
         let session = try environment.agents.makeSession(launch)
         // Set before starting: Codex says which session it is while it starts.
-        let running = RunningAgent(session: session, kind: kind, model: model, isNew: resume == nil)
+        let running = RunningAgent(session: session, kind: kind, model: model, effort: effort, isNew: resume == nil)
         agent = running
         Task { [weak self] in
             for await event in session.events { self?.handle(event, from: session) }

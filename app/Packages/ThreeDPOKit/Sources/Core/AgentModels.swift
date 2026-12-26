@@ -45,6 +45,12 @@ extension AgentFailure {
     }
 }
 
+/// How much Claude thinks before it answers. More gives better designs, takes longer, and uses more
+/// of the person's plan. The raw values are what Claude Code takes.
+public enum AgentEffort: String, CaseIterable, Sendable {
+    case low, medium, high, xhigh, max
+}
+
 /// The model the person chose for new designs, for each agent. No choice is the agent's default.
 public struct AgentModelSettings: @unchecked Sendable {
     // `UserDefaults` may be used from any thread, though it is not marked so.
@@ -56,6 +62,11 @@ public struct AgentModelSettings: @unchecked Sendable {
 
     public func model(for agent: AgentKind) -> String? { defaults.string(forKey: Self.name(agent)) }
     public func choose(_ model: String?, for agent: AgentKind) { defaults.set(model, forKey: Self.name(agent)) }
+
+    /// How hard Claude works on every design, from the next request. `nil` is Claude's own default.
+    public var effort: AgentEffort? { defaults.string(forKey: Self.effortName).flatMap(AgentEffort.init) }
+    public func choose(effort: AgentEffort?) { defaults.set(effort?.rawValue, forKey: Self.effortName) }
+    private static let effortName = "agentEffort.claude"
 
     public var all: [AgentKind: String] {
         Dictionary(uniqueKeysWithValues: AgentKind.allCases.compactMap { agent in model(for: agent).map { (agent, $0) } })

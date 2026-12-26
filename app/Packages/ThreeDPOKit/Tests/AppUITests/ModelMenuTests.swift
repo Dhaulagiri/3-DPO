@@ -43,6 +43,20 @@ import Testing
         #expect(AgentModelSettings(defaults: defaults).all.isEmpty)
     }
 
+    @Test func aModelThatIsNotListedYetCanBeTyped() async {
+        let defaults = UserDefaults(suiteName: "io.github.dhaulagiri.3dpo.tests.\(UUID().uuidString)")!
+        let models = AgentModels(AgentModelSettings(defaults: defaults)) { _ in SetupFixtures.standInModels }
+        await models.load(.claude)
+        #expect(!models.addForNewDesigns(" ", for: .claude) && !models.addForNewDesigns("--effort max", for: .claude))
+        #expect(models.addForNewDesigns(" claude-opus-5-6 ", for: .claude))
+        models.choose(effort: .high)
+
+        #expect(models.choices(for: .claude, chosen: nil).map(\.name) == ["Large 9.1", "Small 9.1", "Opus 5.6"], "designs that are open can use it too")
+        #expect(models.choices(for: .codex, chosen: nil).isEmpty, "only the agent it was chosen for")
+        #expect(AgentModelSettings(defaults: defaults).model(for: .claude) == "claude-opus-5-6")
+        #expect(AgentModelSettings(defaults: defaults).effort == .high)
+    }
+
     @Test func useDefaultPutsTheRequestBack() async {
         let state = DesignFixtures.tray()
         state.chosenModel = "large"

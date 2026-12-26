@@ -106,6 +106,8 @@ public struct AgentLaunch: Sendable {
     /// The conversation being picked up was on a chosen model and is to go on with the default.
     /// An agent keeps a conversation's own model unless it is told otherwise.
     public var returnsToDefaultModel: Bool
+    /// How hard to work, or `nil` for the agent's default. Only Claude takes it.
+    public var effort: AgentEffort?
     /// How a live agent reaches the app's tools: the helper it launches as its tool server.
     public var toolRelay: ToolRelayCommand?
     /// Told the process id of a live agent the moment it has started, before it can call a tool.
@@ -116,7 +118,7 @@ public struct AgentLaunch: Sendable {
 
     public init(
         kind: AgentKind, workingFolder: URL, resumeSessionID: String? = nil, model: String? = nil,
-        returnsToDefaultModel: Bool = false, toolRelay: ToolRelayCommand? = nil,
+        returnsToDefaultModel: Bool = false, effort: AgentEffort? = nil, toolRelay: ToolRelayCommand? = nil,
         agentStarted: (@Sendable (Int32) -> Void)? = nil, tools: (any AgentToolHandler)? = nil
     ) {
         self.kind = kind
@@ -124,6 +126,7 @@ public struct AgentLaunch: Sendable {
         self.resumeSessionID = resumeSessionID
         self.model = model
         self.returnsToDefaultModel = returnsToDefaultModel
+        self.effort = effort
         self.toolRelay = toolRelay
         self.agentStarted = agentStarted
         self.tools = tools

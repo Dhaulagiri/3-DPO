@@ -102,7 +102,7 @@ public struct LiveAgentLauncher: AgentLauncher {
                 workingFolder: launch.workingFolder,
                 instructions: FileManager.default.fileExists(atPath: instructions.path) ? instructions : nil,
                 mcpConfig: tools?.file, toolNames: tools == nil ? [] : AgentTools.all.map(AgentTools.qualifiedName),
-                resume: launch.resumeSessionID, model: launch.model ?? (launch.returnsToDefaultModel ? ClaudeWire.defaultModel : nil)),
+                resume: launch.resumeSessionID, model: launch.model ?? (launch.returnsToDefaultModel ? ClaudeWire.defaultModel : nil), effort: launch.effort),
             environment: AgentEnvironment.child(of: configuration.environment, program: program, adding: added),
             workingFolder: launch.workingFolder,
             key: key,

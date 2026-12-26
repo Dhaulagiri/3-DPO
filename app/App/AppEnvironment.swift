@@ -172,6 +172,7 @@ struct AppEnvironment {
             workingFolders: workingFolders(),
             picture: Pictures.preview,
             models: { models.all },
+            effort: { models.effort },
             filaments: { AppSetup.shared.bambu?.filaments })
         let bambu = isRehearsal ? nil : BambuCloud(passes: BambuKeychain(), transport: URLSessionTransport(), userAgent: "3-DPO/\(version)")
         return AppEnvironment(session: session, links: realLinks(), isScripted: false, installer: installer, access: access, models: models, problem: problem, configuration: configuration, bambu: bambu)
@@ -247,6 +248,7 @@ struct AppEnvironment {
             workingFolders: FileManager.default.temporaryDirectory.appending(component: "3dpo-scripted-\(UUID().uuidString)"),
             picture: Pictures.preview,
             models: { [scriptedModels] in scriptedModels.all },
+            effort: { [scriptedModels] in scriptedModels.effort },
             // The recordings were made in a design folder of this name.
             designName: "block")
         return AppEnvironment(session: session, links: recordsLinks ? recorder : scriptedLinks, isScripted: true, installer: ScriptedInstall.installer, access: scriptedAccess, models: scriptedModels, problem: problem, configuration: configuration)
