@@ -4,7 +4,7 @@
 
 <p align="center">Describe a part, then print it.</p>
 
-<p align="center"><a href="https://github.com/Dhaulagiri/3-DPO/releases/latest"><img src="https://img.shields.io/github/v/release/Dhaulagiri/3-DPO?label=Download%20for%20macOS&amp;logo=apple&amp;color=c2410c" alt="Download the latest version for macOS"></a></p>
+<p align="center"><a href="https://github.com/Dhaulagiri/3-DPO/releases/latest"><img src="https://img.shields.io/github/v/release/Dhaulagiri/3-DPO?label=Download%20for%20macOS&amp;logo=apple&amp;color=blue" alt="Download the latest version for macOS"></a></p>
 
 A Mac app for Bambu Lab printers. You describe the part you need, see it in 3D, adjust it, and send it to the printer without opening Bambu Studio.
 
