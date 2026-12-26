@@ -113,6 +113,9 @@ public final class DesignState {
     /// Connect with it is a separate click that goes through a `LinkOpener`, and nothing in the app
     /// sends a job to the printer.
     public var printFile: PrintFile?
+    /// What `printFile` prints, layer by layer, once it has been asked for. It goes when the print
+    /// file does, so that layers are never shown of a design that has changed since.
+    public var layers: LayersReading?
 
     // MARK: how it is shown
 

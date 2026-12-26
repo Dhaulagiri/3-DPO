@@ -80,6 +80,9 @@ public protocol DesignActions: AnyObject {
     func setCopies(_ count: Int)
     /// Prints one more of the design than now, for a copy that was pasted. As `setCopies` otherwise.
     func pasteCopy()
+    /// Reads the layers of the print file into `DesignState.layers`, unless they are there or on their
+    /// way. Does nothing while there is no print file.
+    func readLayers()
 }
 
 /// What the prompt field sends.

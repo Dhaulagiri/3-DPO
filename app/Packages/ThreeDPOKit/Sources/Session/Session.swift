@@ -56,6 +56,8 @@ public final class Session: DesignActions {
     /// The last slice, and the code it was made from.
     var sliced: Sliced?
     var slicing: Task<Void, Never>?
+    /// Reads the layers of the print file. See `readLayers`.
+    var layersRead: Task<Void, Never>?
     var sliceError: String?
     /// Counts the changes to what a slice is asked for that leave the code as it is, such as a
     /// colour or the printer. A slice that was started before one of them is not kept.
@@ -175,6 +177,7 @@ public final class Session: DesignActions {
         copiesTimer?.cancel()
         copiesTimer = nil
         slicing?.cancel()
+        layersRead?.cancel()
         earlierBuild?.cancel()
         if let unitsObserver { NotificationCenter.default.removeObserver(unitsObserver) }
         unitsObserver = nil

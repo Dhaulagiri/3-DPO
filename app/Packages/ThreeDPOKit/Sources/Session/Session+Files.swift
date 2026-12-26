@@ -24,6 +24,29 @@ extension Session {
     /// costs a slice only if the part did change.
     func withdrawPrintFile() {
         if state.printFile != nil { state.printFile = nil }
+        layersRead?.cancel()
+        layersRead = nil
+        if state.layers != nil { state.layers = nil }
+    }
+
+    /// Reads the layers of the print file, which takes a moment for a large print and holds up
+    /// nothing else. They belong to that file: whatever takes it back takes them too.
+    public func readLayers() {
+        guard let file = state.printFile, let engine, !isClosed else { return }
+        if case .failed? = state.layers {} else if state.layers != nil { return }
+        state.layers = .reading
+        layersRead = Task { [weak self] in
+            let outcome: LayersReading
+            do {
+                outcome = .ready(try await engine.layers(of: file.file))
+            } catch {
+                outcome = .failed(error.localizedDescription)
+            }
+            // Cancelled when the print file is taken back, and another may have been offered since.
+            guard let self, !Task.isCancelled else { return }
+            layersRead = nil
+            state.layers = outcome
+        }
     }
 
     /// What is asked of the slicer has changed, though the code has not: a slice under way is for
