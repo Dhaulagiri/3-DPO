@@ -55,7 +55,7 @@ def test_import_then_every_operation(worker, folder):
     reply = worker.ask("import_mesh", source=model, workdir=folder, name="knob")
     assert reply["ok"], reply
     assert set(reply) - {"id", "ok"} == {
-        "triangles", "size", "volume_mm3", "bodies", "repair", "negative_parts_removed_mm3", "attribution", "description", "project",
+        "triangles", "size", "volume_mm3", "bodies", "repair", "negative_parts_removed_mm3", "attribution", "description", "project", "plate",
     }  # fmt: skip
     assert reply["attribution"]["designer"] == "Generated Designer"
 
@@ -82,6 +82,7 @@ def test_failures_say_whose_they_are_and_the_worker_carries_on(worker, folder):
     for op, fields, kind in [
         ("import_mesh", {"source": folder / "none.stl", "workdir": folder, "name": "x"}, "request"),
         ("import_mesh", {"workdir": folder, "name": "x"}, "request"),
+        ("import_mesh", {"source": model_files.project_3mf(folder), "workdir": folder, "name": "x", "plate": 1.5}, "request"),
         ("measure", {"design": broken}, "build"),
         ("slice", {"workdir": folder, "name": "x", "project": folder / "none.3mf"}, "request"),
     ]:

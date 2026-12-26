@@ -31,18 +31,25 @@ EXPECT = {{
     "volume": {volume},{solids}
 }}
 
-# --- model: source.stl is centred in X and Y, with its lowest point at z = 0 ---
+# --- model: {mesh} is centred in X and Y, with its lowest point at z = 0 ---
 # Combine it with new geometry using + and -, after turning a build123d shape into a mesh with
 # meshdoc.solid(shape). Do not turn this mesh into a build123d shape: that takes minutes.
-part = meshdoc.load_mesh(Path(__file__).with_name("source.stl"))
+part = meshdoc.load_mesh(Path(__file__).with_name("{mesh}"))
 '''
 
 
-def import_mesh(source: Path, workdir: Path, name: str) -> dict:
-    """Nothing is written unless the file gives a closed solid."""
+def mesh_name(plate: int | None) -> str:
+    """Each plate of a project is kept under a name of its own, so that changing plates leaves
+    what earlier iterations load as it was."""
+    return "source.stl" if plate in (None, 1) else f"source-plate-{plate}.stl"
+
+
+def import_mesh(source: Path, workdir: Path, name: str, plate: int | None = None) -> dict:
+    """Nothing is written unless the file gives a closed solid. Of a project with several plates,
+    only the objects on one are imported: the first, unless `plate` says."""
     if not name.strip() or name != Path(name).name or name in (".", ".."):
         raise ModelFileError(f"'{name}' cannot be used as a design's name.")
-    model = read_model(source)
+    model = read_model(source, plate)
     combined, repair, removed = combine(model.objects)
     low, high = bounds(combined)
     combined = combined.translate((-(low[0] + high[0]) / 2, -(low[1] + high[1]) / 2, -low[2]))
@@ -57,10 +64,11 @@ def import_mesh(source: Path, workdir: Path, name: str) -> dict:
 
     folder = workdir / "designs" / name
     folder.mkdir(parents=True, exist_ok=True)
-    if model.project:
-        copy_3mf(source, folder / "source" / "model.3mf")
-    write_stl(folder / "source.stl", soup)
-    (folder / "part.py").write_text(_part_code(name, saved))
+    kept = folder / "source" / "model.3mf"
+    if model.project and source.resolve() != kept.resolve():
+        copy_3mf(source, kept)
+    write_stl(folder / mesh_name(model.plate), soup)
+    (folder / "part.py").write_text(_part_code(name, saved, mesh_name(model.plate)))
     return {
         "triangles": saved.num_tri(),
         "size": [tidy(v) for v in size(saved)],
@@ -71,16 +79,18 @@ def import_mesh(source: Path, workdir: Path, name: str) -> dict:
         "attribution": model.attribution,
         "description": model.description,
         "project": model.project,
+        "plate": model.plate,
     }
 
 
-def _part_code(name: str, part: Manifold) -> str:
+def _part_code(name: str, part: Manifold, mesh: str) -> str:
     bodies, volume = len(part.decompose()), part.volume()
     return IMPORTED_PART.format(
         name="".join(c if c.isalnum() or c in " -_." else "_" for c in name),  # it goes inside a docstring
         size=tuple(tidy(v) for v in size(part)),
         volume=(tidy(0.99 * volume), tidy(1.01 * volume)),
         solids=f'\n    "solids": {bodies},' if bodies != 1 else "",
+        mesh=mesh,
     )
 
 

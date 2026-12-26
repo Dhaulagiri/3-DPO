@@ -68,19 +68,23 @@ class ModelFile:
     attribution: dict[str, str | None] | None = None
     description: str | None = None
     project: dict | None = None
+    plate: int | None = None  # which plate the objects are from, when the file has more than one
 
 
-def read_model(path: Path) -> ModelFile:
+def read_model(path: Path, plate: int | None = None) -> ModelFile:
+    """Only the objects on one plate of a file with several: the first, unless `plate` says."""
     if not path.is_file():
         raise ModelFileError(f"There is no file at {path}.")
     if path.stat().st_size > MAX_FILE_BYTES:
         raise ModelFileError("The file is too large to import.")
     kind = path.suffix.lower()
     if kind == ".stl":
+        if plate not in (None, 1):
+            raise ModelFileError(f"There is no plate {plate}. An STL file has one.")
         return ModelFile([[Part("normal_part", *weld(stl_triangles(path)))]])
     if kind == ".3mf":
         with Archive(path) as archive:
-            return _read_3mf(archive)
+            return _read_3mf(archive, plate)
     raise ModelFileError(f"Only STL and 3MF files can be imported, not '{kind or path.name}'.")
 
 
@@ -186,8 +190,33 @@ def placed_objects(archive: Archive) -> list[tuple[str, int, list[Part]]]:
         raise ModelFileError(f"The 3MF file's geometry cannot be read ({type(problem).__name__}).") from None
 
 
-def _read_3mf(archive: Archive) -> ModelFile:
-    objects = [parts for _, _, parts in placed_objects(archive)]
+def plate_instances(archive: Archive) -> list[set[tuple[str, int]]]:
+    """For each plate of a project, from plate 1, the objects on it: each as its object's id and
+    which of that object's copies it is, as `placed_objects` gives them."""
+    if MODEL_SETTINGS not in archive.names:
+        return []
+    return [
+        {(_setting(instance, "object_id"), int(_setting(instance, "instance_id") or 0)) for instance in plate.findall("model_instance")}
+        for plate in archive.xml(MODEL_SETTINGS).findall("plate")
+    ]
+
+
+def _read_3mf(archive: Archive, plate: int | None) -> ModelFile:
+    placed = placed_objects(archive)
+    try:
+        plates = plate_instances(archive)
+    except ValueError:
+        raise ModelFileError("The 3MF file's plates cannot be read.") from None
+    if plate is not None and (isinstance(plate, bool) or not isinstance(plate, int) or not 1 <= plate <= max(len(plates), 1)):
+        raise ModelFileError(f"There is no plate {plate}. The file has {max(len(plates), 1)}.")
+    if len(plates) > 1:
+        plate = plate or 1
+        placed = [(object_id, copy, parts) for object_id, copy, parts in placed if (object_id, copy) in plates[plate - 1]]
+        if not placed:
+            raise ModelFileError(f"Plate {plate} has nothing on it to print.")
+    else:
+        plate = None
+    objects = [parts for _, _, parts in placed]
     metadata = {m.get("name"): (m.text or "").strip() for m in archive.xml(MAIN_MODEL).findall(f"{CORE}metadata")}
     credit = {field: _clean(metadata.get(key, ""))[:500] or None for field, key in CREDIT_FIELDS.items()}
     return ModelFile(
@@ -195,6 +224,7 @@ def _read_3mf(archive: Archive) -> ModelFile:
         attribution=credit if any(credit.values()) else None,
         description=plain_text(metadata.get("Description", "")) or None,
         project=_project(archive),
+        plate=plate,
     )
 
 

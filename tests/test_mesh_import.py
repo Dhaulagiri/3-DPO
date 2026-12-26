@@ -12,8 +12,8 @@ from threedpo.modelfile import ModelFileError, weld
 BORE_MM3 = math.pi * model_files.BORE_RADIUS**2 * model_files.BORE_DEPTH
 
 
-def imported(tmp_path, source, name="knob"):
-    reply = import_mesh(source, tmp_path, name)
+def imported(tmp_path, source, name="knob", plate=None):
+    reply = import_mesh(source, tmp_path, name, plate)
     return reply, tmp_path / "designs" / name
 
 
@@ -41,10 +41,43 @@ def test_negative_parts_are_cut_away(tmp_path):
 def test_a_project_is_kept_to_slice_later(tmp_path):
     reply, folder = imported(tmp_path, model_files.project_3mf(tmp_path))
 
-    assert reply["bodies"] == 2 and len(reply["project"]["plates"]) == 2
-    assert runpy.run_path(str(folder / "part.py"))["EXPECT"]["solids"] == 2
+    assert len(reply["project"]["plates"]) == 2
     assert (folder / "source" / "model.3mf").is_file()
     assert not (imported(tmp_path, model_files.knob_3mf(tmp_path), "plain")[1] / "source").exists()
+
+
+def test_only_the_first_plate_of_a_project_comes_in(tmp_path):
+    reply, folder = imported(tmp_path, model_files.project_3mf(tmp_path))
+
+    assert reply["plate"] == 1 and reply["size"] == [20, 20, 8] and reply["bodies"] == 1
+    assert "source.stl" in (folder / "part.py").read_text()
+
+
+def test_another_plate_is_kept_beside_the_first(tmp_path):
+    project = model_files.project_3mf(tmp_path)
+    imported(tmp_path, project)
+    first = (tmp_path / "designs" / "knob" / "source.stl").read_bytes()
+    reply, folder = imported(tmp_path, folder_project := tmp_path / "designs" / "knob" / "source" / "model.3mf", plate=2)
+
+    assert reply["plate"] == 2 and reply["size"] == [40, 30, 10]
+    assert runpy.run_path(str(folder / "part.py"))["part"].volume() == pytest.approx(12000)
+    assert (folder / "source.stl").read_bytes() == first and (folder / "source-plate-2.stl").is_file()
+    assert folder_project.is_file()
+
+
+@pytest.mark.parametrize("plate", [0, 3, True])
+def test_a_plate_the_project_does_not_have_is_refused(tmp_path, plate):
+    with pytest.raises(ModelFileError, match="no plate"):
+        imported(tmp_path, model_files.project_3mf(tmp_path), plate=plate)
+
+
+def test_a_plate_with_nothing_on_it_is_refused(tmp_path):
+    near = model_files.Item("Near", [model_files.Part(model_files.box(10, 10, 10))])
+    far = model_files.Item("Far", [model_files.Part(model_files.box(5, 5, 5))], plate=3)
+    path = model_files.write_3mf(tmp_path / "gap.3mf", model_files.Project([near, far], plates=["", "", ""]))
+
+    with pytest.raises(ModelFileError, match="Plate 2 has nothing"):
+        imported(tmp_path, path, plate=2)
 
 
 def test_a_mirrored_part_still_adds_volume(tmp_path):
