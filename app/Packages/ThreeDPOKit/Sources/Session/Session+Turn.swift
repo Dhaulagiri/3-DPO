@@ -384,6 +384,9 @@ extension Session {
             // user went back to an old version of the file meanwhile, and what it left is dropped.
             changed = false
             await adoptHead(tellingAgent: false)
+        } else {
+            // It may have written among the pieces, which are sliced from there.
+            await cutIntoPieces()
         }
         if turn.planFirst, status == .completed, !changed {
             state.planIsWaiting = true

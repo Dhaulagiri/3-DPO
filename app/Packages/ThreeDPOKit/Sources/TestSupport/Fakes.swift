@@ -51,6 +51,8 @@ public final class RecordingDesignActions: DesignActions {
         case updateAdded(AddedDesign.ID)
         case pasteCopy
         case readLayers
+        case readBedLayers(Int)
+        case changeSplit(SplitChange)
         case makeFitTest(around: Double?)
     }
 
@@ -86,6 +88,8 @@ public final class RecordingDesignActions: DesignActions {
     public func removeFromPrint(_ id: AddedDesign.ID) { calls.append(.removeFromPrint(id)) }
     public func updateAdded(_ id: AddedDesign.ID) { calls.append(.updateAdded(id)) }
     public func pasteCopy() { calls.append(.pasteCopy) }
+    public func changeSplit(_ change: SplitChange) { calls.append(.changeSplit(change)) }
+    public func readLayers(ofBed bed: Int) { calls.append(.readBedLayers(bed)) }
     public func readLayers() { calls.append(.readLayers) }
     public func makeFitTest(around: Double?) { calls.append(.makeFitTest(around: around)) }
 }

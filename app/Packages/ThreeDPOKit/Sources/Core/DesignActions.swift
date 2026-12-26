@@ -99,6 +99,14 @@ public protocol DesignActions: AnyObject {
     /// Takes an added design again from its own document, which has changed since. One undo step.
     /// Ignored unless `DesignState.changedOriginals` has it.
     func updateAdded(_ id: AddedDesign.ID)
+    /// Splits the object into pieces that fit the printer and go back together with pegs, changes where
+    /// it is cut, or prints it in one piece again. The design stays one object. Each bed of the pieces is
+    /// sliced into a print file of its own, `DesignState.bedPrints`. Saved with the design; one undo step
+    /// and not an iteration. What could not be done is in `DesignState.splitProblem`. Ignored while
+    /// `DesignState.canSplit` is false.
+    func changeSplit(_ change: SplitChange)
+    /// Reads the layers of one bed's print file, as `readLayers` does.
+    func readLayers(ofBed bed: Int)
     /// Reads the layers of the print file into `DesignState.layers`, unless they are there or on their
     /// way. Does nothing while there is no print file.
     func readLayers()

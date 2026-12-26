@@ -17,7 +17,7 @@ import Foundation
 /// The parts are in extensions: `Session+Turn` talks to the agent, `Session+Build` builds,
 /// slices and records, `Session+Parameters` handles the controls, `Session+Colours`
 /// what each body is printed in, `Session+Copies` how many are printed, `Session+PrintWith` what
-/// other designs are printed with it, `Session+Quality` the
+/// other designs are printed with it, `Session+Split` the pieces an object is cut into, `Session+Quality` the
 /// print quality, `Session+FitTest` the small print that tries a fit, `Session+Starter` the
 /// ready-made designs, `Session+Selection` the
 /// clicked face, `Session+Pins` the pins of a request, `Session+History` going back, previews and
@@ -58,6 +58,8 @@ public final class Session: DesignActions {
     var built: Built?
     /// The last slice, and the code it was made from.
     var sliced: Sliced?
+    /// The pieces of an object that is split. See Session+Split.
+    var pieces: Pieces?
     var slicing: Task<Void, Never>?
     /// Reads the layers of the print file. See `readLayers`.
     var layersRead: Task<Void, Never>?
@@ -132,6 +134,7 @@ public final class Session: DesignActions {
         state.designID = record.workingFolder
         state.chosenModel = record.models[record.agent]
         state.copies = record.copies
+        state.split = package.split
         showAdded()
         state.starters = environment.template.starters
         if package.printerSettings == nil { package.setPrinterSettings(environment.template.printerSettings) }
@@ -398,6 +401,10 @@ public final class Session: DesignActions {
             state.activity = Activity(.failed, "This value does not build")
         } else if state.buildError != nil {
             state.activity = Activity(.failed, "The part did not build")
+        } else if state.isOnlyTooBig {
+            state.activity = Activity(.failed, "Too big to print in one piece")
+        } else if state.split != nil, state.splitProblem != nil {
+            state.activity = Activity(.failed, "The pieces cannot be printed as they are cut")
         } else if state.checksFailed {
             state.activity = Activity(.failed, "Checks failed")
         } else if slicing != nil {

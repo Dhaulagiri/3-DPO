@@ -18,7 +18,7 @@ extension Session {
     /// moment: a stepper is pressed several times on the way to a number.
     private func setCopies(_ count: Int, as actionName: String) {
         let before = record.copies
-        guard !state.parametersLocked, !isClosed, state.hasPart, (1...CopyPlacement.most).contains(count), count != before else { return }
+        guard !state.parametersLocked, !isClosed, state.hasPart, package.split == nil, (1...CopyPlacement.most).contains(count), count != before else { return }
         commitTweakNow()
         putBack(copies: count)
         recordChoice(actionName, from: before, to: count) { [weak self] in self?.putBack(copies: $0) }
@@ -74,6 +74,11 @@ extension Session {
     /// Asks where the copies of a part this size stand, before the part is shown. One copy stands
     /// where it is modeled, so nothing is asked.
     func placeCopies(ofSize size: [Double]) async {
+        if package.split != nil {
+            // Its pieces have beds of their own, and the copies wait. See Session+Split.
+            (state.placement, state.addedPlacement, state.bedProblem) = (nil, nil, nil)
+            return
+        }
         if !package.added.isEmpty, let engine {
             // Told what each is printed in, because a filament that two of them share is loaded once.
             let designs = package.added

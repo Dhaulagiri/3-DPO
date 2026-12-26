@@ -53,6 +53,7 @@ extension Session {
         // Before the build, which may fail in a way that leaves the old part on screen.
         if built?.hash != hash {
             withdrawPrintFile()
+            dropPieces()
             state.measurement = nil
         }
         state.activity = Activity(state.isTurnRunning ? .agentWorking : .building, "Building…")
@@ -75,9 +76,10 @@ extension Session {
             state.qualities = report.qualities
             await placeCopies(ofSize: report.size)
             show(report.mesh, size: report.size, whole: showingWhole)
-            state.checks = report.checks
+            state.checks = shownChecks
             state.buildError = nil
             state.failedValue = nil
+            await cutIntoPieces()
         case .failed(let failure):
             built = Built(hash: hash, report: nil)
             parameterEffects = []
@@ -104,6 +106,13 @@ extension Session {
     /// Shows the print figures that belong to this code, if they are known: from a slice just
     /// made, or from the record of the iteration the design is at.
     func showFigures() {
+        // The figures of one bed are not those of an object that takes several.
+        if package.split != nil {
+            let total = totalOfBeds
+            if let total { state.sliceSummary = total }
+            state.sliceIsCurrent = total != nil
+            return
+        }
         let hash = built?.hash
         var known = sliced?.hash == hash ? sliced?.result.summary : nil
         if known == nil, let head = state.headIteration, head.codeHash == hash { known = figures(of: head) }
@@ -125,6 +134,7 @@ extension Session {
         guard slicing == nil else { return }
         showProjectPrint()
         showFitTest()
+        if package.split != nil { return sliceBeds() }
         // Fewer than were asked for are never sliced in their place.
         guard !isProjectChoiceDue, state.copiesThatFit == nil, state.bedProblem == nil else { return rest() }
         guard let engine, let built, let report = built.report, !report.checksFailed, sliced?.hash != built.hash else {
@@ -182,7 +192,7 @@ extension Session {
         rest()
     }
 
-    private func sliceFailed(_ reason: String) {
+    func sliceFailed(_ reason: String) {
         sliceError = Words.shortened(reason)
         state.sliceIsCurrent = false
         log(.error("Slicing failed: \(sliceError ?? "")"))
@@ -200,7 +210,7 @@ extension Session {
     func attach(_ summary: SliceSummary?, to hash: String) {
         guard let head = state.headIteration, head.codeHash == hash, var metrics = head.metrics else { return }
         if let summary { metrics.slice = summary }
-        if let built, built.hash == hash, let report = built.report { metrics.checks = report.checks }
+        if let built, built.hash == hash, built.report != nil { metrics.checks = shownChecks }
         guard metrics != head.metrics else { return }
         package.attach(metrics: metrics, to: head.id)
     }
@@ -222,7 +232,7 @@ extension Session {
         let report = built?.hash == hash ? built?.report : nil
         let figures = sliced?.hash == hash ? sliced?.result.summary : nil
         let metrics = report.map {
-            IterationMetrics(size: $0.size, volume: $0.volume, triangles: $0.triangles, checks: $0.checks, slice: figures)
+            IterationMetrics(size: $0.size, volume: $0.volume, triangles: $0.triangles, checks: shownChecks, slice: figures)
         }
         var preview: PreviewImage?
         if let report { preview = await environment.picture?(report.mesh) }
@@ -325,8 +335,15 @@ extension Session {
         switch result {
         case .failed(let failure):
             return ToolResult(isError: true, text: AgentText.failure(failure))
-        case .built(let report):
-            let text = AgentText.report(report, name: folder.design.name, folder: folder)
+        case .built(var report):
+            report.checks = shownChecks
+            var text = AgentText.report(report, name: folder.design.name, folder: folder)
+            if package.split != nil { text += "\n" + AgentText.pieces(state.splitLayout, problem: state.splitProblem) }
+            // The object is as it was asked for, and what to do about its size is the user's to say.
+            if state.isOnlyTooBig {
+                text += "\n" + AgentText.tooBig
+                return ToolResult(isError: slicing, text: text + (slicing ? "\nnot sliced: it does not fit the printer in one piece." : ""))
+            }
             guard slicing else { return ToolResult(isError: report.checksFailed, text: text) }
             if report.checksFailed {
                 return ToolResult(isError: true, text: text + "\nerror: the design has failing checks, so it was not sliced.")
@@ -342,6 +359,9 @@ extension Session {
                 return ToolResult(isError: true, text: text + "\nnot sliced: \(copiesProblem). \(whose)")
             }
             await self.slicing?.value
+            if package.split != nil, state.sliceIsCurrent, let total = totalOfBeds {
+                return ToolResult(text: text + "\n" + AgentText.sliced(total) + qualityNote)
+            }
             if let sliced, sliced.hash == built?.hash {
                 let ignored = supports != nil && state.supportsAreTheDesigners
                     ? "\nnote: this project is printed as its designer set it up, so the choice of supports counts only once the part is changed." : ""

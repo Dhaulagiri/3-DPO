@@ -14,6 +14,7 @@ extension Session {
     /// so: see `withdrawPrintFile`. A value still being changed, or a colour not yet saved, will
     /// make another part, so nothing is offered until it settles.
     func offerPrintFile() {
+        if package.split != nil { return offerBedPrints() }
         guard state.printFile == nil, let sliced, let built, sliced.hash == built.hash, let report = built.report, !report.checksFailed,
               state.pendingValues.isEmpty || state.failedValue != nil, colourChange == nil, !isProjectChoiceDue else { return }
         state.printFile = PrintFile(file: sliced.result.file, name: state.title, summary: sliced.result.summary)
@@ -24,15 +25,34 @@ extension Session {
     /// costs a slice only if the part did change.
     func withdrawPrintFile() {
         if state.printFile != nil { state.printFile = nil }
+        if !state.bedPrints.isEmpty { state.bedPrints = [] }
+        dropLayers()
+    }
+
+    private func dropLayers() {
         layersRead?.cancel()
         layersRead = nil
         if state.layers != nil { state.layers = nil }
+        if state.layersBed != nil { state.layersBed = nil }
+    }
+
+    public func readLayers(ofBed bed: Int) {
+        guard let print = state.bedPrints.first(where: { $0.bed == bed }), !isClosed else { return }
+        if state.layersBed != bed {
+            dropLayers()
+            state.layersBed = bed
+        }
+        readLayers(of: print.file)
     }
 
     /// Reads the layers of the print file, which takes a moment for a large print and holds up
     /// nothing else. They belong to that file: whatever takes it back takes them too.
     public func readLayers() {
-        guard let file = state.printFile, let engine, !isClosed else { return }
+        if let file = state.printFile, !isClosed { readLayers(of: file) }
+    }
+
+    private func readLayers(of file: PrintFile) {
+        guard let engine else { return }
         if case .failed? = state.layers {} else if state.layers != nil { return }
         state.layers = .reading
         layersRead = Task { [weak self] in
@@ -134,7 +154,8 @@ extension Session {
     /// An iteration's print figures, unless they are for a printer the design is no longer for.
     func figures(of iteration: Iteration) -> SliceSummary? {
         let asDesigned = projectChoice == .designers && importedHashes.contains(iteration.codeHash)
-        guard let slice = iteration.metrics?.slice, printer?.made(slice, asDesigned: asDesigned) ?? true else { return nil }
+        // Where an object was cut is not in the iteration, so its figures are not known to be for these cuts.
+        guard package.split == nil, let slice = iteration.metrics?.slice, slice.beds == nil, printer?.made(slice, asDesigned: asDesigned) ?? true else { return nil }
         return (slice.copies ?? 1) == record.copies && slice.others == printedOthers ? slice : nil
     }
 
@@ -285,10 +306,10 @@ extension Session {
 
     /// The designer's settings are used unless they bring printer commands along, and then only
     /// once the user has said so. They are for the plate as the designer laid it out, so several
-    /// copies are printed with the app's, and so is a bed shared with other designs; what the user
+    /// copies are printed with the app's, and so is a bed shared with other designs or an object in pieces; what the user
     /// chose counts again when it is by itself.
     private var projectChoice: ProjectSettings? {
-        printableProject.flatMap { record.copies > 1 || !package.added.isEmpty ? .apps : record.projectSettings ?? ($0.layerCommands == 0 ? .designers : nil) }
+        printableProject.flatMap { record.copies > 1 || !package.added.isEmpty || package.split != nil ? .apps : record.projectSettings ?? ($0.layerCommands == 0 ? .designers : nil) }
     }
 
     func showProjectPrint() {
@@ -315,7 +336,7 @@ extension Session {
     /// The part is built again, because whose supports it is printed with decides whether its
     /// overhangs are held up, and then sliced.
     public func chooseProjectSettings(_ settings: ProjectSettings) {
-        guard !state.isTurnRunning, !isClosed, let print = state.projectPrint, print.choice != settings, record.copies == 1, package.added.isEmpty else { return }
+        guard !state.isTurnRunning, !isClosed, let print = state.projectPrint, print.choice != settings, record.copies == 1, package.added.isEmpty, package.split == nil else { return }
         commitTweakNow()
         record.projectSettings = settings
         showProjectPrint()

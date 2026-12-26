@@ -163,6 +163,7 @@ extension Session {
             // Before the first iteration: there is no part yet.
             try? folder.write(code: package.code)
             (built, sliced, current, parameterEffects) = (nil, nil, nil, [])
+            dropPieces()
             state.mesh = nil
             state.faces = []
             state.bodies = []
@@ -179,6 +180,7 @@ extension Session {
             showSelectionParameters()
             return rest()
         }
+        if pieces?.hash != head.codeHash { dropPieces() }
         do {
             try folder.write(code: package.code)
         } catch {

@@ -170,6 +170,19 @@ struct WorkingFolder: Sendable {
         return all.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
+    /// The same for the pieces of a split object, which the slicer reads too.
+    func piecesHash() -> String {
+        let folder = design.outputFolder.appending(component: "split")
+        let files = ((try? FileManager.default.subpathsOfDirectory(atPath: folder.path)) ?? []).sorted()
+        var all = SHA256()
+        // The slicer writes each bed's print file here, and what the 3D view draws is not read again.
+        for file in files where !file.hasPrefix("bed-") && !file.hasSuffix(".\(ViewportMesh.fileExtension)") {
+            all.update(data: Data(SHA256.hash(data: Data(file.utf8))))
+            all.update(data: Data(SHA256.hash(data: (try? Data(contentsOf: folder.appending(path: file))) ?? Data())))
+        }
+        return all.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
     /// The same hash the document files an iteration's code under.
     static func hash(_ code: String) -> String {
         SHA256.hash(data: Data(code.utf8)).map { String(format: "%02x", $0) }.joined()

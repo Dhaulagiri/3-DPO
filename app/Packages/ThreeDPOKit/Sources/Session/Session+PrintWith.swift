@@ -28,14 +28,14 @@ extension Session {
 
     public func setCount(_ count: Int, ofAdded id: AddedDesign.ID) {
         var designs = package.added
-        guard !state.parametersLocked, !isClosed, (1...CopyPlacement.most).contains(count),
+        guard !state.parametersLocked, !isClosed, package.split == nil, (1...CopyPlacement.most).contains(count),
               let index = designs.firstIndex(where: { $0.id == id }), designs[index].count != count else { return }
         designs[index].count = count
         change(to: designs, as: "Change Count")
     }
 
     public func removeFromPrint(_ id: AddedDesign.ID) {
-        guard !state.parametersLocked, !isClosed, package.added.contains(where: { $0.id == id }) else { return }
+        guard !state.parametersLocked, !isClosed, package.split == nil, package.added.contains(where: { $0.id == id }) else { return }
         change(to: package.added.filter { $0.id != id }, as: "Remove from Print")
     }
 
@@ -195,6 +195,9 @@ extension Session {
         }
         guard other.head != nil else {
             throw NotAdded(reason: "“\(name)” has no object yet, so there is nothing of it to print.")
+        }
+        if other.split != nil {
+            throw NotAdded(reason: "“\(name)” is split into pieces, and those are printed from its own window.")
         }
         if Self.isPrintedAsDesigned(other, otherRecord) {
             throw NotAdded(reason: "“\(name)” is printed as its designer set it up, and those settings cannot be used for a bed shared with other designs. Open it, choose 3-DPO’s settings under Print, save it, and add it again.")

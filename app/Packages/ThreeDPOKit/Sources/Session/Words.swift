@@ -336,7 +336,8 @@ enum AgentText {
             "  quality:  \(summary.quality?.rawValue ?? "as the designer set it")",
             "  supports: \((summary.supports ?? .off).rawValue)",
             "  time:     \(summary.timeText)",
-            "  copies:   \(summary.copies ?? 1)\(summary.othersText.map { ", \($0)" } ?? "")",
+            summary.beds.map { "  beds:     \($0), each a print of its own; the figures are for all of them" }
+                ?? "  copies:   \(summary.copies ?? 1)\(summary.othersText.map { ", \($0)" } ?? "")",
             "  filament: \(String(format: "%.1f g (%.2f m)", summary.grams, summary.metres)), \(summary.layers) layers",
         ]
         if summary.bodies?.isEmpty == false {
@@ -412,6 +413,30 @@ enum AgentText {
         let list = added.map { "\($0.countText) (\($0.size.map(plainSize).joined(separator: " x ")) mm each)" }.joined(separator: "; ")
         return "\(printedWithPrefix) \(list). These are other saved designs the user added in the app. They are not in this design’s code and you cannot change them, so do not add them to it. They are printed with this design’s printer, plate, print quality and supports, each in its own colors, and the print time and filament of a slice are for everything on the bed."
     }
+
+    static let splitPrefix = "How the object is printed:"
+
+    /// The agent goes on editing the whole object: the app cuts it, and puts the pegs in.
+    static func split(_ choice: SplitChoice?) -> String {
+        guard let choice else { return "\(splitPrefix) in one piece again. It has to fit the printer whole." }
+        return "\(splitPrefix) the user has the app cut it into pieces that fit the printer, straight through at \(cuts(choice.cuts)). The app also adds loose pegs, and holes for them, to line the pieces up. The design’s code stays the whole object, which can be bigger than the printer, so do not cut it or add pegs in the code. After every build the app cuts it again in the same places. Only the user can change the cuts, under Pieces in the Design tab."
+    }
+
+    private static func cuts(_ cuts: [SplitCut]) -> String {
+        cuts.map { "\($0.axis.rawValue) = \(plainSize($0.at)) mm" }.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
+    }
+
+    /// What a build comes to in pieces, for the build tool's answer.
+    static func pieces(_ layout: SplitLayout?, problem: String?) -> String {
+        if let problem { return "  pieces:  not printable as they are cut: \(problem) Tell the user, who can move the cuts or have new ones chosen in the app." }
+        guard let layout else { return "  pieces:  not cut, because the object fails its checks" }
+        var lines = ["  pieces:  \(layout.pieces.count) on \(layout.beds) \(layout.beds == 1 ? "bed" : "beds"), cut by the app at \(cuts(layout.cuts))"]
+        lines += layout.pieces.map { "    \($0.number): \($0.name), \($0.size.map(plainSize).joined(separator: " x ")) mm" }
+        lines += layout.notes.map { "    note: \($0)" }
+        return lines.joined(separator: "\n")
+    }
+
+    static let tooBig = "note: the object is as you made it, and too big for the printer in one piece. If the user wants it this big, leave the code as it is and tell them to press Split into Pieces in the Design tab: the app then cuts it into pieces that fit, with pegs to line them up. Do not cut it in the code. If they did not ask for this size, make it smaller."
 
     private static func plainSize(_ value: Double) -> String { String(format: "%g", (value * 10).rounded() / 10) }
 
