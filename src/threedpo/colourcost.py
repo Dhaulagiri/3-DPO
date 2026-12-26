@@ -51,14 +51,15 @@ def colour_cost(bodies: list, listed: list[dict], layer: float, sliced: Path | N
     design's last slice, if it has one, whose own figures for a change are then used."""
     if not bodies:
         return None
-    boxes = [[solid.bounding_box() for solid in body.solids] for body in bodies]
-    bed = min(box.min.Z for ours in boxes for box in ours)
+    boxes = [[_box(solid) for solid in body.solids] for body in bodies]
+    bed = min(box[0][2] for ours in boxes for box in ours)
     spans = []  # label, slot, first layer, layer after the last, volume of the box around it
     heights: dict[str, tuple[float, float]] = {}
     for body, entry, ours in zip(bodies, listed, boxes, strict=True):
-        for box in ours:
-            low, high = box.min.Z - bed, box.max.Z - bed
-            spans.append((body.label, entry["slot"], _layer(low, layer), _layer(high, layer), box.size.X * box.size.Y * box.size.Z))
+        for box_low, box_high in ours:
+            low, high = box_low[2] - bed, box_high[2] - bed
+            volume = math.prod(h - l for l, h in zip(box_low, box_high))
+            spans.append((body.label, entry["slot"], _layer(low, layer), _layer(high, layer), volume))
             known = heights.get(body.label, (low, high))
             heights[body.label] = min(known[0], low), max(known[1], high)
 
@@ -79,6 +80,14 @@ def colour_cost(bodies: list, listed: list[dict], layer: float, sliced: Path | N
     ]
     minutes, grams = _price(total, _last_change(layers) * layer, sliced)
     return ColourCost(total, round(minutes, 1), round(grams, 1), biggest[0], pieces, _shared(pieces, spans, main, without))
+
+
+def _box(solid) -> tuple[tuple[float, ...], tuple[float, ...]]:
+    """The lowest and highest corner of a build123d solid or a manifold3d mesh."""
+    box = solid.bounding_box()
+    if isinstance(box, tuple):
+        return box[:3], box[3:]
+    return tuple(box.min), tuple(box.max)
 
 
 def _layer(height: float, layer: float) -> int:

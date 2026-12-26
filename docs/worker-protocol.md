@@ -100,6 +100,8 @@ Some reply fields are sentences that a person may read as well as the agent: a c
 
 A design is one solid in one filament, or several bodies in several colors. A body is a shape with a `label` and a `color`, gathered with the others in one compound: `part = Compound(children=[block, dot])`. A compound inside that one is a single body too, unless something in it has a label or a color of its own, and a shape without a label or a color takes them from the compound it is in. A design of fewer than two bodies is a design in one filament, whatever its color.
 
+A design made from an imported mesh has its bodies as meshes instead: `part = meshdoc.bodies(meshdoc.Body("body", "#6FA36B", rest), meshdoc.Body("eyes", "black", eyes))`, each a manifold3d `Manifold` with a label and a colour as `Color` takes it. Its checks, files and replies are those of a CAD design in bodies.
+
 Several replies list the bodies and the filaments they are to be printed in:
 
 ```json
@@ -305,7 +307,7 @@ Describe a clicked face.
 | `signature` | `{"type": "cylinder", "vec": […]}`: what identifies the face across rebuilds. |
 | `body` | The body the face belongs to, as under "Bodies and filaments", or `null` for a design in one filament. |
 
-For a mesh design there are no CAD faces. The reply describes the clicked point, and the signature is `{"type": "point", "vec": [x, y, z]}`.
+For a mesh design there are no CAD faces. The reply describes the clicked point, and the signature is `{"type": "point", "vec": [x, y, z]}`. A mesh design in bodies has one face for each body, so `face` says which body was clicked.
 
 **A spot on the face.** A pin says *where on* a face something is meant. For that the request has `"spot": true` with the `point`:
 
@@ -556,7 +558,7 @@ faces by number as long as they evaluate the same `part.py`.
 edges are derived, not true: mesh edges whose dihedral angle exceeds `creaseDegrees`, plus
 open boundary edges, each a two-point polyline with `derived: true`.
 
-One rule is fixed here because picking depends on it: **face id = position in `part.faces()`**, in build123d's own order, and each face's triangles are a contiguous run. A mesh design has no CAD faces, so it is written with `cad: false` as a single face 0 covering every triangle and no edges, and is one pick target.
+One rule is fixed here because picking depends on it: **face id = position in `part.faces()`**, in build123d's own order, and each face's triangles are a contiguous run. A mesh design has no CAD faces, so it is written with `cad: false` as a single face 0 covering every triangle and no edges, and is one pick target. A mesh design in bodies is written as one such face for each body, in the order of the bodies.
 
 The mesh of a design in bodies has two more things in its header, and that of any other design has neither: `bodies`, a list of `{"label", "colour"}` as in the replies, and in each entry of `faces` a `body`, the position in that list of the body the face belongs to. A face that two bodies share is inside the part, and belongs to the first of them.
 

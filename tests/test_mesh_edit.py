@@ -19,12 +19,12 @@ def knob(tmp_path):
 def run(design):
     """The part of a mesh design, after checking it against the design's own EXPECT."""
     names = runpy.run_path(str(design))
-    part, expect = names["part"], names["EXPECT"]
+    part, expect = meshdoc.whole(names["part"]), names["EXPECT"]
     assert meshdoc.size(part) == pytest.approx(expect["size"], abs=0.01)
     assert expect["volume"][0] <= part.volume() <= expect["volume"][1]
     assert expect["volume"][1] < 1.1 * expect["volume"][0]
     assert len(part.decompose()) == expect.get("solids", 1)
-    return part
+    return names["part"]
 
 
 def tweak(design, old, new):
@@ -227,3 +227,21 @@ def test_a_step_is_written_readably():
         "# --- model ---\npart = make(WALL)\n\n# Grow it.\npart = grow(part, GROW)\n\n"
         '# Must be.\nEXPECT = grown(\n    {\n        "size": (1, 2, 3),\n    },\n    GROW,\n)\n'
     )
+
+
+# ---------------------------------------------------------------- a design in several colours
+
+
+def test_a_design_in_several_colours_is_scaled_and_given_a_base_by_its_bodies(knob):
+    knob.write_text(knob.read_text() + '\ncap = part ^ meshdoc.box(100, 100, 5, z0=15)\npart = meshdoc.bodies(meshdoc.Body("knob", "white", part - cap), meshdoc.Body("cap", "red", cap))\n')
+
+    assert mesh_edit.measure(mesh_edit.load_design(knob))["size"] == pytest.approx([30, 30, 20], abs=0.01)
+    mesh_edit.scale(knob, factor=2)
+    mesh_edit.add_base(knob, 2.0)
+    part = run(knob)
+
+    assert [body.label for body in part.bodies] == ["knob", "cap"]
+    assert meshdoc.size(part.whole) == pytest.approx((60, 60, 42), abs=0.01)
+    knob_body, cap = (body.mesh for body in part.bodies)
+    assert meshdoc.bounds(knob_body)[0][2] == pytest.approx(0, abs=0.01)  # the base is the first body's
+    assert meshdoc.bounds(cap)[0][2] == pytest.approx(32, abs=0.01) and (knob_body ^ cap).volume() < 0.01

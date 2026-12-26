@@ -12,7 +12,7 @@ import trimesh
 from build123d import Pos, export_step, export_stl
 
 from . import viewport
-from .bodies import Printing, assign, bodies_of, check_bodies, joined, save, saved
+from .bodies import Printing, assign, bodies_of, check_bodies, joined, mesh_bodies, save, saved
 from .checks import Check, DesignError, passed
 from .colourcost import check_cost, colour_cost
 from .front import front_of
@@ -74,6 +74,11 @@ def run_design(script: Path, overrides: dict | None = None) -> tuple[object, dic
     if part is None:
         raise DesignError(f"{script} must assign the finished shape to `part`.")
     part = getattr(part, "part", part)  # accept a BuildPart context as well
+    if type(part).__module__ == "threedpo.meshdoc":  # Bodies, without loading the mesh kernel for a CAD design
+        # A mesh design in several colours: the checks of the whole part measure the bodies joined.
+        bodies = mesh_bodies(part)
+        part = as_trimesh(part.whole)
+        part.colour_bodies = bodies  # not in `metadata`, which trimesh copies with the mesh
     if is_mesh(part):
         part = as_trimesh(part)
         empty = len(part.faces) == 0
@@ -120,7 +125,7 @@ def build(
     seconds["exec"] = time.perf_counter() - started
     refuse_if_too_big(outer_size(part), bed)
     front = front_of(namespace)
-    bodies = [] if is_mesh(part) else bodies_of(part)
+    bodies = bodies_of(part)
     listed, filaments = assign(bodies, printing)
     cost = colour_cost(bodies, listed, printing.layer, out_dir)
     expect = namespace.get("EXPECT", {})
@@ -132,16 +137,17 @@ def build(
     # has made, so the other order would give the 3D view the STL's much denser mesh.
     started = time.perf_counter()
     if is_mesh(part):
-        faces, viewport_triangles = viewport.write_mesh(part, mesh_out, str(script), front)
+        faces, viewport_triangles = viewport.write_mesh(part, mesh_out, str(script), front, bodies, listed)
     else:
         faces, viewport_triangles = viewport.write_cad(part, mesh_out, str(script), bodies, listed, front)
     seconds["viewport_mesh"] = time.perf_counter() - started
 
     started = time.perf_counter()
-    bed_z = 0 if is_mesh(part) else part.bounding_box().min.Z
+    bed_z = part.bounds[0][2] if is_mesh(part) else part.bounding_box().min.Z
     save(out_dir, bodies, bed_z, STL_TOLERANCE_MM, STL_ANGULAR_TOLERANCE_RAD)
     if is_mesh(part):
         step = None
+        whole = joined(bodies) if bodies else None
         mesh = part.copy()
         mesh.apply_translation((0, 0, -mesh.bounds[0][2]))
         mesh.export(stl)
@@ -228,7 +234,7 @@ def check(
 
 
 def _bodies_check(bodies: list) -> Check:
-    broken = " and ".join(f"“{body.label}”" for body in bodies if not body.shape.is_valid)
+    broken = " and ".join(f"“{body.label}”" for body in bodies if not body.is_valid)
     return passed(not broken, "valid solid", "geometry kernel reports a valid shape for every body", f"the shape of {broken} is invalid")
 
 

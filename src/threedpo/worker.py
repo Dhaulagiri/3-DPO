@@ -104,11 +104,11 @@ def op_live(request: dict) -> dict:
     volume = float(part.volume) if is_mesh(part) else None  # the full build measures a CAD part's volume
     if (bed := _bed(script.parent)) is not None:
         refuse_if_too_big(size, bed)
-    bodies = [] if is_mesh(part) else bodies_of(part)
+    bodies = bodies_of(part)
     printing = _printing(script.parent)
     listed, filaments = assign(bodies, printing)
     if is_mesh(part):
-        faces_written, triangles = viewport.write_mesh(part, mesh_out, str(script), front)
+        faces_written, triangles = viewport.write_mesh(part, mesh_out, str(script), front, bodies, listed)
     else:
         faces_written, triangles = viewport.write_cad(part, mesh_out, str(script), bodies, listed, front)
     cost = colour_cost(bodies, listed, printing.layer, script.parent / "out")
@@ -191,7 +191,14 @@ def op_describe(request: dict) -> dict:
         raise RequestError("A `spot` needs a `point`.")
     if is_mesh(part):
         text, label = faces.describe_point(part, point, normal)
-        reply = {"label": label, "text": text, "signature": {"type": "point", "vec": list(point or [0, 0, 0])}, "body": None}
+        # A mesh design in several colours has one face for each body.
+        number = request.get("face")
+        owner = number if isinstance(number, int) and not isinstance(number, bool) and 0 <= number < len(Last.listed) else None
+        if owner is not None:
+            colour = Last.listed[owner]["colour"]
+            text += f"\nIt belongs to the body “{Last.listed[owner]['label']}”" + (f", printed in {colour}." if colour else ".")
+        body = None if owner is None else Last.listed[owner]
+        reply = {"label": label, "text": text, "signature": {"type": "point", "vec": list(point or [0, 0, 0])}, "body": body}
         return reply | ({"spot": spots.describe_on_mesh(part, point, normal, Last.front)} if wants_spot else {})
     number = _need(request, "face")
     all_faces = part.faces()

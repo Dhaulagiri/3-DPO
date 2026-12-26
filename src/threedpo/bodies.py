@@ -6,6 +6,9 @@ gathers them:
 
     part = Compound(children=[block, dot])
 
+A design made from an imported mesh says so with `meshdoc.bodies`, and its bodies are meshes:
+manifold3d `Manifold`s where a CAD design's are build123d shapes.
+
 A design of fewer than two bodies is one solid in one filament, and nothing here applies to it.
 What the replies and files say about bodies is in docs/worker-protocol.md, "Bodies and filaments".
 """
@@ -16,7 +19,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
-from build123d import Compound, Pos, SkipClean, export_stl
+import trimesh
+from build123d import Color, Compound, Pos, SkipClean, export_stl
 from nanocct.BRepTools import BRepTools
 from nanocct.TopoDS import TopoDS_Iterator
 
@@ -35,11 +39,34 @@ SECTIONS = 12  # how many heights a body is measured at to see how wide it is
 class Body:
     label: str
     colour: str | None  # "#RRGGBB", what the design says
-    shape: object
+    shape: object  # a build123d shape, or a manifold3d `Manifold` for a mesh design
+
+    @property
+    def is_mesh(self) -> bool:
+        return _is_manifold(self.shape)
 
     @property
     def solids(self) -> list:
-        return list(self.shape.solids())
+        return self.shape.decompose() if self.is_mesh else list(self.shape.solids())
+
+    @property
+    def is_valid(self) -> bool:
+        return not self.shape.is_empty() if self.is_mesh else self.shape.is_valid
+
+
+def _is_manifold(shape) -> bool:
+    return type(shape).__module__.startswith("manifold3d")
+
+
+def mesh_bodies(part) -> list[Body]:
+    """The bodies of a mesh design's `meshdoc.Bodies`, or [] if it has fewer than two."""
+    found = [Body(piece.label or f"Body {number}", _hex(Color(piece.colour)) if piece.colour else None, piece.mesh) for number, piece in enumerate(part.bodies, 1)]
+    if len(found) < 2:
+        return []
+    for body in found:
+        if body.shape.is_empty():
+            raise DesignError(f"The body “{body.label}” is empty: its cut left nothing of it.")
+    return found
 
 
 @dataclass(frozen=True)
@@ -59,7 +86,10 @@ class Printing:
 
 
 def bodies_of(part) -> list[Body]:
-    """The bodies of a built design, or [] if it is one solid in one filament."""
+    """The bodies of a built design, or [] if it is one solid in one filament. A mesh design has its
+    bodies on its mesh, where `design.run_design` puts them."""
+    if type(part).__module__.startswith(("trimesh", "manifold3d")):
+        return getattr(part, "colour_bodies", [])
     found: list[Body] = []
 
     def look(shape, wrapped, label: str, colour) -> None:
@@ -119,9 +149,14 @@ def assign(bodies, printing: Printing) -> tuple[list[dict], list[dict]]:
 # ---------------------------------------------------------------- the part as a whole
 
 
-def joined(bodies: list[Body]) -> Compound:
+def joined(bodies: list[Body]):
     """All the bodies as one shape without colours, which is what the checks of the whole part
-    measure. Bodies that touch become one solid, and those that do not stay apart."""
+    measure. Bodies that touch become one solid, and those that do not stay apart. Of a mesh
+    design's bodies it is one `Manifold`."""
+    if bodies[0].is_mesh:
+        from manifold3d import Manifold, OpType
+
+        return Manifold.batch_boolean([body.shape for body in bodies], OpType.Add)
     first, *others = [solid for body in bodies for solid in body.solids]
     try:
         with SkipClean():  # which would join faces that only lie flush, and can leave the mesh open
@@ -135,14 +170,26 @@ def joined(bodies: list[Body]) -> Compound:
     return whole
 
 
-def check_bodies(bodies: list[Body], whole: Compound, printing: Printing) -> list[Check]:
+def check_bodies(bodies: list[Body], whole, printing: Printing) -> list[Check]:
     """What a design in several colours is checked for besides what every part is."""
     return [_apart(bodies, whole), _held(bodies, whole), _colours(bodies, printing), _detail(bodies, printing)]
 
 
-def _apart(bodies: list[Body], whole: Compound) -> Check:
+def _volume(shape) -> float:
+    return shape.volume() if _is_manifold(shape) else shape.volume
+
+
+def _low_z(shape) -> float:
+    return shape.bounding_box()[2] if _is_manifold(shape) else shape.bounding_box().min.Z
+
+
+def _pieces(whole) -> list:
+    return whole.decompose() if _is_manifold(whole) else list(whole.solids())
+
+
+def _apart(bodies: list[Body], whole) -> Check:
     shared = []
-    if sum(body.shape.volume for body in bodies) - whole.volume > SAME_MM3:
+    if sum(_volume(body.shape) for body in bodies) - _volume(whole) > SAME_MM3:
         solids = [(body.label, solid) for body in bodies for solid in body.solids]
         for i, (label, solid) in enumerate(solids):
             for other, another in solids[i + 1 :]:
@@ -152,6 +199,8 @@ def _apart(bodies: list[Body], whole: Compound) -> Check:
 
 
 def _shared(one, other) -> float:
+    if _is_manifold(one):
+        return (one ^ other).volume()
     a, b = one.bounding_box(), other.bounding_box()
     if any(getattr(a.max, k) <= getattr(b.min, k) or getattr(b.max, k) <= getattr(a.min, k) for k in "XYZ"):
         return 0.0
@@ -159,10 +208,10 @@ def _shared(one, other) -> float:
     return sum(solid.volume for shape in both or [] for solid in shape.solids())
 
 
-def _held(bodies: list[Body], whole: Compound) -> Check:
+def _held(bodies: list[Body], whole) -> Check:
     name = "bodies held"
-    pieces, bed = list(whole.solids()), whole.bounding_box().min.Z
-    loose = [piece for piece in pieces if piece.bounding_box().min.Z > bed + 0.01]
+    pieces, bed = _pieces(whole), _low_z(whole)
+    loose = [piece for piece in pieces if _low_z(piece) > bed + 0.01]
     if loose:
         labels = [body.label for body in bodies if any(_shared(solid, piece) > 0 for solid in body.solids for piece in loose)]
         names = " and ".join(f"“{label}”" for label in dict.fromkeys(labels))
@@ -193,7 +242,7 @@ def _detail(bodies: list[Body], printing: Printing) -> Check:
     deep = LEAST_LAYERS * printing.layer
     found = []
     for body in bodies:
-        meshes = [meshdoc.solid(solid) for solid in body.solids]
+        meshes = body.solids if body.is_mesh else [meshdoc.solid(solid) for solid in body.solids]
         if any(_shallow(mesh, deep) for mesh in meshes):
             found.append(f"“{body.label}” is less than {LEAST_LAYERS} layers deep, so what is under it may show; make it at least {deep:.2g} mm deep")
         elif any(_narrow(mesh, printing.nozzle) for mesh in meshes):
@@ -253,7 +302,10 @@ def save(out_dir: Path, bodies: list[Body], bed: float, tolerance: float, angula
         return
     folder.mkdir()
     for number, body in enumerate(bodies, 1):
-        export_stl(Pos(0, 0, -bed) * body.shape, folder / f"{number}.stl", tolerance=tolerance, angular_tolerance=angular_tolerance)
+        if body.is_mesh:
+            as_trimesh(body.shape.translate((0, 0, -bed))).export(folder / f"{number}.stl")
+        else:
+            export_stl(Pos(0, 0, -bed) * body.shape, folder / f"{number}.stl", tolerance=tolerance, angular_tolerance=angular_tolerance)
     (folder / LIST_NAME).write_text(json.dumps([{"label": body.label, "colour": body.colour} for body in bodies], indent=1))
 
 
@@ -264,3 +316,9 @@ def saved(out_dir: Path) -> list[SavedBody]:
         return []
     listed = json.loads((folder / LIST_NAME).read_text())
     return [SavedBody(str(body["label"]), body["colour"], folder / f"{number}.stl") for number, body in enumerate(listed, 1)]
+
+
+def as_trimesh(mesh) -> trimesh.Trimesh:
+    """A manifold3d mesh as a trimesh one."""
+    found = mesh.to_mesh()
+    return trimesh.Trimesh(vertices=np.asarray(found.vert_properties)[:, :3], faces=np.asarray(found.tri_verts), process=True)

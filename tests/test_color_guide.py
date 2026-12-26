@@ -12,8 +12,8 @@ SAMPLES = re.findall(r"### ([^\n]+)\n(?:(?!###).)*?```python\n(.*?)```", color_g
 
 
 def test_the_guide_is_short_and_has_a_sample_for_each_pattern():
-    assert len(color_guide().splitlines()) < 140
-    assert len(SAMPLES) == 5
+    assert len(color_guide().splitlines()) < 150
+    assert len(SAMPLES) == 6
 
 
 @pytest.mark.parametrize("code", [code for _, code in SAMPLES], ids=[name for name, _ in SAMPLES])

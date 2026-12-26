@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from .mesh_import import triangles
-from .meshdoc import Manifold, bounds, cylinder, is_mesh, size, tidy
+from .meshdoc import Manifold, bounds, cylinder, is_mesh, size, tidy, whole
 
 FLAT_MM = 0.01
 MIN_OPENING_MM = 1.0
@@ -37,6 +37,7 @@ def load_design(design: Path) -> Manifold:
         raise MeshEditError(f"{type(problem).__name__}: {problem}", "build") from problem
     if part is None:
         raise MeshEditError("The design does not assign `part`.", "build")
+    part = whole(part)  # one in several colours is measured as one part
     if not is_mesh(part):
         raise MeshEditError("This design is not a mesh. Change its code or its parameters instead.")
     if part.is_empty():

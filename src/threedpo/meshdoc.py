@@ -11,10 +11,16 @@ Build new geometry in build123d, turn it into a mesh with `solid`, and combine t
 `+` joins, `-` cuts and `^` keeps what both share. Do not turn the mesh into a build123d shape.
 Booleans on one take minutes at 150,000 triangles, and well under a second here.
 
+For a part in several colours, cut it into pieces that touch and do not overlap, and gather them:
+
+    eyes = part ^ meshdoc.solid(Pos(0, 10, 30) * Box(30, 8, 10))
+    part = meshdoc.bodies(meshdoc.Body("body", "#6FA36B", part - eyes), meshdoc.Body("eyes", "black", eyes))
+
 The `*_expect` functions work out what EXPECT should say after a step from what went into the
 step, never from its result, so the size and volume checks still mean something.
 """
 
+from dataclasses import dataclass
 from pathlib import Path
 
 import manifold3d as m3d
@@ -26,6 +32,44 @@ Manifold = m3d.Manifold
 
 FOOT_BAND_MM = 0.5  # how much of the part's underside counts as its footprint
 BASE_SINK_MM = 0.2  # how far a base reaches into the part, so that a rounded underside still joins
+
+
+@dataclass(frozen=True)
+class Body:
+    """One piece of a mesh design in several colours. `colour` is "#RRGGBB" or a colour's name, as
+    build123d's `Color` takes it."""
+
+    label: str
+    colour: str | None
+    mesh: Manifold
+
+
+@dataclass(frozen=True)
+class Bodies:
+    """A mesh design in several colours, which a part.py assigns to `part`. Make it with `bodies`."""
+
+    bodies: tuple[Body, ...]
+
+    @property
+    def whole(self) -> Manifold:
+        return Manifold.batch_boolean([body.mesh for body in self.bodies], m3d.OpType.Add)
+
+    def each(self, change) -> "Bodies":
+        return Bodies(tuple(Body(body.label, body.colour, change(body.mesh)) for body in self.bodies))
+
+
+def bodies(*pieces: Body) -> Bodies:
+    """The bodies of a mesh design in several colours. Each is printed in its own colour; bodies
+    touch and never overlap, so cut one out of the other first."""
+    for piece in pieces:
+        if not isinstance(piece, Body) or not isinstance(piece.mesh, Manifold):
+            raise TypeError("meshdoc.bodies takes meshdoc.Body(label, colour, mesh) for each piece, with a mesh as its mesh")
+    return Bodies(tuple(pieces))
+
+
+def whole(part: "Manifold | Bodies") -> Manifold:
+    """The part as one mesh, whether or not it is in several colours."""
+    return part.whole if isinstance(part, Bodies) else part
 
 
 def manifold(vertices, faces) -> Manifold:
@@ -70,8 +114,10 @@ def size(part: Manifold) -> tuple[float, float, float]:
 # ---------------------------------------------------------------- scaling
 
 
-def scaled(part: Manifold, factor: float) -> Manifold:
+def scaled(part: Manifold | Bodies, factor: float) -> Manifold | Bodies:
     _need(factor > 0, "the scale must be more than zero")
+    if isinstance(part, Bodies):
+        return part.each(lambda mesh: mesh.scale((factor, factor, factor)))
     return part.scale((factor, factor, factor))
 
 
@@ -84,9 +130,9 @@ def scaled_expect(expect: dict, factor: float) -> dict:
     return new
 
 
-def scaled_to(part: Manifold, longest: float) -> Manifold:
+def scaled_to(part: Manifold | Bodies, longest: float) -> Manifold | Bodies:
     """Scale so that the longest side measures `longest` mm."""
-    return scaled(part, longest / max(size(part)))
+    return scaled(part, longest / max(size(whole(part))))
 
 
 def scaled_to_expect(expect: dict, longest: float) -> dict:
@@ -103,17 +149,25 @@ def footprint(part: Manifold) -> m3d.CrossSection:
     return part.trim_by_plane((0, 0, -1), -(low[2] + band)).project().hull()
 
 
-def with_base(part: Manifold, thickness: float, margin: float = 0.0) -> Manifold:
+def with_base(part: Manifold | Bodies, thickness: float, margin: float = 0.0) -> Manifold | Bodies:
     """Join a slab under the part's footprint, `margin` mm wider all round. The part is lifted by
-    `thickness`, so the lowest point stays where it was."""
+    `thickness`, so the lowest point stays where it was. In a part in several colours the slab is
+    joined to the first body, and cut back where it would reach into the others."""
     _need(thickness > 0, "the base needs a thickness of more than zero")
     _need(margin >= 0, "the base's margin cannot be negative")
-    slab = Manifold.extrude(_outline(part, margin), thickness + _sink(part))
-    return part.translate((0, 0, thickness)) + slab.translate((0, 0, bounds(part)[0][2]))
+    one = whole(part)
+    slab = Manifold.extrude(_outline(one, margin), thickness + _sink(one)).translate((0, 0, bounds(one)[0][2]))
+    if not isinstance(part, Bodies):
+        return part.translate((0, 0, thickness)) + slab
+    lifted = part.each(lambda mesh: mesh.translate((0, 0, thickness)))
+    first, *others = lifted.bodies
+    based = first.mesh + slab - Manifold.batch_boolean([body.mesh for body in others], m3d.OpType.Add)
+    return Bodies((Body(first.label, first.colour, based), *others))
 
 
-def with_base_expect(expect: dict, before: Manifold, thickness: float, margin: float = 0.0) -> dict:
+def with_base_expect(expect: dict, before: Manifold | Bodies, thickness: float, margin: float = 0.0) -> dict:
     """`before` is the part as it was without the base."""
+    before = whole(before)
     new, outline = dict(expect), _outline(before, margin)
     low, high = bounds(before)
     if "size" in new:

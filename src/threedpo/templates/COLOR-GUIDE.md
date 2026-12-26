@@ -123,6 +123,18 @@ tip.label, tip.color = "tip", Color("#F4E3BC")
 part = Compound(children=[body, tip])  # 1 change
 ```
 
+### An imported model
+
+Its pieces are meshes. Cut each out of the model with `^` and `-`, so that they touch and never
+overlap, and gather them with `meshdoc.bodies`. Do not turn the mesh into CAD for this.
+
+```python
+from threedpo import meshdoc
+part = meshdoc.box(30, 30, 10) + meshdoc.cylinder(5, 10, z0=10)  # stands for the imported model
+cap = part ^ meshdoc.box(20, 20, 4, z0=16)  # what of the model is in the box
+part = meshdoc.bodies(meshdoc.Body("body", "#6FA36B", part - cap), meshdoc.Body("cap", "black", cap))  # 1 change
+```
+
 ## Reading the check
 
 `3dpo_build` counts the changes from the layers each body is in. After `colour changes` it says which

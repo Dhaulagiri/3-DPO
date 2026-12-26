@@ -36,6 +36,8 @@ def render(part, title: str, path: Path, bodies: list[dict] | None = None, front
     if not hasattr(part, "drawing_view"):
         from .mesh_render import render_triangles  # here, so a CAD build does not load the mesh kernel
 
+        if bodies and (pieces := bodies_of(part)):
+            return _render_mesh_colours(pieces, title, path, bodies, front)
         return render_triangles(part.triangles, title, path, front=front)
     if bodies:
         return _render_colours(part, title, path, bodies, front)
@@ -63,6 +65,18 @@ def render(part, title: str, path: Path, bodies: list[dict] | None = None, front
     fig.savefig(path)
     plt.close(fig)
     return path
+
+
+def _render_mesh_colours(pieces, title: str, path: Path, listed: list[dict], front: str | None) -> Path:
+    from .bodies import as_trimesh
+    from .mesh_render import PLAIN, render_triangles
+
+    corners, colours = [], []
+    for body, said in zip(pieces, listed):
+        triangles = as_trimesh(body.shape).triangles
+        corners.append(triangles)
+        colours.append(np.tile(to_rgb(said["colour"]) if said["colour"] else PLAIN, (len(triangles), 1)))
+    return render_triangles(np.concatenate(corners), title, path, np.concatenate(colours), front)
 
 
 def _render_colours(part, title: str, path: Path, listed: list[dict], front: str | None) -> Path:

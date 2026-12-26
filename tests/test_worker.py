@@ -585,6 +585,22 @@ def test_slice_reports_a_design_in_several_colours(session, project):
     assert (again["changes"], again["minutes"], again["grams"]) == (4, 6.7, 2)
 
 
+def test_a_mesh_design_in_several_colours_is_built_described_and_sliced_by_its_bodies(session, project):
+    from test_bodies import MESH_EYES
+
+    script = write_design(project, "eyes", MESH_EYES)
+    built = full(session, project, "eyes")
+    assert [body["label"] for body in built["bodies"]] == ["body", "eyes"] == [body["label"] for body in live(session, script)["bodies"]]
+
+    eyes = session.ask("describe", face=1, point=[8, 0, 14], normal=[0, 0, 1])
+    whole = session.ask("describe", face=0, point=[0, 0, 10], normal=[0, 0, 1])
+    sliced = session.ask("slice", workdir=str(project), name="eyes")
+
+    assert eyes["body"] == built["bodies"][1] and "It belongs to the body “eyes”, printed in #000000." in eyes["text"]
+    assert whole["body"] == built["bodies"][0]
+    assert sliced["ok"] and [filament["colour"] for filament in sliced["filaments"]] == ["#6FA36B", "#000000"]
+
+
 def test_slice_before_a_build_is_a_request_error(session, clip):
     workdir, _ = clip
 

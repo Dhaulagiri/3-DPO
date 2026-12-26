@@ -68,7 +68,7 @@ part = Compound(children=[body, eyes])
 ```
 
 - Write `Compound(children=[...])`: without `children=` the names and colours are lost. Cutting,
-  joining and mirroring lose them too, so do that first and set the label and colour last.
+  joining and mirroring lose them, so label and colour last. An imported model can be coloured too.
 - Before you design or change anything in more than one colour, read `COLOR-GUIDE.md` here. It has
   layouts that cost little. For a part in one colour, leave it.
 - At most four colours, and fewer if the request allows. Each layer in two of them costs about

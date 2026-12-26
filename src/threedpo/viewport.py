@@ -120,24 +120,35 @@ def write_cad(part, out: Path, source: str, bodies=(), listed=(), front: str | N
     return len(faces), len(all_indices)
 
 
-def write_mesh(mesh, out: Path, source: str, front: str | None = None) -> tuple[int, int]:
-    """Write a trimesh mesh as one face. Returns (1, triangles)."""
-    vertices = np.asarray(mesh.vertices, dtype=np.float64)
-    triangles = np.asarray(mesh.faces, dtype=np.int64)
-    # Vertices are not shared, so a low-polygon mesh keeps flat facets; where the mesh is dense
-    # enough to be a curved surface, the vertex normals smooth it.
-    corners = vertices[triangles].reshape(-1, 3)
-    flat = np.repeat(np.asarray(mesh.face_normals, dtype=np.float64), 3, axis=0)
-    smooth = np.asarray(mesh.vertex_normals, dtype=np.float64)[triangles].reshape(-1, 3)
-    agree = (flat * smooth).sum(1, keepdims=True) > math.cos(math.radians(SMOOTH_SHADING_DEG))
+def write_mesh(mesh, out: Path, source: str, front: str | None = None, bodies=(), listed=()) -> tuple[int, int]:
+    """Write a trimesh mesh as one face, or a mesh design in several colours as one face for each
+    of its `bodies`, which `listed` is what `bodies.assign` says of. Returns (faces, triangles)."""
+    from .bodies import as_trimesh  # here, so that a CAD design does not load the mesh kernel
+
+    pieces = [as_trimesh(body.shape) for body in bodies] or [mesh]
+    corners, normals, records, start = [], [], [], 0
+    for number, piece in enumerate(pieces):
+        vertices = np.asarray(piece.vertices, dtype=np.float64)
+        triangles = np.asarray(piece.faces, dtype=np.int64)
+        # Vertices are not shared, so a low-polygon mesh keeps flat facets; where the mesh is dense
+        # enough to be a curved surface, the vertex normals smooth it.
+        corners.append(vertices[triangles].reshape(-1, 3))
+        flat = np.repeat(np.asarray(piece.face_normals, dtype=np.float64), 3, axis=0)
+        smooth = np.asarray(piece.vertex_normals, dtype=np.float64)[triangles].reshape(-1, 3)
+        agree = (flat * smooth).sum(1, keepdims=True) > math.cos(math.radians(SMOOTH_SHADING_DEG))
+        normals.append(np.where(agree, smooth, flat))
+        records.append({"index": number, "triStart": start, "triCount": len(triangles), "type": "mesh", "area": float(piece.area)}
+                       | ({"body": number} if bodies else {}))
+        start += len(triangles)
+    positions = np.concatenate(corners)
     pkvm.write(
-        out, positions=corners, normals=np.where(agree, smooth, flat), indices=np.arange(len(corners)).reshape(-1, 3),
-        faces=[{"index": 0, "triStart": 0, "triCount": len(triangles), "type": "mesh", "area": float(mesh.area)}],
-        edge_points=np.zeros((0, 3)), edges=[],
-        meta={"source": source, "cad": False, "units": "mm", "bounds": [vertices.min(0).tolist(), vertices.max(0).tolist()]}
+        out, positions=positions, normals=np.concatenate(normals), indices=np.arange(len(positions)).reshape(-1, 3),
+        faces=records, edge_points=np.zeros((0, 3)), edges=[],
+        meta={"source": source, "cad": False, "units": "mm", "bounds": [positions.min(0).tolist(), positions.max(0).tolist()]}
+        | ({"bodies": [{"label": body["label"], "colour": body["colour"]} for body in listed]} if bodies else {})
         | ({"front": front} if front else {}),
     )
-    return 1, len(triangles)
+    return len(records), start
 
 
 def _transform(location) -> tuple[np.ndarray, np.ndarray]:

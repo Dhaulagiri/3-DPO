@@ -268,3 +268,59 @@ def test_the_preview_shows_the_colours(tmp_path):
 
     assert ((sheet[:, :, 0] > 0.7) & (sheet[:, :, 2] < 0.3)).sum() > 1000
     shutil.rmtree(script.parent)
+
+
+# ---------------------------------------------------------------- a mesh design in several colours
+
+# A block with two domes on top, as a design made from an imported model has it: meshes, not CAD.
+MESH_EYES = '''from build123d import *
+from manifold3d import Manifold
+from threedpo import meshdoc
+
+EXPECT = {"size": (40, 20, 14), "volume": (0.98 * 8268, 1.02 * 8268)}  # the block and two half balls
+part = meshdoc.box(40, 20, 10) + Manifold.sphere(4, 64).translate((-8, 0, 10)) + Manifold.sphere(4, 64).translate((8, 0, 10))
+eyes = part ^ meshdoc.box(60, 30, 10, z0=10.5)
+part = meshdoc.bodies(meshdoc.Body("body", "#6FA36B", part - eyes), meshdoc.Body("eyes", "black", eyes))
+'''
+
+
+def test_a_mesh_design_in_several_colours_is_checked_sliced_and_drawn_by_its_bodies(tmp_path):
+    result = built(tmp_path, MESH_EYES)
+
+    assert said(result)["bodies apart"][0] == "ok" and said(result)["bodies held"][0] == "ok"
+    assert all(check.status == "ok" for check in result.checks), said(result)
+    assert [(body["label"], body["colour"], body["slot"]) for body in result.bodies] == [("body", "#6FA36B", 1), ("eyes", "#000000", 2)]
+    assert result.colour_cost["changes"] == 1 and result.colour_cost["main"] == "body"
+    body, eyes = saved(tmp_path / "out")
+    assert trimesh.load_mesh(body.stl).bounds[:, 2] == pytest.approx([0, 10.5], abs=1e-4)
+    assert trimesh.load_mesh(eyes.stl).bounds[:, 2] == pytest.approx([10.5, 14], abs=1e-4)
+    header, _ = pkvm.read(tmp_path / "out" / "part.pkvm")
+    assert header["bodies"] == [{"label": "body", "colour": "#6FA36B"}, {"label": "eyes", "colour": "#000000"}]
+    assert [face["body"] for face in header["faces"]] == [0, 1] and not header["cad"]
+
+
+def test_a_mesh_design_in_one_body_is_in_one_filament(tmp_path):
+    source = MESH_EYES.replace(', meshdoc.Body("eyes", "black", eyes))', ")")
+
+    assert built(tmp_path, source).bodies == [] and saved(tmp_path / "out") == []
+
+
+def test_a_mesh_design_s_bodies_that_overlap_fail(tmp_path):
+    status, detail = said(built(tmp_path, MESH_EYES.replace("part - eyes", "part")))["bodies apart"]
+
+    assert status == "fail" and "“body” and “eyes” share" in detail
+
+
+def test_a_mesh_design_s_body_joined_to_nothing_fails(tmp_path):
+    status, detail = said(built(tmp_path, MESH_EYES.replace('"black", eyes)', '"black", eyes.translate((0, 0, 5)))')))["bodies held"]
+
+    assert status == "fail" and "“eyes” neither rests on the bed" in detail
+
+
+def test_the_preview_of_a_mesh_design_shows_its_colours(tmp_path):
+    script = write(tmp_path, MESH_EYES.replace('"black"', '"red"'))
+    result, part = build(script, tmp_path / "out", BED, printing=PLA)
+
+    sheet = imread(render(part, "eyes", tmp_path / "preview.png", result.bodies))
+
+    assert ((sheet[:, :, 0] > 0.7) & (sheet[:, :, 2] < 0.3)).sum() > 1000
