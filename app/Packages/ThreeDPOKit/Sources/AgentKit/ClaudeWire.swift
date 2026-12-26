@@ -75,10 +75,13 @@ struct ClaudeWire: AgentWire {
         return arguments
     }
 
-    /// Used without asking. Everything else, a shell command that changes something above all, is asked about.
-    /// Files are changed without asking only in the working folder.
+    /// Used without asking. Files are read and changed without asking only in the working folder:
+    /// a `Read` rule covers `Glob` and `Grep` too. A read anywhere else is refused by `ReadRefusal`.
     static func allowedTools(in workingFolder: URL) -> [String] {
-        ["Read"] + editRules(in: workingFolder, "**") + ["Glob", "Grep", "TodoWrite", "ToolSearch"]
+        readRules(in: workingFolder) + editRules(in: workingFolder, "**") + ["TodoWrite", "ToolSearch"]
+    }
+    private static func readRules(in folder: URL) -> [String] {
+        FolderPaths(folder).paths.map { "Read(/\($0)/**)" }
     }
     /// Refuses changes to the folder Claude Code would keep its settings in.
     static func settingsRules(in workingFolder: URL) -> [String] {
@@ -93,10 +96,9 @@ struct ClaudeWire: AgentWire {
         FolderPaths(folder).paths.map { "Edit(/\($0)/\(pattern))" }
     }
     /// Never used: a print is started by the user in the app, and nothing here needs git or the web.
-    static let disallowedTools = recordedDisallowedTools + [
-        "Bash(/usr/bin/open *)", "Bash(osascript *)", "Bash(/usr/bin/osascript *)", "Bash(xdg-open *)", "Bash(*-m webbrowser*)",
-        "Bash(*threedpo.cli send*)", "Bash(*-m threedpo send*)", "Bash(*bambustudioopen:*)",
-    ]
+    /// Nor a shell at all: the app's tools build, slice and look up what a design needs, and a
+    /// shell command could only stop the turn with a card the user cannot judge. `Monitor` runs one too.
+    static let disallowedTools = recordedDisallowedTools + ["Bash", "Monitor"]
     /// The ones the recordings were made with. Claude refuses these itself, without asking the
     /// host. The rules match a command's text, so they miss what `CommandRefusal` finds in the
     /// commands Claude does ask about, such as one inside `sh -c`.
@@ -193,9 +195,9 @@ struct ClaudeWire: AgentWire {
             }
         case "control_request":
             guard let id = message["request_id"]?.stringValue else { break }
-            if let refusal = ClaudePermissionBridge.refusal(of: message) {
-                step.messages.append(ClaudePermissionBridge.refuse(id, saying: refusal.message))
-                step.events += refused(message["request"] ?? [:], id: id, saying: refusal.message)
+            if let reason = ClaudePermissionBridge.refusal(of: message)?.message ?? ReadRefusal(message["request"], folder: folder)?.message {
+                step.messages.append(ClaudePermissionBridge.refuse(id, saying: reason))
+                step.events += refused(message["request"] ?? [:], id: id, saying: reason)
             } else if let (request, input) = ClaudePermissionBridge.request(in: message, folder: folder) {
                 waiting[id] = input
                 turn.requests.append(id)
@@ -330,5 +332,28 @@ enum ClaudePermissionBridge {
 
     private static func respond(to id: String, _ response: JSONValue) -> JSONValue {
         ["type": "control_response", "response": ["subtype": "success", "request_id": .string(id), "response": response]]
+    }
+}
+
+/// A read outside the working folder, refused without asking the user. Everything a design needs
+/// is in its folder or comes from the app's tools, and a card asking to read some file elsewhere on
+/// the Mac is one the user cannot judge.
+struct ReadRefusal: Equatable {
+    static let tools: Set = ["Read", "Glob", "Grep", "NotebookRead"]
+
+    let path: String
+
+    /// `nil` unless `asked`, a `can_use_tool` request, reads with a path outside the folder.
+    init?(_ asked: JSONValue?, folder: FolderPaths) {
+        guard asked?["subtype"] == "can_use_tool", let tool = asked?["tool_name"]?.stringValue, Self.tools.contains(tool) else { return nil }
+        // Without a path, Glob and Grep look in the working folder, where they need no card.
+        guard let path = ["file_path", "path", "notebook_path"].lazy.compactMap({ asked?["input"]?[$0]?.stringValue }).first else { return nil }
+        guard !folder.contains(path) else { return nil }
+        self.path = path
+    }
+
+    var message: String {
+        "3-DPO refused this and did not read it: an agent reads only the files in this design's folder. "
+            + "Ask build123d_help about build123d, meshdoc or outlines instead of looking for their source."
     }
 }

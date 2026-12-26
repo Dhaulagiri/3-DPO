@@ -163,12 +163,10 @@ import Testing
         let denied = arguments.drop { $0 != "--disallowedTools" }.dropFirst().prefix { !$0.hasPrefix("--") }
         #expect(Array(denied) == [
             "Bash(git *)", "Bash(*3dpo send*)", "Bash(open *)", "Bash(*bambu-connect*)", "WebFetch", "WebSearch",
-            "Bash(/usr/bin/open *)", "Bash(osascript *)", "Bash(/usr/bin/osascript *)", "Bash(xdg-open *)", "Bash(*-m webbrowser*)",
-            "Bash(*threedpo.cli send*)", "Bash(*-m threedpo send*)", "Bash(*bambustudioopen:*)",
+            "Bash", "Monitor",
             "Edit(//nowhere/work/.claude/**)",
         ])
         let allowed = arguments.drop { $0 != "--allowedTools" }.dropFirst().prefix { !$0.hasPrefix("--") }
-        #expect(!allowed.contains { $0.hasPrefix("Bash") }, "every shell command that changes something is asked about")
         #expect(!allowed.contains("Edit") && !allowed.contains("Write"), "a file outside the working folder is asked about")
         #expect(arguments.contains("--strict-mcp-config"))
         #expect(arguments.suffix(2) == ["--model", "some-model"])

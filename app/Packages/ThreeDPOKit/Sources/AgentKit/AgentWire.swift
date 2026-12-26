@@ -53,6 +53,14 @@ struct FolderPaths: Sendable {
         self.paths = paths.map { $0.count > 1 && $0.hasSuffix("/") ? String($0.dropLast()) : $0 }.sorted { $0.count > $1.count }
     }
 
+    /// Whether `path` is the folder or inside it. A relative path is taken as inside, since an
+    /// agent's tools resolve it from the folder; one that climbs out with `..` is not.
+    func contains(_ path: String) -> Bool {
+        guard path.hasPrefix("/") || path.hasPrefix("~") else { return !path.split(separator: "/").contains("..") }
+        let full = URL(filePath: (path as NSString).expandingTildeInPath).standardizedFileURL.path(percentEncoded: false)
+        return paths.contains { full == $0 || full.hasPrefix($0 + "/") }
+    }
+
     /// `text` with the working folder written as `.`, wherever it is a whole path or the start of one.
     func shortened(_ text: String) -> String {
         var text = text

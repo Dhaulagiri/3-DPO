@@ -229,18 +229,18 @@ import Testing
             // recorded with the folder's own settings, which Claude could write itself
             "--setting-sources", "", "--append-system-prompt-file", "/recording/claude/work/CLAUDE.md", "--system-prompt-snapshot", "off",
             "--mcp-config", "/tmp/mcp.json", "--strict-mcp-config",
-            "--allowedTools", "Read",
+            // recorded as "Read", "Glob" and "Grep", which read any file anywhere
+            "--allowedTools", "Read(//recording/claude/work/**)",
             // recorded as "Edit" and "Write", which allowed any file anywhere
-            "Edit(//recording/claude/work/**)", "Glob", "Grep", "TodoWrite", "ToolSearch",
+            "Edit(//recording/claude/work/**)", "TodoWrite", "ToolSearch",
             "mcp__3dpo__3dpo_build", "mcp__3dpo__3dpo_slice", "mcp__3dpo__build123d_help",
             // the app's own tools for imported models, offered since
             "mcp__3dpo__3dpo_measure", "mcp__3dpo__3dpo_scale", "mcp__3dpo__3dpo_add_base", "mcp__3dpo__3dpo_fit_to",
             // and tracing a picture
             "mcp__3dpo__3dpo_trace",
             "--disallowedTools", "Bash(git *)", "Bash(*3dpo send*)", "Bash(open *)", "Bash(*bambu-connect*)", "WebFetch", "WebSearch",
-            // not in the recording: refused more since
-            "Bash(/usr/bin/open *)", "Bash(osascript *)", "Bash(/usr/bin/osascript *)", "Bash(xdg-open *)", "Bash(*-m webbrowser*)",
-            "Bash(*threedpo.cli send*)", "Bash(*-m threedpo send*)", "Bash(*bambustudioopen:*)",
+            // not in the recording: no shell at all since
+            "Bash", "Monitor",
             "Edit(//recording/claude/work/.claude/**)",
             "--resume", "abc",
         ])
