@@ -22,7 +22,6 @@ extension WindowModel {
         bedAsked = bed
         layers.isOn = false
         if showedLayers, bed != nil, printFileToSend != nil { showLayers(true) }
-        Task { viewport.fit() }
     }
 
     /// The cuts, drawn round the object.

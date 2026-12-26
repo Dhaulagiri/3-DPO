@@ -256,6 +256,18 @@ struct BedSwitch: View {
     }
 }
 
+/// Fits what is shown to the view when that is another bed, or the whole object again.
+struct FollowsBeds: ViewModifier {
+    let model: WindowModel
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: model.shownBed) { model.copiesChanged() }
+            // Split again, it is the whole object that is shown first.
+            .onChange(of: model.state.split == nil) { if model.state.split == nil { model.bedAsked = nil } }
+    }
+}
+
 /// Something wrong, in the size of a note.
 private struct Warning: View {
     let text: String

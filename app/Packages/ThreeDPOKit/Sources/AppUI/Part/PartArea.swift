@@ -40,6 +40,7 @@ struct PartArea: View {
                 menu: { GeometryMenu(model: model, pick: $0) })
                 .ignoresSafeArea()
         }
+        .modifier(FollowsBeds(model: model))
         .onChange(of: [state.size ?? [], [Double(state.pendingValues.count)]], initial: true) { model.partChanged() }
         .onChange(of: state.placement?.offsets.count) { model.copiesChanged() }
         .onChange(of: state.addedPlacement?.map(\.offsets.count)) { model.copiesChanged() }

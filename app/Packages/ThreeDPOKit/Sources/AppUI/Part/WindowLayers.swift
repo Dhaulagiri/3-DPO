@@ -44,10 +44,7 @@ extension WindowModel {
     /// The bed on screen, or the first that has been sliced where the whole object is.
     private func showLayersOfBed() {
         guard let bed = shownBed ?? state.bedPrints.first?.bed, print(ofBed: bed) != nil else { return }
-        if bed != shownBed {
-            bedAsked = bed
-            Task { viewport.fit() }
-        }
+        bedAsked = bed
         if state.layersBed != bed || state.layers?.layers == nil {
             layers.shown = nil
             actions.readLayers(ofBed: bed)
