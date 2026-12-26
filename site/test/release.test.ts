@@ -23,7 +23,7 @@ test('after a release the page has the install steps, and never says there is no
   const { all, headings } = says(true);
   assert.doesNotMatch(all, noDownload);
   assert.doesNotMatch(all, /in development/);
-  assert.deepEqual(headings, ['Install', 'Make your first part']);
+  assert.deepEqual(headings, ['Install', 'Make your first design']);
 });
 
 test('the page shows the state the switch says', () => {
