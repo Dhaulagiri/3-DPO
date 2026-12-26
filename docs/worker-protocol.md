@@ -116,7 +116,7 @@ Several replies list the bodies and the filaments they are to be printed in:
 | `design_colour` | The color the code gives it, or `null`. |
 | `slot` | Its filament, 1-based. Bodies in the same filament and color share a slot. |
 
-A design in one filament has no bodies, `[]`, and one filament with `colour` `null`.
+A design in one filament has no bodies, `[]`, and one filament, whose `colour` is the one `printer.toml` gives it under `[defaults]`, `colour = "#2850E0"`, or else `null`. The slice is made in that colour too.
 
 A body is printed in the default filament and in the color from the code, unless `printer.toml` has a choice for its label:
 

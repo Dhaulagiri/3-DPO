@@ -56,6 +56,12 @@ def test_a_slice_reports_time_filament_and_the_presets_used(project, model):
     assert (sliced.machine, sliced.process, sliced.filament) == ("Test Printer 0.4 nozzle", "0.20mm Standard @Test", "Test PLA @Test")
 
 
+def test_a_design_in_one_filament_is_sliced_in_the_colour_printer_toml_gives_it(project, model):
+    slice_model(replace(load_config(project), colour="#2850E0"), model, model.parent, "widget")
+    [preset] = [json.loads(path.read_text()) for path in (model.parent / "presets").glob("filament*.json")]
+    assert preset["filament_colour"] == ["#2850E0"]
+
+
 def test_a_slice_that_stops_after_t65535_is_blamed_on_a_sandbox(project, fake_studio, model):
     set_mode(fake_studio, "sandbox")
 

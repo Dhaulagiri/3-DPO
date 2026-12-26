@@ -51,10 +51,11 @@ class Printing:
     slots: int = AMS_SLOTS
     nozzle: float = 0.4  # mm
     layer: float = 0.2  # mm
+    colour: str | None = None  # "#RRGGBB", of a design in one filament
 
     @classmethod
     def of(cls, config: Config, layer: float = 0.2, filament: str | None = None) -> "Printing":
-        return cls(filament or config.filament, config.bodies, config.ams_slots, float(config.nozzle), layer)
+        return cls(filament or config.filament, config.bodies, config.ams_slots, float(config.nozzle), layer, config.colour)
 
 
 def bodies_of(part) -> list[Body]:
@@ -101,7 +102,8 @@ def _hex(colour) -> str | None:
 def assign(bodies, printing: Printing) -> tuple[list[dict], list[dict]]:
     """Which filament each body is printed in: the bodies and the filaments, as the worker replies
     with them. `bodies` is anything with a label and a colour. Bodies in the same filament and
-    colour share a slot. A design in one filament has no bodies."""
+    colour share a slot. A design in one filament has no bodies, and its filament has the colour
+    `[defaults]` gives it, if any."""
     slots: dict[tuple[str, str | None], int] = {}
     listed = []
     for body in bodies:
@@ -110,7 +112,7 @@ def assign(bodies, printing: Printing) -> tuple[list[dict], list[dict]]:
         slot = slots.setdefault((choice.filament or printing.filament, colour), len(slots) + 1)
         listed.append({"label": body.label, "colour": colour, "design_colour": body.colour, "slot": slot})
     if not slots:
-        slots[printing.filament, None] = 1
+        slots[printing.filament, printing.colour] = 1
     return listed, [{"slot": slot, "name": name, "colour": colour} for (name, colour), slot in slots.items()]
 
 

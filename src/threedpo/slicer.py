@@ -99,7 +99,7 @@ def slice_model(
     for preset in filaments:
         apply_overrides({"process": presets["process"], "filament": preset, "machine": presets["machine"]}, overrides or {})
     colours = [slot["colour"] or headless.usual_colour(preset) for slot, preset in zip(wanted, filaments)]
-    if listed:
+    if listed or printing.colour:
         for preset, colour in zip(filaments, colours):
             preset["filament_colour"] = [colour]
 

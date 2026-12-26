@@ -95,6 +95,18 @@ def test_the_colour_and_filament_of_a_body_are_a_choice_in_printer_toml(project)
     assert load_config(project).bodies == {"dot": BodyChoice("#1A1A1A", "Test PETG"), "left eye": BodyChoice("#FFFFFF")}
 
 
+def test_a_design_in_one_filament_can_have_a_colour_in_printer_toml(project):
+    assert load_config(project).colour is None
+    settings = project / "printer.toml"
+    settings.write_text(settings.read_text().replace("[defaults]\n", '[defaults]\ncolour = "#2850e0"\n'))
+
+    assert load_config(project).colour == "#2850E0"
+
+    settings.write_text(settings.read_text().replace('colour = "#2850e0"', 'colour = "blue"'))
+    with pytest.raises(ConfigError, match="A color is written as #RRGGBB"):
+        load_config(project)
+
+
 @pytest.mark.parametrize("line", ['dot = "#1A1A1A"', 'dot = { color = "#1A1A1A" }', 'dot = { colour = "black" }', "dot = { filament = 3 }"])
 def test_a_body_written_another_way_is_refused(project, line):
     add(project, f"\n[bodies]\n{line}\n")

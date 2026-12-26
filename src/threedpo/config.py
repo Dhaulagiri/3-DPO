@@ -40,6 +40,7 @@ class Config:
     supports: str = SUPPORTS[0]
     ams_slots: int = AMS_SLOTS
     bodies: dict[str, BodyChoice] = field(default_factory=dict)
+    colour: str | None = None  # "#RRGGBB" under [defaults], for a design in one filament
 
     @property
     def machine_preset(self) -> str:
@@ -75,6 +76,9 @@ def load_config(start: Path | None = None) -> Config:
     supports = data.get("defaults", {}).get("supports", SUPPORTS[0])
     if supports not in SUPPORTS:
         raise ConfigError(f"{CONFIG_NAME} has supports = {supports!r}. It can be {', '.join(SUPPORTS)}.")
+    colour = data.get("defaults", {}).get("colour")
+    if colour is not None and not (isinstance(colour, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", colour)):
+        raise ConfigError(f"{CONFIG_NAME} has colour = {colour!r} under [defaults]. A color is written as #RRGGBB.")
     slots = data.get("printer", {}).get("ams_slots", AMS_SLOTS)
     if type(slots) is not int or slots < 0:
         raise ConfigError(f"{CONFIG_NAME} has ams_slots = {slots!r}. It is how many filaments the printer can change between, and 0 if it has no AMS.")
@@ -91,6 +95,7 @@ def load_config(start: Path | None = None) -> Config:
             supports=supports,
             ams_slots=slots,
             bodies=_bodies(data.get("bodies", {})),
+            colour=colour.upper() if colour else None,
         )
     except KeyError as missing:
         raise ConfigError(f"{CONFIG_NAME} is missing the key {missing}.") from None
