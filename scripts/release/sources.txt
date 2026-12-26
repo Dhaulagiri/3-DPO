@@ -1,0 +1,5 @@
+# The source of the LGPL libraries the app carries, in the versions it carries (docs/release.md,
+# Licenses). scripts/release.sh downloads each, checks its sum and puts it beside every release.
+# name                 sha256                                                            address
+occt-V8_0_2.tar.gz     4b3ecaa559cd4f772a8a763668ca692bf79a36b05c41e8871139eb8d4625de9c  https://github.com/Open-Cascade-SAS/OCCT/archive/refs/tags/V8_0_2.tar.gz
+gcc-13.4.0.tar.xz      9c4ce6dbb040568fdc545588ac03c5cbc95a8dbf0c7aa490170843afb59ca8f5  https://ftp.gnu.org/gnu/gcc/gcc-13.4.0/gcc-13.4.0.tar.xz

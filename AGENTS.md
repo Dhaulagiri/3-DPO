@@ -11,7 +11,7 @@ Design a part in build123d, slice it for a Bambu Lab printer without the slicer 
 
 ## Changing the code
 
-How the code is laid out and checked is in `docs/architecture.md`. Every commit is one logical change and passes `scripts/check.sh`. These rules hold everywhere:
+How the code is laid out and checked is in `docs/architecture.md`. Every commit is one logical change and passes `scripts/check.sh`. A change people using the app would notice adds a note in `changes/`, as `changes/README.md` shows; it is what the next release tells them. These rules hold everywhere:
 
 1. **Do not start a print.** Hand-off stops at Bambu Connect. No code path sends a job to the printer, and no test opens a `bambu-connect://` link. The link opener is passed in. The real one is created only in the app target; everywhere else, including every test, gets the fake from `TestSupport`.
 2. **Never run `3dpo send` without `--dry-run`** in tests or scripts.

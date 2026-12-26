@@ -1,6 +1,6 @@
 # The released app
 
-`scripts/release-build.sh` builds the app as it is released, with its own Python inside it, into `app/build/release/3-DPO.app`. `scripts/release-notarize.sh` then has Apple notarize it and puts it in a disk image. The check runs neither. Updates are not part of it yet.
+`scripts/release-build.sh` builds the app as it is released, with its own Python inside it, into `app/build/release/3-DPO.app`. `scripts/release-notarize.sh` then has Apple notarize it and puts it in a disk image. `scripts/release.sh` does both as part of a release, below. The check runs none of them.
 
 ## What is inside
 
@@ -31,14 +31,30 @@ notarytool signs in with an app-specific password for the Apple account (made at
 xcrun notarytool store-credentials "3-DPO notary" --apple-id <the account's email> --team-id <the team>
 ```
 
-Then, for a release:
+`scripts/release.sh` runs both scripts for a release. Either can also be run by hand, `scripts/release-build.sh "Developer ID Application"` and then `scripts/release-notarize.sh`.
+
+The app is notarized first and its ticket stapled to it, so a copy taken out of the disk image opens without asking Apple. Then the disk image is signed, notarized and stapled. It is `app/build/release/3-DPO-<version>.dmg`. If Apple refuses either, the script prints Apple's log of why.
+
+## Releases and updates
+
+A release is made on the owner's Mac, which has the keys, from `main` with nothing changed:
 
 ```sh
-scripts/release-build.sh "Developer ID Application"
-scripts/release-notarize.sh
+scripts/release.sh            # or scripts/release.sh 1.4.0 to choose the version
+scripts/release.sh --publish
 ```
 
-The app is notarized first and its ticket stapled to it, so a copy taken out of the disk image opens without asking Apple. Then the disk image is signed, notarized and stapled. It is `app/build/release/3-DPO-<version>.dmg`, with the version from `MARKETING_VERSION` in `app/project.yml`. If Apple refuses either, the script prints Apple's log of why.
+The first command gathers the notes in `changes/` (`changes/README.md` says how one is written), adds them to `CHANGELOG.md`, and suggests the version from them: a `major` note raises the first number, a `feature` the second, and only fixes the third. It raises the build number by one, commits both into `app/project.yml` as "3-DPO <version>", builds, signs and notarizes, and makes a draft release on GitHub. Nobody but the repository's owner sees a draft. Try its disk image, then publish it with the second command, which pushes the commit to `main`, tags it `v<version>` and publishes the draft. If anything stops on the way, the release commit is only on this Mac, and the script says how to take it away.
+
+The app finds updates with [Sparkle](https://sparkle-project.org) 2.11.1, which is in `app/project.yml` and only in the app target. Only a released app has the two Info.plist entries it needs, which `scripts/release-build.sh` writes: the address of the list of releases, `appcast.xml` on the newest GitHub release, and the public half of the key the updates are signed with (`scripts/release/sparkle-public-key`). Without them, as in every other build and every launch with stand-ins, Sparkle does not start and Check for Updates… is greyed out. Sparkle asks the person on the second launch whether to look for updates by itself, about once a day, and installs one only when they agree.
+
+Each update is checked twice before it is installed: its EdDSA signature against the key in the app, and its code signature against the app's own team. The private half of the key is in the login keychain, under the account `3-DPO`, where Sparkle's `generate_appcast` finds it. Keep the copy exported from it (`generate_keys --account 3-DPO -x <file>`) with the certificate's .p12: without the key, no installed copy will accept another update.
+
+The list of releases has only the newest one. It also has an update from the release before, which carries only the files that changed, so a release that leaves Python alone is a few megabytes rather than the whole disk image. A copy older than that downloads the whole image.
+
+The sources of the LGPL libraries (`scripts/release/sources.txt`) are downloaded once into `app/build/release-sources`, checked against their sums and put beside every release.
+
+Xcode's own download of Sparkle hung on the owner's Mac, while curl fetched the same file at once. If it hangs again, put the file Sparkle's `Package.swift` names, after checking its sum against the one there, into `~/Library/Caches/org.swift.swiftpm/artifacts/` under the name Xcode's lock file in `$TMPDIR` has, without `.lock`.
 
 ## Programs the app installs for a person
 

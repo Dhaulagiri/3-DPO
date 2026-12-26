@@ -101,5 +101,5 @@ macOS asks for your password or Touch ID, perhaps twice. 3-DPO then opens and cl
 - `scripts/viewport-benchmark.sh` measures the 3D view on a dense part from `scripts/viewport-parts`. It needs a screen that is awake.
 - `scripts/quicklook.sh` checks that the Finder can draw, preview and open a saved design.
 - `scripts/unregister.sh` takes a built copy of the app off the Mac's lists again.
-- `scripts/release-build.sh` builds the app as it is released, and `scripts/release-notarize.sh` has it notarized and puts it in a disk image; see [release.md](release.md).
+- `scripts/release.sh` makes a release: `scripts/release-build.sh` builds the app, `scripts/release-notarize.sh` has it notarized and puts it in a disk image, and Sparkle offers it to installed copies; see [release.md](release.md).
 - `scripts/social-card.sh` draws the site's social card again from the home page. Run it when the heading, the introduction or the demo changes.
