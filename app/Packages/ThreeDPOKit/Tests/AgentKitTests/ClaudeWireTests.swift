@@ -61,6 +61,15 @@ import Testing
         #expect(played["start"]?.events.isEmpty == true)
     }
 
+    /// Claude sent none of its thinking in the recording, only that it had begun. That is still
+    /// said, so the app does not go on showing the tool before it as if that were still at work.
+    @Test func thinkingWithNothingSentIsSaid() throws {
+        let events = try #require(try Self.play(Self.beforeRestart)["build"]).events
+        let outline = Replay.outline(events)
+        let search = try #require(outline.firstIndex(of: "start ToolSearch"))
+        #expect(Array(outline[search...].prefix(3)) == ["start ToolSearch", "finish", "thinking"])
+    }
+
     /// Claude says which session it is only once a turn begins, and says so again every turn.
     @Test func theSessionIsAnnouncedOnce() throws {
         let played = try Self.play(Self.beforeRestart)
