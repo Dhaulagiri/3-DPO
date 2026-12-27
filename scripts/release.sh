@@ -45,8 +45,13 @@ case ${1:-} in
         else
             fail "main on GitHub has moved since the release was made ready, without the release commit. Make it ready again."
         fi
-        git tag -a "$tag" -m "3-DPO $version" "$commit"
-        git push origin "$tag"
+        # A run that stopped after this left the tag behind. It is the same tag, so it is kept.
+        if git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
+            [ "$(git rev-parse "$tag^{commit}")" = "$commit" ] || fail "There is a tag $tag already, and it is not on the release commit."
+        else
+            git tag -a "$tag" -m "3-DPO $version" "$commit"
+        fi
+        git push origin "$tag" || fail "GitHub refused the tag. The draft is not published; run this again."
         gh release edit "$tag" --repo "$github" --target "$commit" --draft=false --latest
         echo "Published: https://github.com/$github/releases/tag/$tag"
         exit 0
