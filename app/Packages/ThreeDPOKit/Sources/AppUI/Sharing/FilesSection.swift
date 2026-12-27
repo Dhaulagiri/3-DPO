@@ -3,19 +3,30 @@ import SwiftUI
 
 /// The files that can be taken out of the design now, at the end of the Design segment. Each row
 /// can be dragged to another app, and has buttons that save and share it for whoever does not drag.
+/// A file that is being made again keeps its row, with its buttons off.
 struct FilesSection: View {
     let model: WindowModel
 
-    private var files: [DesignFile] { [.model, .cadModel, .printFile].filter { model.sharing.offers($0) } }
-    private var beds: [Int] { model.state.bedPrints.map(\.bed).filter { model.sharing.offers(.printFile, bed: $0) } }
+    private var files: [DesignFile] { [.model, .cadModel, .printFile].filter { model.sharing.offers($0) || comesBack($0) } }
+    private var beds: [Int] {
+        if model.state.previewing == nil, model.state.split != nil, let layout = model.piecesInPlace, layout.problem == nil { return Array(1...max(layout.beds, 1)) }
+        return model.state.bedPrints.map(\.bed).filter { model.sharing.offers(.printFile, bed: $0) }
+    }
     private var count: Int { files.count + beds.count }
+
+    /// The file is not offered now, and will be once the design is still.
+    private func comesBack(_ file: DesignFile) -> Bool {
+        let state = model.state
+        guard file != .printFile else { return state.split == nil && model.awaitsSlice }
+        return state.previewing == nil && state.hasPart && state.headIteration?.metrics != nil && state.buildError == nil && !(file == .cadModel && state.isPlainMesh)
+    }
 
     var body: some View {
         if count > 0 {
             FoldingSection(model: model, id: "files", title: "Files", summary: "\(count) \(count == 1 ? "file" : "files")", startsOpen: false) {
                 ForEach(files, id: \.self) { FileRow(file: $0, title: $0.title, sharing: model.sharing) }
                 ForEach(beds, id: \.self) { bed in
-                    FileRow(file: .printFile, title: (model.state.splitLayout?.beds ?? 1) > 1 ? "Print File, Bed \(bed)" : DesignFile.printFile.title, bed: bed, sharing: model.sharing)
+                    FileRow(file: .printFile, title: (model.piecesInPlace?.beds ?? 1) > 1 ? "Print File, Bed \(bed)" : DesignFile.printFile.title, bed: bed, sharing: model.sharing)
                 }
             } footer: {
                 Text("Drag a file to the Finder or to another app, or use its buttons to save or share it.").font(.caption).foregroundStyle(.secondary)
@@ -47,6 +58,7 @@ private struct FileRow: View {
             button("Save \(title)", "square.and.arrow.down") { sharing.save(file, bed: bed) }
             button("Share \(title)", "square.and.arrow.up") { sharing.share(file, bed: bed) }
         }
+        .disabled(!sharing.offers(file, bed: bed))
     }
 
     private func button(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {

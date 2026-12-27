@@ -12,6 +12,7 @@ struct IterationList: View {
             Section("Iterations") {
                 ForEach(Array(state.iterations.enumerated().reversed()), id: \.element.id) { index, iteration in
                     IterationRow(iteration: iteration, number: index + 1, isCurrent: iteration.id == state.head,
+                                 awaitsSlice: iteration.id == state.head && model.awaitsSlice,
                                  previous: iteration.parent.flatMap { id in state.iterations.first { $0.id == id } },
                                  state: state)
                         .contextMenu { IterationMenu(model: model, iteration: iteration) }
@@ -45,6 +46,8 @@ private struct IterationRow: View {
     let iteration: Iteration
     let number: Int
     let isCurrent: Bool
+    /// Its figures are on their way.
+    let awaitsSlice: Bool
     let previous: Iteration?
     let state: DesignState
     @Environment(\.colorSchemeContrast) private var contrast
@@ -74,6 +77,8 @@ private struct IterationRow: View {
                 Text(summary).font(.callout).lineLimit(2)
                 Text(iteration.outcome).monospacedDigit().font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 if let change { Text(change).monospacedDigit().font(.caption).foregroundStyle(.secondary) }
+                // The line its change will be on, so that the rows below stay where they are.
+                else if awaitsChange { Text(verbatim: " ").font(.caption).accessibilityHidden(true) }
             }
             // The word says it too, so nothing is lost with full contrast.
             .opacity(iteration.undone && contrast != .increased ? 0.6 : 1)
@@ -92,8 +97,10 @@ private struct IterationRow: View {
 
     private var change: String? {
         guard let slice = iteration.metrics?.slice, let earlier = previous?.metrics?.slice else { return nil }
-        return slice.change(from: earlier)
+        return slice.change(from: earlier) ?? "Same time and filament"
     }
+
+    private var awaitsChange: Bool { awaitsSlice && iteration.metrics?.slice == nil && previous?.metrics?.slice != nil }
 
     private var kindSymbol: String {
         switch iteration.kind {

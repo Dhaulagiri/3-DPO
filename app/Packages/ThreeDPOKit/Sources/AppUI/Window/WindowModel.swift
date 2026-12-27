@@ -47,6 +47,8 @@ final class WindowModel {
 
     /// The bed the person asked to see of an object in pieces. See `Split/WindowSplit.swift`.
     var bedAsked: Int?
+    /// The last pieces there were. See `Inspector/NextPrint.swift`.
+    var lastPieces: SplitLayout?
 
     /// The view of the layers of the sliced print. What is done with it is in `Part/WindowLayers.swift`.
     var layers = WindowLayers()

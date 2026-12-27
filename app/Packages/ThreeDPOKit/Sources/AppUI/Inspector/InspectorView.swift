@@ -44,6 +44,8 @@ private struct DesignForm: View {
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
+        .onChange(of: [state.split == nil, state.splitLayout == nil], initial: true) { model.keepPieces() }
+        .onChange(of: state.splitLayout) { model.keepPieces() }
     }
 }
 
@@ -116,7 +118,8 @@ private struct PrintSection: View {
                 if slice.beds ?? 1 == 1 { LabeledContent("Layers", value: "\(slice.layers)") }
                 LabeledContent("Process", value: slice.presets.processName)
                 PrintSummaryPlace(summary: slice)
-                if !state.sliceIsCurrent, state.previewing == nil {
+                // While another slice is on its way, the place of the print file says so.
+                if !state.sliceIsCurrent, state.previewing == nil, !model.awaitsSlice {
                     Label("These figures are from before the last change.", systemImage: "clock.arrow.circlepath")
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -127,8 +130,10 @@ private struct PrintSection: View {
                 }
             } else if state.previewing != nil {
                 Text("This iteration was not sliced.").font(.callout).foregroundStyle(.secondary)
-            } else if state.activity.phase == .slicing {
-                ProgressView(state.activity.text).controlSize(.small)
+            } else if model.awaitsSlice {
+                PrintFigures(slice: nil)
+                LabeledContent("Layers", value: PrintFigures.unknown)
+                LabeledContent("Process", value: PrintFigures.unknown)
             } else {
                 Text(state.isOnlyTooBig ? "Not sliced. It is too big to print in one piece." : state.splitProblem != nil && state.split != nil ? "Not sliced. It cannot be cut where the cuts are." : state.checksFailed ? "Not sliced. Fix the failing checks first." : "Print time and filament appear after every change.")
                     .font(.callout).foregroundStyle(.secondary)
@@ -142,7 +147,7 @@ private struct PrintSection: View {
             QualityRow(model: model)
             SupportsRow(model: model)
             // The file is the current part's, so it is not offered beside another one.
-            if state.split == nil, let file = model.printFileToSend { PrintHandoffPlace(model: model, file: file) }
+            if state.split == nil, model.printFileToSend != nil || model.awaitsSlice { PrintHandoffPlace(model: model, file: model.printFileToSend) }
             FitTestPlace(model: model)
             PrintNotePlace(model: model)
         }
@@ -151,10 +156,14 @@ private struct PrintSection: View {
 
 /// The figures people print by, together.
 private struct PrintFigures: View {
-    let slice: SliceSummary
+    /// `nil` before the first slice.
+    let slice: SliceSummary?
+
+    static let unknown = "–"
 
     /// "For all 4 copies, with supports".
     private var extras: String? {
+        guard let slice else { return nil }
         // With other designs on the bed the figures are for those too.
         let whole: String? = (slice.beds ?? 1) > 1 ? slice.beds == 2 ? "for both beds" : "for all \(slice.beds ?? 1) beds" : slice.others?.isEmpty == false ? "for everything on the bed" : slice.copiesText.map { "for all \($0)" }
         let words = [whole, slice.hasSupports ? "with supports" : nil].compactMap(\.self).joined(separator: ", ")
@@ -162,7 +171,7 @@ private struct PrintFigures: View {
     }
 
     var body: some View {
-        FigureCells(figures: [("Print time", slice.timeText), ("Filament", slice.gramsText)])
+        FigureCells(figures: [("Print time", slice?.timeText ?? Self.unknown), ("Filament", slice?.gramsText ?? Self.unknown)])
         if let extras { Text(extras).font(.callout).foregroundStyle(.secondary) }
     }
 }

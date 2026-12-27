@@ -44,16 +44,16 @@ extension WindowModel {
     // MARK: in words
 
     /// "Bed 2 of 3".
-    func title(ofBed bed: Int) -> String { state.splitLayout.map { $0.beds > 1 ? "Bed \(bed) of \($0.beds)" : "The bed" } ?? "Bed \(bed)" }
+    func title(ofBed bed: Int) -> String { piecesInPlace.map { $0.beds > 1 ? "Bed \(bed) of \($0.beds)" : "The bed" } ?? "Bed \(bed)" }
 
     /// "Send Bed 2 to Bambu Connect".
     func sendTitle(ofBed bed: Int) -> String {
-        (state.splitLayout?.beds ?? 1) > 1 ? "Send Bed \(bed) to Bambu Connect" : Command.sendToBambuConnect.title
+        (piecesInPlace?.beds ?? 1) > 1 ? "Send Bed \(bed) to Bambu Connect" : Command.sendToBambuConnect.title
     }
 
     /// "Piece 1 (left), piece 2 (right) and 4 pegs".
     func contents(ofBed bed: Int) -> String {
-        guard let layout = state.splitLayout else { return "" }
+        guard let layout = piecesInPlace else { return "" }
         let pegs = layout.pegCount(onBed: bed)
         let words = layout.pieces(onBed: bed).map { "piece \($0.number) (\($0.name))" } + (pegs == 0 ? [] : [pegs == 1 ? "1 peg" : "\(pegs) pegs"])
         let all = words.formatted(.list(type: .and))

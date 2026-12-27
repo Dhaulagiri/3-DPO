@@ -76,9 +76,10 @@ extension Session {
             state.qualities = report.qualities
             await placeCopies(ofSize: report.size)
             show(report.mesh, size: report.size, whole: showingWhole)
-            state.checks = shownChecks
             state.buildError = nil
             state.failedValue = nil
+            // Shows the checks too, once there are pieces: until then an object that is cut because
+            // it is too big would be said to fail.
             await cutIntoPieces()
         case .failed(let failure):
             built = Built(hash: hash, report: nil)

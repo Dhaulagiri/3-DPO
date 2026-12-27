@@ -36,33 +36,56 @@ struct FilamentRows: View {
     }
 }
 
-/// The print file is ready: the one button that takes it to Bambu Connect, and what will happen
-/// when it is pressed.
+/// The print file: the one button that takes it to Bambu Connect, and what will happen when it is
+/// pressed. While the file is being made all of it stays where it is, and the button waits.
 struct HandoffRows: View {
     @Environment(\.look) private var look
     let model: WindowModel
-    let file: PrintFile
+    let file: PrintFile?
+    private var summary: SliceSummary? { file?.summary ?? model.state.sliceSummary }
     private var setup: AppSetup { model.setup }
     /// A new file has not been sent anywhere yet.
     private var outcome: AppSetup.Outcome? { model.handOff.flatMap { $0.file == file ? $0.outcome : nil } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label { Text("Print file ready") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(look.colours.passed) }
+            if file != nil {
+                Label { Text("Print file ready") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(look.colours.passed) }
+            } else {
+                Label("Print file not ready yet", systemImage: "clock.fill").foregroundStyle(.secondary)
+            }
             if setup.canHandOff {
                 Button(Command.sendToBambuConnect.title) { model.sendToBambuConnect() }
                     .buttonStyle(.borderedProminent).tint(look.colours.ownFill)
                     .accessibilityHint(HandoffWords.expectation(setup))
-                Text(HandoffWords.expectation(setup)).font(.caption).foregroundStyle(.secondary)
-                if file.summary.filaments.count > 1 {
+                    .disabled(file == nil)
+                HandoffNote(model: model, isReady: file != nil)
+                if let summary, summary.filaments.count > 1 {
                     Text("In Bambu Connect, match each color to its AMS slot when you send it.").font(.caption).foregroundStyle(.secondary)
                 }
-                if let outcome { OutcomeLine(outcome: outcome, name: file.name) }
+                if let file, let outcome { OutcomeLine(outcome: outcome, name: file.name) }
             } else {
                 ConnectMissing(setup: setup)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// What will happen when a print file is sent, or that the figures are not this part's yet. The first
+/// keeps its lines while the second is in its place.
+struct HandoffNote: View {
+    let model: WindowModel
+    let isReady: Bool
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Text(HandoffWords.expectation(model.setup)).opacity(isReady ? 1 : 0).accessibilityHidden(!isReady)
+            if !isReady {
+                Text(model.state.sliceSummary == nil ? "Print time and filament appear after every change." : "The figures above are from before the last change.")
+            }
+        }
+        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }
 

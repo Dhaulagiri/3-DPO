@@ -10,7 +10,7 @@ struct PiecesSection: View {
     private var isShown: Bool { state.previewing == nil && state.hasPart && (state.split != nil || state.isOnlyTooBig || state.splitProblem != nil || state.isSplitting) }
 
     private var summary: String? {
-        guard let layout = state.splitLayout else { return nil }
+        guard let layout = model.piecesInPlace else { return nil }
         return "\(layout.pieces.count) pieces" + (layout.beds > 1 ? " on \(layout.beds) beds" : "")
     }
 
@@ -67,7 +67,7 @@ private struct SplitRows: View {
         }
         .help("How easily the pegs go into their holes. If they are hard to push in, choose Loose and print again.")
         .disabled(!state.canSplit)
-        if let layout = state.splitLayout {
+        if let layout = model.piecesInPlace {
             ForEach(layout.pieces) { PieceRow(model: model, piece: $0, beds: layout.beds) }
             pegs(layout)
             ForEach(layout.notes, id: \.self) { note in
@@ -165,18 +165,16 @@ struct BedRows: View {
     private var state: DesignState { model.state }
 
     var body: some View {
-        if let layout = state.splitLayout, layout.problem == nil {
+        if let layout = model.piecesInPlace, layout.problem == nil {
             if layout.beds > 1 {
                 Text("These are \(layout.beds) separate prints. Send one, and send the next when it is done and the bed is clear.")
                     .font(.callout).fixedSize(horizontal: false, vertical: true)
             }
             ForEach(1...max(layout.beds, 1), id: \.self) { BedRow(model: model, bed: $0) }
-            if !state.bedPrints.isEmpty {
-                if model.setup.canHandOff {
-                    Text(HandoffWords.expectation(model.setup)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                } else {
-                    ConnectMissing(setup: model.setup)
-                }
+            if model.setup.canHandOff {
+                HandoffNote(model: model, isReady: !model.awaitsSlice)
+            } else {
+                ConnectMissing(setup: model.setup)
             }
         }
         if state.split != nil {
@@ -203,12 +201,13 @@ private struct BedRow: View {
             }
             Text(model.contents(ofBed: bed)).font(.caption).foregroundStyle(.secondary)
             HStack {
-                if file != nil, model.setup.canHandOff {
+                if model.setup.canHandOff {
                     Button(model.sendTitle(ofBed: bed)) { model.sendToBambuConnect(bed: bed) }
                         .buttonStyle(.borderedProminent).tint(look.colours.ownFill)
                         .accessibilityHint(HandoffWords.expectation(model.setup))
+                        .disabled(file == nil)
                 }
-                Button("Show") { model.show(bed: bed) }.disabled(model.shownBed == bed)
+                Button("Show") { model.show(bed: bed) }.disabled(model.shownBed == bed || model.state.splitLayout == nil)
                     .help("Shows how the pieces stand on this bed").accessibilityLabel("Show \(model.title(ofBed: bed))")
             }
             if let file, let outcome { OutcomeLine(outcome: outcome, name: file.name) }
