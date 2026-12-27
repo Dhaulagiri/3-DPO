@@ -38,7 +38,7 @@ Each of these is easy to break from inside one file, and most were broken more t
 | A mesh file whose numbers cannot be true is refused when it is read. | `ViewportMesh.init(data:)`, and its tests in `CoreTests` |
 | Every slice is checked against the AMS slots by `too_many_filaments` in `config.py`, and Bambu Studio is never started with more filaments than that. | `headless.run`; `tests/test_project_slice.py`, `tests/test_slicer.py` |
 | A document the first release saved opens in every later version. A change that lets a document hold what an earlier app cannot read raises `PackageLayout.revision`, so that the earlier app says the document is newer and not that it is damaged. | `DesignDocumentTests/Fixtures/v0.1.0.3dpo`, saved by that release and never written again; `DesignDocumentTests/PackageTests.swift`, `SessionTests/DocumentTests.swift` |
-| The 3D view is fitted to a new design only when the design marks it with `DesignState.meshShownWhole`. | There is no other way to ask for a fit. |
+| A mesh that replaces another keeps the camera. The 3D view is fitted to a new mesh only when the design marks it with `DesignState.meshShownWhole`, as it does for an imported model or one that was resized. | `ViewportView` fits a new mesh only then. Apart from Zoom to Fit, the view is fitted in `WindowModel` alone: when the part's size changes a great deal, when the number of copies changes, and when another bed is shown. |
 
 ## Site
 

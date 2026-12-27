@@ -59,6 +59,8 @@ uv run 3dpo new cable-clip      # start designs/cable-clip/part.py
 uv run 3dpo build cable-clip    # export, check, draw out/preview.png
 uv run 3dpo slice cable-clip    # slice for the printer in printer.toml
 uv run 3dpo slice cable-clip --quality strong   # or draft, standard, fine
+uv run 3dpo slice cable-clip --copies 4         # several of it on one bed
+uv run 3dpo slice cable-clip --with fox-keychain:2   # other designs beside it
 uv run 3dpo send cable-clip     # open the sliced file in Bambu Connect
 uv run 3dpo presets             # list filaments and processes
 uv run 3dpo trace badge logo.png --width 50   # trace a picture into designs/badge/logo.outline.json
@@ -114,4 +116,4 @@ The printer stays in normal cloud mode, so Bambu Handy keeps working. Bambu Conn
 
 ## Limits
 
-One design per print, in one filament or in up to as many as the AMS has slots. An imported model starts in one, and the agent can give pieces of it colors of their own. An imported project sliced with its designer's settings keeps the filaments its designer gave it, and each can be given another color. The slicer runs with its own settings folder under `.3dpo/`, so presets you customized inside Bambu Studio are not picked up; use `--set` or `printer.toml` instead.
+One bed holds one design, several copies of it, or several designs side by side, in up to as many filaments in all as the AMS has slots. An object too big for the bed can be cut into pieces that print separately, with `3dpo slice --split`. An imported model starts in one, and the agent can give pieces of it colors of their own. An imported project sliced with its designer's settings keeps the filaments its designer gave it, and each can be given another color. The slicer runs with its own settings folder under `.3dpo/`, so presets you customized inside Bambu Studio are not picked up; use `--set` or `printer.toml` instead.
