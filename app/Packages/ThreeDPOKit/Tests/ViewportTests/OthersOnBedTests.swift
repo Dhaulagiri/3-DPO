@@ -33,6 +33,23 @@ import TestSupport
         #expect(geometry.others.isEmpty && geometry.whole == tray.box)
     }
 
+    /// A control that is moved builds the part again and again. What stands beside it is the same.
+    @Test func anotherPartBesideThemLeavesThemOnTheGPU() throws {
+        let surface = try makeSurface(nil)
+        surface.others = [lids]
+        try surface.show(tray, fits: true)
+        let loaded = try #require(surface.geometry?.others.first?.positions)
+        let wider = MeshFixtures.box(size: [60, 20, 10])
+        try surface.show(wider, fits: false)
+        let other = try #require(surface.geometry?.others.first)
+        #expect(other.positions === loaded)
+        #expect(other.places.map { lid.box.centre.x + $0.x } == [wider.box.centre.x + 41, wider.box.centre.x + 77], "placed by the new part")
+
+        surface.others = []
+        try surface.show(tray, fits: false)
+        #expect(surface.geometry?.others.isEmpty == true)
+    }
+
     @Test func aClickOnOneIsAClickOnNothingAndItHidesWhatIsBehindIt() throws {
         let surface = try makeSurface(nil)
         surface.others = [lids]

@@ -19,7 +19,7 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
     var onFrame: ((MTLDrawable, MTLCommandBuffer) -> Void)?
 
     private let renderer: SceneRenderer
-    private var geometry: MeshGeometry?
+    private(set) var geometry: MeshGeometry?
     var mesh: ViewportMesh? { geometry?.mesh }
     var camera = OrbitCamera() { didSet { if camera != oldValue { needsDisplay = true; moved() } } }
     /// The part is being turned, moved or zoomed: a dense one is then lit more coarsely, and once
@@ -197,7 +197,7 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
 
     private func geometry(of mesh: ViewportMesh) throws -> MeshGeometry {
         if refuses?(mesh) == true { throw ViewportError.outOfMemory }
-        return try MeshGeometry(mesh, copies: copies, others: others, layers: layerGeometry, gridSpacing: gridSpacing, device: renderer.device)
+        return try MeshGeometry(mesh, copies: copies, others: others, layers: layerGeometry, gridSpacing: gridSpacing, after: geometry, device: renderer.device)
     }
 
     private func standCopies() {

@@ -200,8 +200,15 @@ struct MeshGeometry {
         return buffer
     }
 
-    init(_ mesh: ViewportMesh, copies: [SIMD2<Float>] = [], others: [StandingMesh] = [], layers: LayerGeometry? = nil, gridSpacing: Double = 10, device: MTLDevice) throws {
+    /// - Parameter before: What was shown until now. The other designs it had on the GPU are kept,
+    ///   and not loaded again each time the part beside them is built anew, as it is all the while
+    ///   one of its controls is moved.
+    init(
+        _ mesh: ViewportMesh, copies: [SIMD2<Float>] = [], others: [StandingMesh] = [], layers: LayerGeometry? = nil, gridSpacing: Double = 10,
+        after before: MeshGeometry? = nil, device: MTLDevice
+    ) throws {
         self.mesh = mesh
+        self.others = before?.others ?? []
         bodyRuns = mesh.bodyRuns
         positions = try Self.buffer(.positions, of: mesh, device: device)
         normals = try Self.buffer(.normals, of: mesh, device: device)
