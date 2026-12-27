@@ -137,7 +137,7 @@ If the user asked for a print, hand it off:
 uv run 3dpo send <name>
 ```
 
-This opens the sliced file in Bambu Connect. The user confirms the import there, picks the filament slot, or matches each colour to the slot it is loaded in, and clicks Send. Nothing prints until they do, and this project cannot see the printer, so never say the print has started. Remind them to check that the plate is clear and the right filament is loaded.
+This opens the sliced file in Bambu Connect. It refuses a file that was sliced before the design last changed or was built; slice again and it goes through. The user confirms the import there, picks the filament slot, or matches each colour to the slot it is loaded in, and clicks Send. Nothing prints until they do, and this project cannot see the printer, so never say the print has started. Remind them to check that the plate is clear and the right filament is loaded.
 
 If the user only asked for a design, stop after showing it and offer the hand-off.
 

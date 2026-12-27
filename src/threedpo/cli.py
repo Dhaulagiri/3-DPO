@@ -282,11 +282,36 @@ def cmd_send(config: Config, args) -> None:
     elif args.bed is not None:
         raise ConnectError(f"{name} is not split, so it has no beds to choose from.")
     file = out / f"{name}.gcode.3mf"
+    _refuse_stale(file, folder, args.fit_test)
     if args.dry_run:
         print(import_url(file, name))
         return
     hand_off(file, name, config.bambu_connect)
     print(f"Opened {file.name} in Bambu Connect. Confirm the import there, pick the filament slot, and click Send to print.")
+
+
+def _refuse_stale(file: Path, folder: Path, fit_test: bool) -> None:
+    """Stops a print file that is older than the design from being sent in the design's place.
+
+    A build that fails its checks and a slice that is refused both leave the last print file where
+    it was, and so does a change to the code that was never built.
+    """
+    if not file.is_file():
+        return
+    sliced = file.stat().st_mtime_ns
+    again = f"Run `3dpo {'fit-test' if fit_test else 'slice'} {folder.name}` again before sending it."
+    # The fit test piece is made from its own script as well as the design's; the design is not.
+    # Not the Finder's own files, which change when the folder is only looked at.
+    written = [
+        source for source in folder.iterdir()
+        if source.is_file() and not source.name.startswith(".") and (fit_test or source.name != fittest.SCRIPT)
+    ]  # fmt: skip
+    changed = [source.name for source in written if source.stat().st_mtime_ns > sliced]
+    if changed:
+        raise ConnectError(f"{', '.join(sorted(changed))} changed after {file.name} was sliced, so that file is of an earlier design. {again}")
+    built = folder / "out" / "part.stl"
+    if not fit_test and built.is_file() and built.stat().st_mtime_ns > sliced:
+        raise ConnectError(f"{folder.name} was built again after {file.name} was sliced, so that file may be of an earlier design. {again}")
 
 
 def cmd_presets(config: Config, args) -> None:
