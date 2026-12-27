@@ -38,7 +38,8 @@ test('the bee’s figures add up, and say what the color changes cost', () => {
   assert.ok(Math.abs(sum - print.grams) < 0.15, `${sum}, not ${print.grams}`);
   for (const { colour, grams } of print.filaments)
     assert.ok(printSource.includes(`${grams.toFixed(1)}\u00a0g of ${colour}`), colour);
-  assert.match(printSource, new RegExp(`${print.changes} times, and ${print.wasted}\u00a0g`));
+  assert.ok(printSource.includes(`${print.changes} times`));
+  assert.ok(printSource.includes(`${print.wasted}\u00a0g`));
 });
 
 test('the page shows the state the switch says, all of it', () => {

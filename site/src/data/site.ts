@@ -14,10 +14,10 @@ export const page = {
   name: '3-DPO',
   title: '3-DPO — Brian Runnells',
   description:
-    'A Mac app Brian Runnells is building for his 3D printer: describe anything to an AI agent or drop in a picture, adjust it in 3D, and send it to print without opening the slicer.',
+    'A Mac app for Bambu Lab printers. Tell Claude or Codex what you need, or start from a picture, then inspect and adjust the design in 3D before sending it to Bambu Connect.',
   heading: 'Describe anything, then print it.',
   introduction:
-    '3-DPO is a Mac app I’m building for my Bambu Lab printer. You describe the thing you need to Claude or Codex, or start from a picture. Then you see it in 3D, adjust it, and send it to the printer without opening the slicer.',
+    '3-DPO is a Mac app for Bambu Lab printers. Tell Claude or Codex what you need, or start from a picture. The app builds the design, lets you inspect and adjust it in 3D, then slices it and opens the file in Bambu Connect. You click Send there.',
 };
 
 export const demo = {
@@ -28,7 +28,7 @@ export const demo = {
   hint: 'Drag to turn it. Click a face to select it.',
   touchHint: 'Drag it sideways to turn it. Tap a face to select it.',
   keys: 'With the view focused: arrow keys turn, + and − zoom, [ and ] step through the faces, Esc clears.',
-  caption: 'The 3D view in the app works the same way.',
+  caption: 'The app works the same way: turn the part, pick a face, ask for a change.',
   noScript: 'Drawn to scale, from the measurements in the request.',
   noWebGL:
     '3D isn’t available in this browser, so this is a drawing. The sliders still work.',
@@ -42,7 +42,7 @@ export const demo = {
   print: { seconds: 3094, grams: 38.9, metres: 12.83 },
   printSource: 'From a real slice for a Bambu Lab P2S in PLA.',
   printStale:
-    'The app would slice the design again here to get a new time and weight. This page can’t do that.',
+    'This page can’t run the slicer, so these time and filament figures are still for the starting tray.',
   reset: 'Back to the starting tray',
 };
 
@@ -88,10 +88,10 @@ export const toyCopy = {
     print: { seconds: 2267, grams: 17.9, metres: 5.91 },
     printSource: 'From a real slice in one color of PLA, with no supports.',
     printStale:
-      'The app would slice it again here to get a new time and weight. Only the middle horn length was sliced for this page.',
+      'These figures are for the middle horn length. Change the horns here and the model updates, but the time and filament stay the same.',
     reset: 'Back to the middle horns',
     readOnly:
-      'The horns come in three lengths here, each built with the same tools the app uses. In the app you can change every number below, and the design is rebuilt on your Mac.',
+      'This page offers three horn lengths, built with the same tools as the app. In 3-DPO, you can change the measurements and rebuild the design on your Mac.',
     loading: 'Loading the dinosaur…',
     failed: 'The dinosaur didn’t load.',
     choiceFailed: 'That horn length didn’t load, so the current one stays.',
@@ -100,12 +100,12 @@ export const toyCopy = {
     prompt:
       'A chubby bumblebee, about 2.4 in tall, sitting upright. Yellow and black stripes, with a cream collar and cream wings.',
     print: beePrint,
-    printSource: `From a real slice in three colors of PLA, with no supports: ${yellow}, ${black} and ${cream}. The printer changes filament ${beePrint.changes} times, and ${beePrint.wasted}\u00a0g of the total is wasted on those changes.`,
+    printSource: `From a real slice in three colors of PLA, with no supports: ${yellow}, ${black} and ${cream}. The printer changes filament ${beePrint.changes} times; ${beePrint.wasted}\u00a0g goes to purge waste.`,
     printStale:
-      'The app would slice it again here to get a new time and weight. Only the bumblebee with three stripes was sliced for this page.',
+      'These figures are for the three-stripe bee. Change the stripe count here and the model updates, but the time and filament stay the same.',
     reset: 'Back to three stripes',
     readOnly:
-      'You can choose two, three or four stripes here, each built with the same tools the app uses. In the app you can change every number below, and the design is rebuilt on your Mac.',
+      'Try two, three or four stripes here. Each version uses the same tools as the app. In 3-DPO, you can change the measurements and rebuild the design on your Mac.',
     loading: 'Loading the bumblebee…',
     failed: 'The bumblebee didn’t load.',
     choiceFailed: 'That number of stripes didn’t load, so the current one stays.',
@@ -116,7 +116,7 @@ export const toyCopy = {
 export const requests = {
   heading: 'Ask for a change',
   logLabel: 'The recorded exchange',
-  note: 'These are recordings, not a live AI. In the app you type your own requests, and they go to Claude or Codex on your Mac.',
+  note: 'These little exchanges are recordings; they don’t call an AI. In 3-DPO, your requests go to Claude or Codex on your Mac.',
   steps: {
     edit: ['Read part.py', 'Edited part.py', 'Built the part and ran the checks'],
     make: ['Wrote part.py', 'Built the part and ran the checks'],
@@ -183,25 +183,25 @@ export const shown = colourCopy(printsInColour);
  */
 export const pictures = {
   heading: 'Start from a picture',
-  body: 'Drag a picture onto the window or the app’s Dock icon, and say what you want made from it.',
+  body: 'Drop a picture on the window or the app’s Dock icon, then say what you want to make from it.',
   drawingLabel: 'The picture',
   drawingAlt: 'A black drawing of a fox’s face',
   partLabel: 'The part',
   partAlt: 'A keychain in the shape of the same fox’s face, raised in orange on a cream plate with a ring hole between the ears',
   caption:
-    'This keychain is about 2 in wide and was built from the drawing with the same tools the app uses. It takes 19 minutes and 5.3\u00a0g of PLA in two colors, from a real slice for a Bambu Lab P2S.',
+    'This fox drawing became a keychain about 2 in wide, built with the same tools as the app. A real slice for a Bambu Lab P2S took 19 minutes and used 5.3\u00a0g of PLA in two colors.',
   kinds: [
     {
       name: 'A logo or a drawing',
-      body: 'The app traces its outline, so the object has the shape you drew. Ask for a keychain, a sign, a stamp or a cookie cutter.',
+      body: 'The app traces the outline, so the part keeps the shape you drew. Ask for a keychain, a sign, a stamp or a cookie cutter.',
     },
     {
       name: 'A photo of an object',
-      body: 'Claude or Codex uses the photo to model a similar object. Give it the measurements that have to fit, because sizes read from a photo are rough.',
+      body: 'Claude or Codex can use the photo to model a similar object. Measure anything that has to fit; sizes read from a photo are rough.',
     },
     {
       name: 'A sketch with sizes on it',
-      body: 'Write the measurements on a drawing by hand, and Claude or Codex works from those.',
+      body: 'Write the measurements on the drawing, and Claude or Codex can work from them.',
     },
   ],
 };
@@ -211,19 +211,19 @@ export const steps = {
   items: [
     {
       name: 'Describe',
-      body: 'Describe the object: what it holds, what it has to fit, and how big it is. You can add a picture. Claude or Codex writes it as build123d code, so each design is a Python file you can read and edit.',
+      body: 'Say what the object needs to hold, what it has to fit, and how big it should be. Add a picture if you have one. Claude or Codex writes build123d code, so the design is a Python file you can read and edit.',
     },
     {
       name: 'Adjust',
-      body: 'Click a face and ask for a change to it, or change a measurement yourself. Every version is kept in the design’s history, so you can go back to an earlier one.',
+      body: 'Click a face and ask to change it, or edit a measurement yourself. 3-DPO keeps each version in the design history, so you can go back if the new one isn’t right.',
     },
     {
       name: 'Check',
-      body: 'The app checks the design and slices it, so you see the print time and how much filament it uses before you print.',
+      body: '3-DPO checks the geometry, then slices the design. You can see the print time and filament use before you send it.',
     },
     {
       name: 'Send',
-      body: 'The sliced file opens in Bambu Connect, where you click Send. 3-DPO doesn’t start a print by itself.',
+      body: 'The sliced file opens in Bambu Connect. You check it and click Send there; 3-DPO never starts the print for you.',
     },
   ],
 };
@@ -256,9 +256,9 @@ export const releaseCopy = (isReleased: boolean): Release =>
         status: [{ text: 'Download 3-DPO from GitHub.', href: latestRelease.href }],
         notes: [
           [
-            'Earlier versions, and what changed in each, are on ',
+            'See ',
             releasesPage,
-            '.',
+            ' for earlier versions and what changed in each.',
           ],
         ],
         guides: [
@@ -271,10 +271,10 @@ export const releaseCopy = (isReleased: boolean): Release =>
                 'Open 3-DPO. The first time, it checks for Bambu Studio, Bambu Connect and Claude Code or Codex, and shows you where to get any that are missing.',
               ],
               [
-                'If you have not signed in to Claude Code or Codex yet, sign in with your own account. 3-DPO uses that account.',
+                'If you haven’t signed in to Claude Code or Codex yet, sign in with your own account. 3-DPO uses that account.',
               ],
               [
-                'The second time you open it, 3-DPO asks whether to check for updates automatically. You can also choose 3-DPO > Check for Updates… at any time.',
+                'The next time you open it, 3-DPO asks whether it should check for updates automatically. You can also choose 3-DPO > Check for Updates… whenever you like.',
               ],
             ],
           },
@@ -282,12 +282,12 @@ export const releaseCopy = (isReleased: boolean): Release =>
             heading: 'Make your first design',
             steps: [
               ['Choose File > New.'],
-              ['Describe the object you need, with its measurements, and press Return.'],
+              ['Tell it what you need and include the measurements. Press Return.'],
               [
-                'Turn the design to look at it. Click a face to ask for a change to it, or change a measurement in the Design tab.',
+                'Turn the design to look it over. Click a face to ask for a change, or edit a measurement in the Design tab.',
               ],
               [
-                'The print time and filament appear beside the design after each change. When they look right, click Send to Bambu Connect, then click Send there to start the print.',
+                'After each change, check the print time and filament beside the design. When it looks right, click Send to Bambu Connect, then click Send there to start the print.',
               ],
             ],
           },
@@ -324,8 +324,8 @@ export const limits = {
   heading: 'Limits',
   items: [
     shown.limit,
-    'I’ve only tested it on a Bambu Lab P2S, which is the printer I have. Other Bambu Lab printers can be chosen in Settings.',
+    'Testing so far has been on a Bambu Lab P2S. Other Bambu Lab printers can be selected in Settings.',
   ],
 };
 
-export const moreProjects = 'More of my side projects';
+export const moreProjects = 'More side projects';

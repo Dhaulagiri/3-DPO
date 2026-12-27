@@ -6,13 +6,13 @@
 
 <p align="center"><a href="https://github.com/Dhaulagiri/3-DPO/releases/latest"><img src="https://img.shields.io/github/v/release/Dhaulagiri/3-DPO?label=Download%20for%20macOS&amp;logo=apple&amp;color=blue" alt="Download the latest version for macOS"></a></p>
 
-A Mac app for Bambu Lab printers. You describe the thing you need, see it in 3D, adjust it, and send it to the printer without opening Bambu Studio.
+3-DPO is a Mac app for Bambu Lab printers. Describe what you need to Claude or Codex, or start from a picture. The app builds the design, lets you inspect and adjust it in 3D, then slices it and opens the file in Bambu Connect. You click Send there.
 
 ![A small-parts tray, 4 × 2.5 × 1 in, with three compartments, shown in 3D beside its print time, weight and measurements](docs/images/app-demo.png)
 
 *The demo on the [project's page](https://3dpo.brianrunnells.com). The time and weight come from a real slice for a Bambu Lab P2S.*
 
-The app has Claude or Codex write the design as [build123d](https://build123d.readthedocs.io) code. It checks the geometry, slices the design with Bambu Studio's engine running in the background, and opens the result in Bambu Connect, where you click Send.
+Claude or Codex writes each design as [build123d](https://build123d.readthedocs.io) code: a Python file you can read and edit. 3-DPO checks the geometry, slices it with Bambu Studio's engine in the background, and opens the result in Bambu Connect. You click Send there.
 
 How the code is laid out and checked is in [docs/architecture.md](docs/architecture.md).
 
