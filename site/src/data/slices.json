@@ -51,33 +51,33 @@
     },
     "dinosaur": {
       "draft": {
-        "seconds": 1990,
+        "seconds": 1992,
         "grams": 15.9,
-        "metres": 5.25,
+        "metres": 5.23,
         "layers": 182
       },
       "standard": {
-        "seconds": 2263,
-        "grams": 17.9,
-        "metres": 5.91,
+        "seconds": 2247,
+        "grams": 17.7,
+        "metres": 5.85,
         "layers": 218
       },
       "fine": {
-        "seconds": 5362,
-        "grams": 17.1,
-        "metres": 5.65,
+        "seconds": 5333,
+        "grams": 17.2,
+        "metres": 5.67,
         "layers": 362
       },
       "strong": {
-        "seconds": 3277,
-        "grams": 31.3,
-        "metres": 10.32,
+        "seconds": 3249,
+        "grams": 31.1,
+        "metres": 10.25,
         "layers": 218
       }
     },
     "bee": {
       "draft": {
-        "seconds": 4650,
+        "seconds": 4652,
         "grams": 33.3,
         "metres": 10.98,
         "layers": 250,
@@ -99,7 +99,7 @@
         "wasted": 17.2
       },
       "standard": {
-        "seconds": 5333,
+        "seconds": 5330,
         "grams": 37.3,
         "metres": 12.32,
         "layers": 300,
@@ -143,7 +143,7 @@
         "wasted": 27.8
       },
       "strong": {
-        "seconds": 6232,
+        "seconds": 6235,
         "grams": 51.4,
         "metres": 16.94,
         "layers": 300,
