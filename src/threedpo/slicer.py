@@ -397,7 +397,7 @@ def _run(config: Config, out_dir: Path, output: Path, model: Path, given: Settin
         found = next(placed.glob("*.stl"), None)
         if found is None:
             raise headless.ShowsIcon("it did not write the model where it had placed it")
-        project = headless.project_around(config, model, found, out_dir / "presets" / "model.3mf", presets)
+        project = headless.project_around(config, model, found, out_dir / "presets" / "model.3mf", presets, may_turn=auto_orient)
         headless.run(config, out_dir, *settings, *export, "--arrange", "0", "--orient", "0", str(project))
         result = headless.result_of(out_dir) or {}
         if result.get("return_code", -1) not in PROJECT_FAILURES:

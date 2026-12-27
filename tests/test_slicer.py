@@ -8,15 +8,17 @@ from xml.etree import ElementTree
 
 import coloured_designs
 import model_files
+import numpy as np
 import pytest
 from conftest import REAL_STUDIO, set_mode
 from dock import DockWatch
 
 from threedpo.bodies import saved
-from threedpo import cli
+from threedpo import cli, layers
 from threedpo.cli import run_build
 from threedpo.config import BodyChoice, load_config
 from threedpo.design import build
+from threedpo.headless import _place_unturned
 from threedpo.slicer import SliceError, _header, _header_number, slice_model
 
 GCODE = """; HEADER_BLOCK_START
@@ -125,6 +127,54 @@ def test_the_project_holds_the_model_where_the_slicer_placed_it(project, model):
     with zipfile.ZipFile(model.parent / "presets" / "model.3mf") as archive:
         assert 'transform="1 0 0 0 1 0 0 0 1 100.0 50.0 0.0"' in archive.read("3D/3dmodel.model").decode()
         assert json.loads(archive.read("Metadata/project_settings.config"))["layer_height"] == "0.2"
+
+
+@pytest.mark.parametrize(
+    ("across", "found", "auto_orient", "place", "size"),
+    [
+        (20, (100, 50), False, "100.0 50.0", (20, 10)),
+        (20, (100, 50), True, "100.0 50.0", (10, 20)),
+        # Turned back, it would reach over the edge of the bed there.
+        (200, (30, 128), False, "128.0 128.0", (200, 10)),
+    ],
+    ids=["as modeled", "asked to be turned", "moved to where there is room"],
+)
+def test_a_model_the_slicer_turned_is_printed_as_it_was_modeled(project, fake_studio, model, across, found, auto_orient, place, size):
+    set_mode(fake_studio, "turns")
+    # The quarter turn takes its middle to where it is found a place.
+    model_files.write_stl(model, model_files.triangles(model_files.box(across, 10, 5).translate((found[1], -found[0], 0))))
+
+    slice_model(load_config(project), model, model.parent, "widget", auto_orient=auto_orient)
+
+    with zipfile.ZipFile(model.parent / "presets" / "model.3mf") as archive:
+        written = archive.read("3D/3dmodel.model").decode()
+    assert f'transform="1 0 0 0 1 0 0 0 1 {place} 0.0"' in written
+    corners = [[float(v) for v in corner] for corner in re.findall(r'<vertex x="(.+?)" y="(.+?)"', written)]
+    assert tuple(max(side) - min(side) for side in zip(*corners)) == pytest.approx(size)
+
+
+def test_a_model_that_only_fits_turned_stays_turned():
+    machine = {"printable_area": ["0x0", "256x0", "256x256", "0x256"], "bed_exclude_area": ["0x0", "18x0", "18x28", "0x28"]}
+    middle = np.array([128.0, 128.0, 0.0])
+    assert _place_unturned(np.array([245.0, 232.0, 5.0]), middle, machine) is None
+    assert _place_unturned(np.array([232.0, 245.0, 5.0]), middle, machine) is not None
+
+
+@pytest.mark.skipif(not REAL_STUDIO.exists(), reason="Bambu Studio is not installed")
+def test_the_real_slicer_does_not_turn_an_oval(tmp_path):
+    """It turns this one by itself, and the app would show its layers turned from the object."""
+    (tmp_path / "printer.toml").write_text((Path(__file__).parent.parent / "printer.toml").read_text())
+    oval = model_files.m3d.Manifold.cylinder(4, 1, quality=model_files.SEGMENTS).scale((15, 30, 1)).rotate((0, 0, 30))
+    soup = model_files.triangles(oval)
+    model = tmp_path / "oval.stl"
+    model_files.write_stl(model, soup)
+
+    sliced = slice_model(load_config(tmp_path), model, tmp_path, "oval")
+
+    lines = layers.read(layers.blocks_of(sliced.file)).lines
+    walls = lines.ends[lines.kind == layers.WALL]
+    printed = np.ptp(np.concatenate([walls[:, :2], walls[:, 2:]]), axis=0) + 0.42  # the width of a line
+    assert printed == pytest.approx(np.ptp(soup.reshape(-1, 3), axis=0)[:2], abs=0.3)
 
 
 def process_given(out) -> dict:

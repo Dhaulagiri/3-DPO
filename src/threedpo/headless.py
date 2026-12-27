@@ -24,7 +24,7 @@ from xml.sax.saxutils import quoteattr
 
 import numpy as np
 
-from . import pictures
+from . import copies, pictures
 from .config import Config, too_many_filaments
 from .design import bed_size
 from .modelfile import MAIN_MODEL, MODEL_SETTINGS, PROJECT_SETTINGS, Archive, ModelFileError, filament_colour, placed_objects, stl_triangles, weld
@@ -110,8 +110,12 @@ def check_pictures(out_dir: Path, project: Path, sliced: Path, plate: int) -> No
 # ---------------------------------------------------------------- a model
 
 
-def project_around(config: Config, model: Path, placed: Path, target: Path, presets: dict[str, dict]) -> Path:
-    """Write a project with the model where it was `placed` on the bed, and pictures of it there."""
+def project_around(config: Config, model: Path, placed: Path, target: Path, presets: dict[str, dict], may_turn: bool = False) -> Path:
+    """Write a project with the model where it was `placed` on the bed, and pictures of it there.
+
+    Finding it a place, Bambu Studio also turns some objects, mostly round or slanted ones. Unless it
+    `may_turn`, the model is printed the way it was modeled all the same, as copies and designs in
+    several colours are: the app shows it that way, and lays the print's layers over it."""
     if presets["process"].get("timelapse_type") == "1":
         raise ShowsIcon("a smooth timelapse needs a tower, which it leaves out of a project with one filament")
     try:
@@ -121,12 +125,24 @@ def project_around(config: Config, model: Path, placed: Path, target: Path, pres
         # model changes those. So unless it was turned it goes in as it was, and is sliced to the
         # same moves as a model given by itself.
         turned = own.shape != there.shape or np.abs((there - _middle(there)) - (own - _middle(own))).max() > 0.001
+        if turned and not may_turn and (kept := _place_unturned(np.ptp(own, axis=(0, 1)), place, presets["machine"])) is not None:
+            turned, place = False, kept
         vertices, faces = weld(there if turned else own)
     except (ModelFileError, OSError) as problem:
         raise ShowsIcon(f"the model could not be read ({problem})") from None
     vertices = vertices - (place if turned else _middle(own))
     solid = Solid(model.name, vertices, faces, slot=1)
     return write_project(config, [Placed(model.name, [solid], [place])], target, presets, [presets["filament"]], [usual_colour(presets["filament"])])
+
+
+def _place_unturned(size: np.ndarray, place: np.ndarray, machine: dict) -> np.ndarray | None:
+    """Where a model that Bambu Studio turned can stand the way it was modeled: in the same place, or else
+    where a copy would, or nowhere if it fits on the bed only when it is turned."""
+    room = copies.Room.of(machine, edge=0, around=0)
+    for x, y in (place[:2], copies.lay_out(room, size, 1).places[0]):
+        if room.holds(size, (x, y)):
+            return np.array([x, y, place[2]])
+    return None
 
 
 @dataclass

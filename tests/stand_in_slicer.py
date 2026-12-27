@@ -12,6 +12,7 @@ file called `mode` beside it chooses what happens:
 - "refuses": it cannot read projects
 - "refuses pictures": it cannot read projects with pictures
 - "too big": it finds no room on the bed
+- "turns": it turns a model a quarter as it finds it a place
 - "draws": it takes no notice of a project's pictures
 
 `conftest.py` and the Swift package's `StandInSlicer` both put it in place, with a first line that
@@ -59,11 +60,22 @@ def stl_of(project: Path) -> bytes:
     return bytes(80) + struct.pack("<I", len(facets)) + b"".join(facets)
 
 
+def turned(stl: bytes) -> bytes:
+    """A quarter turn about the upright line through zero, which leaves its middle at (-y, x)."""
+    facets = [list(facet) for facet in struct.iter_unpack("<12fH", stl[84:])]
+    for facet in facets:
+        for at in range(0, 12, 3):
+            facet[at], facet[at + 1] = -facet[at + 1], facet[at]
+    return stl[:84] + b"".join(struct.pack("<12fH", *facet) for facet in facets)
+
+
 if mode == "too big":
     fail(-50, "Nothing on the bed.")
 if "--export-stl" in sys.argv:
     (out / "stl").mkdir()
-    (out / "stl" / f"obj_1_{model.stem}.stl").write_bytes(stl_of(model) if model.suffix == ".3mf" else model.read_bytes())
+    (out / "stl" / f"obj_1_{model.stem}.stl").write_bytes(
+        stl_of(model) if model.suffix == ".3mf" else turned(model.read_bytes()) if mode == "turns" else model.read_bytes()
+    )
     if "--export-settings" in sys.argv:
         Path(option("--export-settings")).write_text(json.dumps({"wipe_tower_x": ["165"], "wipe_tower_y": ["217.5"]}))
     sys.exit(0)

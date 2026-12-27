@@ -39,14 +39,21 @@ class Room:
     off_limits: tuple[Rect, ...] = ()
 
     @classmethod
-    def of(cls, machine: dict) -> "Room":
+    def of(cls, machine: dict, edge: float = EDGE_MM, around: float = OFF_LIMITS_MM) -> "Room":
         left, front, right, back = _around(machine["printable_area"])
         for area in machine.get("extruder_printable_area") or []:  # only where every nozzle reaches
             l, f, r, b = _around(area.split(","))
             left, front, right, back = max(left, l), max(front, f), min(right, r), min(back, b)
         area = machine.get("bed_exclude_area")
-        off_limits = (_grown(_around(area), OFF_LIMITS_MM),) if area else ()
-        return cls((left + EDGE_MM, front + EDGE_MM, right - EDGE_MM, back - EDGE_MM), off_limits)
+        off_limits = (_grown(_around(area), around),) if area else ()
+        return cls((left + edge, front + edge, right - edge, back - edge), off_limits)
+
+    def holds(self, size, middle) -> bool:
+        """Whether an object of this size can stand with its middle here."""
+        left, front, right, back = self.usable
+        rect = (middle[0] - size[0] / 2, middle[1] - size[1] / 2, middle[0] + size[0] / 2, middle[1] + size[1] / 2)
+        inside = rect[0] >= left - 1e-3 and rect[1] >= front - 1e-3 and rect[2] <= right + 1e-3 and rect[3] <= back + 1e-3
+        return inside and not any(_overlap(rect, area) for area in self.off_limits)
 
 
 @dataclass(frozen=True)
