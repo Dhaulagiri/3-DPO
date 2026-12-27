@@ -209,7 +209,7 @@ extension AcceptanceRun {
         var problems: [String] = []
         evidence["file"] = print.file.path(percentEncoded: false)
         evidence["name"] = print.name
-        evidence["figures"] = print.summary.figures(in: state.units)
+        evidence["figures"] = print.summary.figuresText
         if !FileManager.default.fileExists(atPath: print.file.path) { problems.append("The sliced file is not there.") }
         if links().count != linksBefore { problems.append("A link was asked for before the button was pressed.") }
 

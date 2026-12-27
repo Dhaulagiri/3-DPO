@@ -223,13 +223,9 @@ import Testing
         let state = DesignFixtures.tray()
         SetupFixtures.twoColours(state)
         let window = await TestWindow(state, layout: WindowLayout(segment: .design))
-        var words = Controls.words(in: window.window)
-        #expect(words.contains("Bambu PLA Basic") && words.contains("30.1 g · 32.5 ft"))
-        #expect(words.contains("Bambu PLA Matte") && words.contains("6.1 g · 6.6 ft"))
-        state.units = .metric
-        await window.settle()
-        words = Controls.words(in: window.window)
-        #expect(words.contains("30.1 g · 9.92 m"))
+        let words = Controls.words(in: window.window)
+        #expect(words.contains("Bambu PLA Basic") && words.contains("30.1 g"))
+        #expect(words.contains("Bambu PLA Matte") && words.contains("6.1 g"))
     }
 
     // MARK: pictures

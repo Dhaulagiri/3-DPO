@@ -31,7 +31,7 @@ import Testing
 
         await window.settle()
         let words = window.words()
-        for text in ["Wrote part.py", "Built the part and ran the checks", "Send", "Status: Sliced · 58 min · 4.0 g · 4.4 ft", "Overall size: 1.57 by 0.79 by 0.39 inches"] {
+        for text in ["Wrote part.py", "Built the part and ran the checks", "Send", "Status: Sliced · 58 min · 4.0 g", "Overall size: 1.57 by 0.79 by 0.39 inches"] {
             #expect(words.contains(text), "\(text)")
         }
         // The sidebar's heading and the one iteration.

@@ -211,18 +211,17 @@ final class FakeDesignFiles: DesignFiles {
 
     @Test func thePreviewSaysThePrintAndTheChecksInTheUsersUnits() {
         var iteration = DesignFixtures.tray().iterations[2]
-        #expect(DesignPreview.facts(iteration, .imperial) == ["49 min · 36.2 g · 39.1 ft", "Checks passed"])
-        #expect(DesignPreview.facts(iteration, .metric).first == "49 min · 36.2 g · 11.93 m")
+        #expect(DesignPreview.facts(iteration) == ["49 min · 36.2 g", "Checks passed"])
         iteration.metrics?.slice = nil
         iteration.metrics?.checks = [Check(name: "size", status: .fail, detail: ""), Check(name: "volume", status: .ok, detail: "")]
-        #expect(DesignPreview.facts(iteration, .imperial) == ["1 check failed"])
+        #expect(DesignPreview.facts(iteration) == ["1 check failed"])
         iteration.metrics = nil
-        #expect(DesignPreview.facts(iteration, .imperial) == ["The part does not build"])
-        #expect(DesignPreview.facts(nil, .imperial).isEmpty)
+        #expect(DesignPreview.facts(iteration) == ["The part does not build"])
+        #expect(DesignPreview.facts(nil).isEmpty)
     }
 
     @Test func thePreviewOfAPartInSeveralColoursSaysWhatTheyCost() {
-        #expect(DesignPreview.facts(DesignFixtures.nameTag().iterations[0], .metric) == ["25 min · 7.4 g · 2.45 m", "3 colors · 6 color changes · 3.9 g purged", "Checks passed"])
+        #expect(DesignPreview.facts(DesignFixtures.nameTag().iterations[0]) == ["25 min · 7.4 g", "3 colors · 6 color changes · 3.9 g purged", "Checks passed"])
     }
 
     @Test func thePreviewIsReadInWords() async {

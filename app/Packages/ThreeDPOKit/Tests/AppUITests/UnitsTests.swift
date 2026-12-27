@@ -222,10 +222,9 @@ import Testing
         #expect(help("deg, 0..45", unit: "deg") == "WALL: deg, 0..45")
     }
 
-    @Test func figuresFollowTheUnitsAndWeightStaysInGrams() {
+    @Test func filamentIsInGramsAndTheExamplesFollowTheUnits() {
         let iteration = DesignFixtures.tray().iterations[2]
-        #expect(iteration.outcome(in: .imperial) == "49 min · 36.2 g · 39.1 ft")
-        #expect(iteration.outcome(in: .metric) == "49 min · 36.2 g · 11.93 m")
+        #expect(iteration.outcome == "49 min · 36.2 g")
         #expect(EmptyConversation.examples(in: .imperial).allSatisfy { $0.contains(" in") && !$0.contains("mm") })
         #expect(EmptyConversation.examples(in: .metric).allSatisfy { $0.contains("mm") })
     }

@@ -371,9 +371,9 @@ public struct Activity: Hashable, Sendable {
         self.figures = figures
     }
 
-    /// The status line as shown: "Claude is writing…", "Sliced · 49 min · 36.2 g · 39.1 ft".
-    public func line(in units: DisplayUnits) -> String {
-        figures.map { "\(text) · \($0.figures(in: units))" } ?? text
+    /// The status line as shown: "Claude is writing…", "Sliced · 49 min · 36.2 g".
+    public var line: String {
+        figures.map { "\(text) · \($0.figuresText)" } ?? text
     }
 
     public static let idle = Activity(.idle, "Ready")

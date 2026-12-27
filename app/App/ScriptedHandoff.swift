@@ -35,7 +35,7 @@ enum ScriptedHandoff {
         guard let print = state.printFile else { return ["error": "no print file appeared"] }
         seen["printFileExists"] = FileManager.default.fileExists(atPath: print.file.path(percentEncoded: false))
         seen["printFileName"] = print.name
-        seen["printSummary"] = print.summary.figures(in: state.units)
+        seen["printSummary"] = print.summary.figuresText
         seen["linksBeforeTheButton"] = links
 
         _ = await WindowDriver.wait { driver.control(named: "Send to Bambu Connect") != nil }

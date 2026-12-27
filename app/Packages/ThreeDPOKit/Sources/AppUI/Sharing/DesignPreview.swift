@@ -47,17 +47,17 @@ public struct DesignPreview: View {
                 .overlay { RoundedRectangle(cornerRadius: look.shape.caption).strokeBorder(look.colours.captionBorder) }
         }
         VStack(spacing: 3) {
-            ForEach(Self.facts(iteration, units), id: \.self) { Text($0).font(look.type.event).monospacedDigit().foregroundStyle(.secondary) }
+            ForEach(Self.facts(iteration), id: \.self) { Text($0).font(look.type.event).monospacedDigit().foregroundStyle(.secondary) }
         }
         .multilineTextAlignment(.center)
     }
 
     /// What is said under the part's size: the print's figures, and whether its checks passed.
-    static func facts(_ iteration: Iteration?, _ units: DisplayUnits) -> [String] {
+    static func facts(_ iteration: Iteration?) -> [String] {
         guard let iteration else { return [] }
         guard let metrics = iteration.metrics else { return ["The part does not build"] }
         let failed = metrics.checks.count { $0.status == .fail }
         let checks = metrics.checks.isEmpty ? nil : failed == 0 ? "Checks passed" : failed == 1 ? "1 check failed" : "\(failed) checks failed"
-        return [metrics.slice?.figures(in: units), metrics.slice?.colourFigures, checks].compactMap(\.self)
+        return [metrics.slice?.figuresText, metrics.slice?.colourFigures, checks].compactMap(\.self)
     }
 }

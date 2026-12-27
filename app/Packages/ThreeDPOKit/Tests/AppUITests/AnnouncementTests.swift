@@ -26,7 +26,7 @@ import Testing
         } == [.init(text: "Claude is asking for permission: ls out", isUrgent: true)])
         #expect(await hear { $0.isTurnRunning = false; $0.activity = Activity(.slicing, "Slicing…") } == [.init(text: "Claude has finished.")])
         #expect(await hear { $0.activity = Activity(.idle, "Sliced", figures: DesignFixtures.slice(minutes: 49, grams: 36.2)) }
-            == [.init(text: "Sliced, 49 min, 36.2 g, 39.1 ft")])
+            == [.init(text: "Sliced, 49 min, 36.2 g")])
         #expect(await hear { $0.activity = Activity(.failed, "This value does not build") } == [.init(text: "This value does not build")])
         #expect(await hear { $0.selection = DesignFixtures.trayWithSelection().selection } == [.init(text: "Selected: Flat face facing up")])
         #expect(await hear { $0.selection = nil } == [])

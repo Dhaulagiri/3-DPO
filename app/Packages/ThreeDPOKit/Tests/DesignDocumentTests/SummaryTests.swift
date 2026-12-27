@@ -26,8 +26,8 @@ import TestSupport
         #expect(summary.iterations == 2)
         #expect(summary.picture?.isEmpty == false)
         #expect(!summary.isFromImportedModel)
-        #expect(summary.line(in: .imperial, locale: Locale(identifier: "en_US")) == "1.34 × 0.63 × 0.51 in · 49 min · 36.2 g · 39.1 ft")
-        #expect(summary.line(in: .metric, locale: Locale(identifier: "en_US")) == "34.00 × 16.00 × 12.95 mm · 49 min · 36.2 g · 11.93 m")
+        #expect(summary.line(in: .imperial, locale: Locale(identifier: "en_US")) == "1.34 × 0.63 × 0.51 in · 49 min · 36.2 g")
+        #expect(summary.line(in: .metric, locale: Locale(identifier: "en_US")) == "34.00 × 16.00 × 12.95 mm · 49 min · 36.2 g")
 
         let package = try DesignPackage(contentsOf: file)
         #expect(package.modelFile(.model) == Data("stl".utf8), "the part as it is now")

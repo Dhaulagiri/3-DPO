@@ -49,7 +49,7 @@ import Testing
         }
         let total = try #require(bench.state.sliceSummary)
         #expect(total.seconds == 7200 && total.grams == 100 && total.beds == 2 && bench.state.sliceIsCurrent)
-        #expect(bench.state.activity.line(in: .imperial).hasSuffix("· 2 beds"))
+        #expect(bench.state.activity.line.hasSuffix("· 2 beds"))
         #expect(bench.iterations.count == 1 && bench.head?.metrics?.slice == total && bench.head?.checksFailed == false)
         #expect(bench.codeInWorkingFolder == code)
 

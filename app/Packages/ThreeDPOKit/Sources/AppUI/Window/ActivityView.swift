@@ -20,7 +20,7 @@ struct ActivityView: View {
         }
         .frame(width: 300)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Status: \(activity.line(in: model.state.units))")
+        .accessibilityLabel("Status: \(activity.line)")
         .accessibilityIdentifier("activity")
     }
 
@@ -37,9 +37,9 @@ struct ActivityView: View {
             }
             Group {
                 if let figures = activity.figures, activity.phase == .idle {
-                    FigureLine(slice: figures, units: model.state.units)
+                    FigureLine(slice: figures)
                 } else {
-                    Text(activity.line(in: model.state.units)).truncationMode(.tail)
+                    Text(activity.line).truncationMode(.tail)
                 }
             }
             .font(look.type.status).monospacedDigit().lineLimit(1)
@@ -58,7 +58,6 @@ struct ActivityView: View {
 /// The print's figures in cells, as a drawing's title block has them.
 private struct FigureLine: View {
     let slice: SliceSummary
-    let units: DisplayUnits
 
     var body: some View {
         HStack(spacing: 0) {
@@ -70,6 +69,6 @@ private struct FigureLine: View {
     }
 
     private var words: [String] {
-        [slice.timeText, slice.gramsText, units.filamentLengthText(metres: slice.metres)] + [slice.copiesText, slice.hasSupports ? "with supports" : nil].compactMap(\.self)
+        [slice.timeText, slice.gramsText] + [slice.copiesText, slice.hasSupports ? "with supports" : nil].compactMap(\.self)
     }
 }

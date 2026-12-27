@@ -111,11 +111,11 @@ private struct PrintSection: View {
     var body: some View {
         FoldingSection(model: model, id: "print", title: "Print", summary: slice.map { "\($0.timeText) · \($0.gramsText)" }, problem: problem) {
             if let slice {
-                PrintFigures(slice: slice, units: state.units)
+                PrintFigures(slice: slice)
                 // Those of several prints one after the other add up to nothing.
                 if slice.beds ?? 1 == 1 { LabeledContent("Layers", value: "\(slice.layers)") }
                 LabeledContent("Process", value: slice.presets.processName)
-                PrintSummaryPlace(summary: slice, units: state.units)
+                PrintSummaryPlace(summary: slice)
                 if !state.sliceIsCurrent, state.previewing == nil {
                     Label("These figures are from before the last change.", systemImage: "clock.arrow.circlepath")
                         .font(.caption).foregroundStyle(.secondary)
@@ -152,7 +152,6 @@ private struct PrintSection: View {
 /// The figures people print by, together.
 private struct PrintFigures: View {
     let slice: SliceSummary
-    let units: DisplayUnits
 
     /// "For all 4 copies, with supports".
     private var extras: String? {
@@ -163,7 +162,7 @@ private struct PrintFigures: View {
     }
 
     var body: some View {
-        FigureCells(figures: [("Print time", slice.timeText), ("Weight", slice.gramsText), ("Filament", units.filamentLengthText(metres: slice.metres))])
+        FigureCells(figures: [("Print time", slice.timeText), ("Filament", slice.gramsText)])
         if let extras { Text(extras).font(.callout).foregroundStyle(.secondary) }
     }
 }

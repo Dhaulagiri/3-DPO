@@ -108,9 +108,9 @@ import Testing
         #expect(wanted.made(slice))
         wanted.supports = .normal
         #expect(!wanted.made(slice))
-        #expect(slice.figures(in: .imperial).hasSuffix(" ft · with supports") && slice.figures(in: .metric).hasSuffix(" m · with supports"))
+        #expect(slice.figuresText.hasSuffix(" g · with supports"))
         slice.copies = 4
-        #expect(slice.figures(in: .metric).hasSuffix(" m · 4 copies · with supports"))
+        #expect(slice.figuresText.hasSuffix(" g · 4 copies · with supports"))
         slice.copies = 1
         #expect(slice.copiesText == nil)
 
@@ -119,7 +119,7 @@ import Testing
         #expect(try !String(decoding: JSONEncoder().encode(slice), as: UTF8.self).contains("supports"))
         let old = try JSONDecoder().decode(SliceSummary.self, from: JSONEncoder().encode(slice))
         #expect(Self.settings.made(old) && !wanted.made(old))
-        #expect(!old.figures(in: .imperial).contains("supports"))
+        #expect(!old.figuresText.contains("supports"))
     }
 
     @Test func aFileThatSaysNothingOfQualityIsStandardAndIsLeftAsItIs() {

@@ -36,10 +36,10 @@ public struct DesignSummary: Sendable {
         self.init(try DesignPackage(contentsOf: file), title: file.deletingPathExtension().lastPathComponent)
     }
 
-    /// "3.94 × 2.36 × 0.98 in · 49 min · 36.2 g · 39.1 ft"
+    /// "3.94 × 2.36 × 0.98 in · 49 min · 36.2 g"
     public func line(in units: DisplayUnits, locale: Locale = .current) -> String {
         guard let size else { return "No part yet" }
-        return [units.sizeText(millimetres: size, locale: locale), print?.figures(in: units, locale: locale)].compactMap { $0 }.joined(separator: " · ")
+        return [units.sizeText(millimetres: size, locale: locale), print?.figuresText].compactMap { $0 }.joined(separator: " · ")
     }
 }
 

@@ -5,14 +5,13 @@ import SwiftUI
 /// filament has its figures in the rows above.
 struct FilamentRows: View {
     let summary: SliceSummary
-    let units: DisplayUnits
 
     var body: some View {
         if summary.filaments.count > 1 {
             ForEach(summary.filaments, id: \.slot) { filament in
                 LabeledContent {
                     VStack(alignment: .trailing, spacing: 1) {
-                        Text("\(filament.gramsText) · \(units.filamentLengthText(metres: filament.metres))")
+                        Text(filament.gramsText)
                         if let wasted = filament.wastedGrams, wasted > 0 {
                             Text("\(String(format: "%.1f g", wasted)) purged").font(.caption).foregroundStyle(.secondary)
                         }

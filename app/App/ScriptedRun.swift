@@ -113,7 +113,7 @@ enum ScriptedRun {
             "sizeInMillimetres": state.size ?? [],
             "parameters": state.parameters.map(\.name),
             "isTurnRunning": state.isTurnRunning,
-            "status": state.activity.line(in: state.units),
+            "status": state.activity.line,
             "undo": document.undoManager?.canUndo == true ? document.undoManager?.undoMenuItemTitle ?? "" : "",
         ]
     }

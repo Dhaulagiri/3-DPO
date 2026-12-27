@@ -310,14 +310,14 @@ final class AcceptanceRun {
         var facts: [String: Any] = [
             "size": state.size ?? [], "checks": state.checks.map { ["name": $0.name, "status": $0.status.rawValue, "detail": $0.detail] },
             "iterations": state.iterations.map(\.kind.rawValue), "current": state.head.flatMap(state.number) ?? 0,
-            "parameters": state.parameters.map(\.name), "status": state.activity.line(in: state.units),
+            "parameters": state.parameters.map(\.name), "status": state.activity.line,
         ]
         if let figures = state.sliceSummary {
             facts["figures"] = [
                 "seconds": figures.seconds, "grams": figures.grams, "metres": figures.metres, "layers": figures.layers,
                 "filaments": figures.filaments.map { ["name": $0.name, "colour": $0.colour ?? "", "grams": $0.grams, "purged": $0.wastedGrams ?? 0] as [String: Any] },
                 "changes": figures.filamentChanges ?? 0, "purged": figures.wastedGrams ?? 0, "changeSeconds": figures.changeSeconds ?? 0,
-                "warning": figures.warning, "areCurrent": state.sliceIsCurrent, "shown": figures.figures(in: state.units),
+                "warning": figures.warning, "areCurrent": state.sliceIsCurrent, "shown": figures.figuresText,
             ]
         }
         facts["bodies"] = state.bodies.map { ["label": $0.label, "colour": $0.colour ?? "", "slot": $0.slot] as [String: Any] }
@@ -339,7 +339,7 @@ final class AcceptanceRun {
             "triangles": state.mesh?.triangleCount ?? 0,
             "parameters": state.parameters.map { "\($0.name) \($0.value)" },
             "checks": state.checks.map { "\($0.name) \($0.status.rawValue)" },
-            "figures": state.sliceSummary?.figures(in: state.units) ?? "",
+            "figures": state.sliceSummary?.figuresText ?? "",
             "agentConversation": document.session.record.agentSessions[document.session.state.agent] ?? "",
         ]
     }

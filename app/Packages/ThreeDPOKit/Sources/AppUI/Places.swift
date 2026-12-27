@@ -14,12 +14,11 @@ struct SourcePlace: View {
     var body: some View { SourceSections(source: source, model: model) }
 }
 
-/// `Handoff/`: the print summary beyond the four figures, such as filament by filament. It
+/// `Handoff/`: the print summary beyond the figures, such as filament by filament. It
 /// adds rows to the Print section, below the figures.
 struct PrintSummaryPlace: View {
     let summary: SliceSummary
-    let units: DisplayUnits
-    var body: some View { FilamentRows(summary: summary, units: units) }
+    var body: some View { FilamentRows(summary: summary) }
 }
 
 /// `Handoff/`: what to do with the sliced file, including Send to Bambu Connect. It sits at

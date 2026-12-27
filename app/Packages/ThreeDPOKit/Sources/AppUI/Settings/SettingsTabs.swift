@@ -52,7 +52,7 @@ private struct GeneralSettings: View {
             }
             .pickerStyle(.radioGroup)
         } footer: {
-            Note("How sizes and filament lengths are shown and typed. Filament weight is in grams either way. The design itself does not change.")
+            Note("How sizes are shown and typed. Filament is in grams either way. The design itself does not change.")
         }
     }
 }

@@ -47,7 +47,6 @@ private struct IterationRow: View {
     let isCurrent: Bool
     let previous: Iteration?
     let state: DesignState
-    private var units: DisplayUnits { state.units }
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
@@ -73,7 +72,7 @@ private struct IterationRow: View {
                 }
                 .font(.caption)
                 Text(summary).font(.callout).lineLimit(2)
-                Text(iteration.outcome(in: units)).monospacedDigit().font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Text(iteration.outcome).monospacedDigit().font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 if let change { Text(change).monospacedDigit().font(.caption).foregroundStyle(.secondary) }
             }
             // The word says it too, so nothing is lost with full contrast.
@@ -83,7 +82,7 @@ private struct IterationRow: View {
         .help(summary)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(["Iteration \(number)", isCurrent ? "current" : nil, iteration.undone ? "undone" : nil,
-                             iteration.kept ? "kept" : nil, summary, iteration.spokenOutcome(in: units), change]
+                             iteration.kept ? "kept" : nil, summary, iteration.spokenOutcome, change]
             .compactMap { $0 }.joined(separator: ", "))
     }
 
@@ -108,15 +107,15 @@ private struct IterationRow: View {
 
 extension Iteration {
     /// The print figures, or why there are none.
-    func outcome(in units: DisplayUnits) -> String {
+    var outcome: String {
         guard let metrics else { return "Did not build" }
-        return metrics.slice?.figures(in: units) ?? (metrics.checks.failOnlyOnSize ? "Too big for the printer" : checksFailed ? "Checks failed" : "Not sliced")
+        return metrics.slice?.figuresText ?? (metrics.checks.failOnlyOnSize ? "Too big for the printer" : checksFailed ? "Checks failed" : "Not sliced")
     }
 
     /// The same for VoiceOver, with what only the mark beside it shows.
-    func spokenOutcome(in units: DisplayUnits) -> String {
+    var spokenOutcome: String {
         let hasWarning = !checksFailed && metrics?.checks.contains { $0.status != .ok } == true
-        return outcome(in: units) + (hasWarning ? ", passed with a warning" : "")
+        return outcome + (hasWarning ? ", passed with a warning" : "")
     }
 }
 

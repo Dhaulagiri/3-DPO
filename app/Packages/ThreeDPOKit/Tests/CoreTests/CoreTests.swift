@@ -390,19 +390,16 @@ import Testing
         #expect(DisplayUnits.metric.millimetres(typed: "2,5 mm", locale: Locale(identifier: "de_DE")) == 2.5)
     }
 
-    @Test func filamentLengthIsFeetOrMetresAndAreasAndVolumesFollow() {
-        #expect(DisplayUnits.imperial.filamentLengthText(metres: 11.93, locale: english) == "39.1 ft")
-        #expect(DisplayUnits.metric.filamentLengthText(metres: 11.93, locale: english) == "11.93 m")
+    @Test func areasAndVolumesFollowTheUnits() {
         #expect(DisplayUnits.imperial.areaText(squareMillimetres: 1500, locale: english) == "2.33 sq in")
         #expect(DisplayUnits.imperial.volumeText(cubicMillimetres: 20_000, locale: english) == "1.22 cu in")
         #expect(DisplayUnits.metric.volumeText(cubicMillimetres: 20_000, locale: english) == "20,000 mm³")
     }
 
-    @Test func theStatusLineGivesThePrintInTheUsersUnits() {
+    @Test func theStatusLineGivesTheTimeAndTheFilamentInGrams() {
         let slice = SliceSummary(seconds: 49 * 60, grams: 36.2, metres: 11.93, layers: 125, presets: SlicePresets(machine: "m", process: "p", plate: "b"))
-        #expect(Activity(.idle, "Sliced", figures: slice).line(in: .imperial) == "Sliced · 49 min · 36.2 g · 39.1 ft")
-        #expect(Activity(.idle, "Sliced", figures: slice).line(in: .metric) == "Sliced · 49 min · 36.2 g · 11.93 m")
-        #expect(Activity(.agentWorking, "Claude is writing…").line(in: .imperial) == "Claude is writing…")
+        #expect(Activity(.idle, "Sliced", figures: slice).line == "Sliced · 49 min · 36.2 g")
+        #expect(Activity(.agentWorking, "Claude is writing…").line == "Claude is writing…")
     }
 
     /// The toolkit's own output, but for the last few lines, and what it should read as.

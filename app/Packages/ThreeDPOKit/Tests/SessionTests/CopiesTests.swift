@@ -25,7 +25,7 @@ import Testing
         #expect(bench.state.shownCopies == [[-46, 0], [-92, 0], [-138, 0]])
         #expect(await bench.engine.sliceRequests.last == SliceRequest(copies: 4))
         #expect(bench.state.sliceIsCurrent && bench.state.printFile?.summary.copies == 4)
-        #expect(bench.state.activity.line(in: .imperial).contains("· 4 copies"))
+        #expect(bench.state.activity.line.contains("· 4 copies"))
         #expect(try #require(bench.state.sliceSummary).grams > 3 * one.grams)
         #expect(bench.state.size == [40, 20, 10], "the size is of one")
         #expect(bench.iterations.count == 1 && bench.codeInWorkingFolder == code)

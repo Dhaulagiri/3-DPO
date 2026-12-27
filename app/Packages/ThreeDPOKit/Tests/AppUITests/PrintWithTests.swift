@@ -48,7 +48,7 @@ import Testing
         #expect(window.accessibleElements().contains { $0.role == "AXIncrementor" && $0.name == "How many of Lid" })
         #expect(window.surface?.others.map(\.offsets.count) == [2] && window.surface?.others.first?.colours == ["#2358C9"])
         #expect(window.surface?.accessibilityValue() as? String == "3.94 by 2.36 by 0.98 inches, 6 faces, with 2 of Lid beside it on the bed")
-        #expect(state.activity.line(in: .imperial).hasSuffix("· with 2 of Lid"))
+        #expect(state.activity.line.hasSuffix("· with 2 of Lid"))
 
         try await window.press("Remove Lid from This Print")
         #expect(window.actions.calls == [.removeFromPrint(Self.lid.id)])

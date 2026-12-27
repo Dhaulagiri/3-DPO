@@ -70,7 +70,7 @@ struct Announcer {
             switch now.activity.phase {
             case .failed: news.append(Announcement(text: now.activity.text))
             case .idle where now.activity.figures != nil:
-                news.append(Announcement(text: now.activity.line(in: state.units).replacing(" · ", with: ", ")))
+                news.append(Announcement(text: now.activity.line.replacing(" · ", with: ", ")))
             default: break
             }
         }

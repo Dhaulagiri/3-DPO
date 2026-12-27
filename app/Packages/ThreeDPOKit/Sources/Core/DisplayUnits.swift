@@ -281,16 +281,6 @@ public enum DisplayUnits: String, Codable, Sendable, CaseIterable {
         return nil
     }
 
-    // MARK: filament
-
-    /// How much filament a print pulls off the spool: "39.1 ft" or "11.93 m". Weight stays in
-    /// grams in both, because that is how a spool is sold and labelled.
-    public func filamentLengthText(metres: Double, locale: Locale = .current) -> String {
-        self == .imperial
-            ? "\((metres / 0.3048).formatted(.number.precision(.fractionLength(1)).locale(locale))) ft"
-            : "\(metres.formatted(.number.precision(.fractionLength(2)).locale(locale))) m"
-    }
-
     // MARK: the bed grid
 
     /// The side of one square of the bed grid, in millimetres: an inch, or 10 mm.
@@ -310,7 +300,7 @@ extension SliceSummary {
         return minutes >= 60 ? "\(minutes / 60) h \(minutes % 60) min" : "\(minutes) min"
     }
 
-    /// "36.2 g". Grams in both systems.
+    /// "36.2 g" of filament. Grams in both systems, because that is how a spool is sold.
     public var gramsText: String { String(format: "%.1f g", grams) }
 
     public var hasSupports: Bool { supports.map { $0 != .off } ?? false }
@@ -327,11 +317,10 @@ extension SliceSummary {
     /// "3 beds", when the figures are of several prints together.
     public var bedsText: String? { beds.flatMap { $0 > 1 ? "\($0) beds" : nil } }
 
-    /// The print in one line: "49 min · 36.2 g · 39.1 ft", and "· 4 copies" and "· with supports" if
-    /// it has them, so that it is plain why the figures went up.
-    public func figures(in units: DisplayUnits, locale: Locale = .current) -> String {
-        [timeText, gramsText, units.filamentLengthText(metres: metres, locale: locale), copiesText, othersText, bedsText, hasSupports ? "with supports" : nil]
-            .compactMap(\.self).joined(separator: " · ")
+    /// The print in one line: "49 min · 36.2 g", and "· 4 copies" and "· with supports" if it has
+    /// them, so that it is plain why the figures went up.
+    public var figuresText: String {
+        [timeText, gramsText, copiesText, othersText, bedsText, hasSupports ? "with supports" : nil].compactMap(\.self).joined(separator: " · ")
     }
 }
 

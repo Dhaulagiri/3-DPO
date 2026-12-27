@@ -13,7 +13,7 @@ final class MilestoneTests: ScriptedAppTestCase {
 
         step("1. New design from a prompt") {
             send("Make a block 40 x 20 x 10 mm with a 6 mm hole straight down through the middle.")
-            expect("Status: Sliced · 58 min · 4.0 g · 4.4 ft", within: 60)
+            expect("Status: Sliced · 58 min · 4.0 g", within: 60)
             expect("Overall size: 1.57 by 0.79 by 0.39 inches")
             expectChecksPassed()
         }
@@ -144,7 +144,7 @@ final class MilestoneTests: ScriptedAppTestCase {
             expect("Status: Sliced · 45 min · 3.0 g")
             reveal(button)
             button.click()
-            expect("Status: Sliced · 45 min · 3.7 g · 4.1 ft · with supports")
+            expect("Status: Sliced · 45 min · 3.7 g · with supports")
             XCTAssertTrue(button.waitForNonExistence(timeout: 10), "The button stayed.")
             expect(app.popUpButtons.matching(NSPredicate(format: "value == 'Tree'")).firstMatch, "Tree as the choice of supports")
             showConversation()
