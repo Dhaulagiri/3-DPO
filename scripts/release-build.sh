@@ -57,10 +57,17 @@ textutil -convert rtf -encoding UTF-8 -font Helvetica -fontsize 11 -output "$con
 
 step "updates"
 # Only a released app looks for updates: the list of releases is the newest GitHub release's, and
-# each update must be signed with the key whose public half is in scripts/release.
+# each update must be signed with the key whose public half is in scripts/release. So must the list
+# itself, which has to name this app: whoever can change what GitHub serves, without the key, can
+# then neither offer an update nor hold one back by leaving it off the list unnoticed. An update
+# is checked against the key before it is unpacked, which Sparkle asks for before it will check
+# the list.
 plist=$contents/Info.plist
 /usr/libexec/PlistBuddy -c "Add :SUFeedURL string https://github.com/Dhaulagiri/3-DPO/releases/latest/download/appcast.xml" "$plist"
 /usr/libexec/PlistBuddy -c "Add :SUPublicEDKey string $(cat "$repo/scripts/release/sparkle-public-key")" "$plist"
+/usr/libexec/PlistBuddy -c "Add :SUVerifyUpdateBeforeExtraction bool true" "$plist"
+/usr/libexec/PlistBuddy -c "Add :SURequireSignedFeed bool true" "$plist"
+/usr/libexec/PlistBuddy -c "Add :SURequireFeedBundleIdentifier bool true" "$plist"
 
 step "signing"
 # The compiler leaves a table for debuggers in each program, with the name of every source folder in

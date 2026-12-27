@@ -113,6 +113,10 @@ cp "$notes/notes.html" "$updates/3-DPO-$version.html"
 "$sparkle_bin/generate_appcast" --account 3-DPO --download-url-prefix "https://github.com/$github/releases/download/$tag/" \
     --embed-release-notes --maximum-versions 1 --maximum-deltas 1 -o "$updates/appcast.xml" "$updates"
 grep -q "sparkle:version=\"$build\"\|<sparkle:version>$build<" "$updates/appcast.xml" || fail "The list of releases does not have build $build."
+# The app takes no list that is not signed (release-build.sh), and generate_appcast signs one only
+# because the app says so. A list that went out unsigned would stop every installed copy updating.
+"$sparkle_bin/sign_update" --verify --account 3-DPO "$updates/appcast.xml" > /dev/null || fail "The list of releases is not signed with the key the app has."
+grep -q "<sparkle:bundleIdentifier>" "$updates/appcast.xml" || fail "The list of releases does not name the app."
 
 step "the source of the LGPL libraries"
 sources=$repo/app/build/release-sources
