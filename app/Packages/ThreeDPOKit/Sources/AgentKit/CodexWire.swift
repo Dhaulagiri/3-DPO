@@ -24,6 +24,11 @@ struct CodexWire: AgentWire {
         /// Handed over once Codex runs, in place of a sign-in made beforehand.
         var apiKey: APIKey?
         var clientVersion = "0.1"
+        /// The limits a conversation's commands run under, by the name `CodexHome` wrote them
+        /// under. Codex has to say it took them, or the conversation is not started. `nil` asks
+        /// for Codex's own `workspace-write` instead, which lets a command read the whole disk and
+        /// write to the Mac's temporary folders: only for playing back sessions recorded that way.
+        var limits: String? = CodexHome.limits
     }
 
     let agentName = "Codex"
@@ -162,8 +167,10 @@ struct CodexWire: AgentWire {
             "cwd": .string(options.workingFolder.path),
             // Commands run inside the working folder without asking; only a request to leave it
             // reaches the user, and it reaches the user, not Codex's own reviewer.
-            "sandbox": "workspace-write", "approvalPolicy": "on-request", "approvalsReviewer": "user",
+            "approvalPolicy": "on-request", "approvalsReviewer": "user",
         ]
+        // Naming a sandbox here would put it in place of the limits in Codex's home.
+        if options.limits == nil { parameters["sandbox"] = "workspace-write" }
         if let relay = options.toolRelay {
             var server: [String: JSONValue] = ["command": .string(relay.executable.path), "args": .array(relay.arguments.map(JSONValue.string))]
             if !relay.environment.isEmpty { server["env"] = .object(relay.environment.mapValues(JSONValue.string)) }
@@ -210,7 +217,13 @@ struct CodexWire: AgentWire {
         case .models:
             step = listed(result, error: error)
         case .thread:
-            if let id = result?["thread"]?["id"]?.stringValue {
+            if let limits = options.limits, error == nil, result?["activePermissionProfile"]?["id"]?.stringValue != limits {
+                // An older Codex does not know the limits and a newer one may read them otherwise.
+                // Either would run its commands under looser ones of its own.
+                step.start = .failed(AgentFailure(
+                    message: "Codex did not take the limits 3-DPO sets on what its commands may read and change, so it was not started. 3-DPO was written for Codex \(Self.testedWith), and the one on this Mac may be older or newer.",
+                    sessionEnded: true))
+            } else if let id = result?["thread"]?["id"]?.stringValue {
                 threadID = id
                 step.events.append(.sessionStarted(id: id, model: result?["model"]?.stringValue ?? result?["thread"]?["model"]?.stringValue ?? ""))
                 step.start = .ready

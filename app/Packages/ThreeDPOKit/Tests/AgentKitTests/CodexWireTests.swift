@@ -27,7 +27,8 @@ import Testing
         arguments: ["/recording/harness/mcp_tools.py", "/recording/codex/work", "block", "/recording/repo", "/recording/codex"])
 
     static func wire(resuming: Bool = false, tools: ToolRelayCommand? = recordedTools, toolTimeLimit: Duration? = nil) -> CodexWire {
-        CodexWire(.init(workingFolder: Replay.folder(.codex), resumeThreadID: resuming ? thread : nil, toolRelay: tools, toolTimeLimit: toolTimeLimit))
+        // The sessions were recorded before the app set limits of its own on Codex's commands.
+        CodexWire(.init(workingFolder: Replay.folder(.codex), resumeThreadID: resuming ? thread : nil, toolRelay: tools, toolTimeLimit: toolTimeLimit, limits: nil))
     }
 
     /// Plays a process's cases through one wire, as the session went.

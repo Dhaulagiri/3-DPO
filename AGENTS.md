@@ -31,7 +31,7 @@ Each of these is easy to break from inside one file, and most were broken more t
 |---|---|
 | A module imports only what the table in `docs/architecture.md` allows. | `ArchitectureTests/ImportTableTests.swift` |
 | Nothing in the views is animated, colored text is only a symbol's, and nothing opens with `DisclosureGroup`. | `ArchitectureTests/AccessibilityRulesTests.swift` |
-| Claude changes files without a card only in the design's working folder, never its own settings, reads no settings it finds, gets no flag that skips cards, and has no shell. Codex runs sandboxed in the working folder and asks the user to leave it. | `AgentKitTests/AgentPolicyTests.swift` |
+| Claude changes files without a card only in the design's working folder, never its own settings, reads no settings it finds, gets no flag that skips cards, and has no shell. Codex's commands read and change only the working folder and a temporary folder of their own, have no internet, and ask the user for anything more. Codex is not started unless it says it took those limits. | `AgentKitTests/AgentPolicyTests.swift` |
 | Only `ChildProcess` in Core starts a process or writes to one. Agents and workers are started, read and stopped the same way. | `ArchitectureTests/ProcessRulesTests.swift` |
 | A design's queued work changes the document only with the ticket its job was given, and none runs once the design is closed. | `SerialWork.Ticket` can be made only by the queue; `ArchitectureTests/QueuedWorkRulesTests.swift` |
 | No file is read as a mapping, and only `DesignPackage+Files.swift` touches a `FileWrapper`'s raw contents. | `ArchitectureTests/FileReadingRulesTests.swift` |

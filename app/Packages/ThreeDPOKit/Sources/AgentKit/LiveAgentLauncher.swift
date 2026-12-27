@@ -28,6 +28,9 @@ public struct LiveAgentLauncher: AgentLauncher {
         public var startTimeLimit = Duration.seconds(90)
         /// The environment the agents' own is made from. See `AgentEnvironment`.
         public var environment: [String: String]
+        /// The limits Codex's commands run under; see `CodexWire.Options.limits`. Not the app's to
+        /// change: `nil` is for tests that play back sessions recorded before there were any.
+        var codexLimits: String? = CodexHome.limits
 
         /// `environment` is the app's own unless a test says otherwise.
         public init(claude: URL?, codex: URL?, environment: [String: String] = ProcessInfo.processInfo.environment) {
@@ -126,19 +129,37 @@ public struct LiveAgentLauncher: AgentLauncher {
             throw AgentFailure(message: "Codex is not installed on this Mac.", sessionEnded: true)
         }
         let key = try configuration.key(.codex)
-        let home = key == nil ? CodexHome(folder: configuration.codexHome) : CodexHome(folder: configuration.codexKeyHome, access: .apiKey)
+        var home = key == nil ? CodexHome(folder: configuration.codexHome) : CodexHome(folder: configuration.codexKeyHome, access: .apiKey)
+        home.program = program
+        // A folder of its own for the temporary files of the commands Codex runs. The Mac's, which
+        // Codex would let them write to, is where the app keeps what its other windows' agents and
+        // tools are started from. zsh, which Codex runs every command in, keeps its own in `/tmp`
+        // unless told otherwise, and that is closed to it as well.
+        let temporary = FileManager.default.temporaryDirectory.appending(path: "3dpo-codex-\(UUID().uuidString)")
+        let added = ["CODEX_HOME": home.folder.path, "TMPDIR": temporary.path + "/", "TMPPREFIX": temporary.appending(path: "zsh").path]
         let command = LiveAgentSession.Command(
             executable: program,
             arguments: ["app-server"],
-            environment: AgentEnvironment.child(of: configuration.environment, program: program, adding: ["CODEX_HOME": home.folder.path]),
+            environment: AgentEnvironment.child(of: configuration.environment, program: program, adding: added),
             workingFolder: launch.workingFolder,
             key: key,
-            prepare: { try home.prepareToStart() },
+            prepare: { [home] in
+                try home.prepareToStart()
+                do {
+                    try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                } catch {
+                    throw AgentFailure(message: "A folder for Codex’s temporary files could not be made: \(error.localizedDescription)", sessionEnded: true)
+                }
+            },
             started: launch.agentStarted,
-            cleanUp: { home.removeLogin() })
+            cleanUp: { [home] in
+                home.removeLogin()
+                try? FileManager.default.removeItem(at: temporary)
+            })
         let wire = CodexWire(.init(
             workingFolder: launch.workingFolder, resumeThreadID: launch.resumeSessionID, model: launch.model,
-            returnsToDefaultModel: launch.returnsToDefaultModel, onModels: onModels, toolRelay: launch.toolRelay, toolTimeLimit: configuration.toolTimeLimit, apiKey: key))
+            returnsToDefaultModel: launch.returnsToDefaultModel, onModels: onModels, toolRelay: launch.toolRelay, toolTimeLimit: configuration.toolTimeLimit, apiKey: key,
+            limits: configuration.codexLimits))
         return LiveAgentSession(
             wire: wire, command: command, startTimeLimit: configuration.startTimeLimit, traffic: traffic(of: "codex", command))
     }

@@ -27,6 +27,9 @@ import Testing
         var configuration = LiveAgentLauncher.Configuration(claude: standIn.program, codex: standIn.program, environment: environment)
         configuration.codexHome = ours
         configuration.codexKeyHome = standIn.folder.appending(path: "our-codex-with-key")
+        // The stand-in answers as Codex did when the sessions were recorded, which was before the
+        // app set limits of its own. `AgentPolicyTests` has what Codex answers with them.
+        configuration.codexLimits = nil
         return LiveAgentLauncher(configuration)
     }
 
@@ -46,7 +49,7 @@ import Testing
             outcome = try await LiveReplay.drive(session, standIn, reference: ClaudeWire(workingFolder: standIn.work, resume: resuming), events: &events)
         case .codex:
             let wire = CodexWire(.init(
-                workingFolder: standIn.work, resumeThreadID: resuming, toolRelay: tools, toolTimeLimit: launcher.configuration.toolTimeLimit))
+                workingFolder: standIn.work, resumeThreadID: resuming, toolRelay: tools, toolTimeLimit: launcher.configuration.toolTimeLimit, limits: nil))
             outcome = try await LiveReplay.drive(session, standIn, reference: wire, events: &events)
         }
         await session.close()
@@ -211,7 +214,12 @@ import Testing
         #expect(environment.keys.filter { $0.hasPrefix("CODEX") } == ["CODEX_HOME"])
         // what it found there when it started
         #expect(started["files"]?["login"] == "a file")
-        #expect(started["files"]?["settings"]?.stringValue == CodexHome.settings(for: .signIn))
+        #expect(started["files"]?["settings"]?.stringValue == CodexHome.settings(for: .signIn, program: standIn.program))
+        // a folder of its own for temporary files, there before it starts and gone when it has ended
+        let temporary = try #require(environment["TMPDIR"]?.stringValue)
+        #expect(temporary.hasPrefix(FileManager.default.temporaryDirectory.appending(path: "3dpo-codex-").path) && temporary.hasSuffix("/"))
+        #expect(environment["TMPPREFIX"]?.stringValue == temporary + "zsh")
+        #expect(!FileManager.default.fileExists(atPath: temporary))
         // and the limit on a tool call went with the tool server
         let thread = try #require(try standIn.received().first { $0["method"] == "thread/start" })
         #expect(thread["params"]?["config"]?["mcp_servers"]?["3dpo"]?["tool_timeout_sec"] == 1200)
@@ -238,7 +246,7 @@ import Testing
         launcher.configuration.environment[TrafficLog.variable] = folder.path
         let session = try launcher.makeSession(Self.launch(standIn))
         var events = session.events.makeAsyncIterator()
-        let wire = CodexWire(.init(workingFolder: standIn.work, toolRelay: Self.tools, toolTimeLimit: launcher.configuration.toolTimeLimit))
+        let wire = CodexWire(.init(workingFolder: standIn.work, toolRelay: Self.tools, toolTimeLimit: launcher.configuration.toolTimeLimit, limits: nil))
         _ = try await LiveReplay.drive(session, standIn, reference: wire, events: &events)
         await session.close()
         while await events.next() != nil {}

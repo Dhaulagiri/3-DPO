@@ -59,13 +59,68 @@ import Testing
         for shell in ["Bash", "Monitor"] { #expect(refused.contains(shell), "\(shell) would show the user a command to judge") }
     }
 
-    @Test func codexAsksTheUserBeforeLeavingTheWorkingFolder() throws {
-        var wire = CodexWire(.init(workingFolder: Self.folder))
+    /// Starts a Codex wire and returns what it asks Codex to start a conversation with.
+    static func codexStart(_ wire: inout CodexWire) throws -> JSONValue {
         let initialize = try #require(wire.open().messages.first?["id"]?.intValue)
         let answer = try JSONValue.object(["id": .number(Double(initialize)), "result": [:]]).data()
-        let start = try #require(wire.receive(answer).messages.first { $0["method"] == "thread/start" })
-        #expect(start["params"]?["sandbox"] == "workspace-write")
+        return try #require(wire.receive(answer).messages.first { $0["method"] == "thread/start" })
+    }
+
+    @Test func codexAsksTheUserBeforeLeavingTheWorkingFolder() throws {
+        var wire = CodexWire(.init(workingFolder: Self.folder))
+        let start = try Self.codexStart(&wire)
+        #expect(start["params"]?["cwd"] == "/nowhere/work")
         #expect(start["params"]?["approvalPolicy"] == "on-request")
         #expect(start["params"]?["approvalsReviewer"] == "user")
+        // A sandbox named here would take the place of the limits in Codex's home, and Codex's own
+        // `workspace-write` lets a command read the whole disk and write to the temporary folders.
+        #expect(start["params"]?["sandbox"] == nil)
+    }
+
+    /// The lines of one table of Codex's settings, as `key = value`.
+    static func table(_ name: String, in settings: String) -> [String: String] {
+        let lines = settings.split(separator: "\n").drop { $0 != "[\(name)]" }.dropFirst().prefix { !$0.hasPrefix("[") }
+        return Dictionary(uniqueKeysWithValues: lines.filter { !$0.hasPrefix("#") }.compactMap { line in
+            let parts = line.split(separator: " = ", maxSplits: 1).map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\"")) }
+            return parts.count == 2 ? (parts[0], parts[1]) : nil
+        })
+    }
+
+    @Test(arguments: [CodexHome.Access.signIn, .apiKey])
+    func codexCommandsReadAndChangeOnlyTheWorkingFolder(access: CodexHome.Access) {
+        let settings = CodexHome.settings(for: access, program: URL(filePath: "/somewhere/bin/codex"))
+        #expect(settings.contains("\ndefault_permissions = \"design\"\n"))
+        #expect(Self.table("permissions.design", in: settings)["extends"] == ":workspace", "the working folder is what Codex calls the workspace")
+        // The whole disk is closed, and what is opened again is listed here. A new line fails.
+        #expect(Self.table("permissions.design.filesystem", in: settings) == [
+            ":root": "deny", ":minimal": "read", ":tmpdir": "write", ":slash_tmp": "deny", "/somewhere/bin": "read",
+        ])
+        #expect(Self.table("permissions.design.network", in: settings) == ["enabled": "false"])
+        // Either of these would put Codex's older, looser sandbox in place of the limits.
+        for older in ["sandbox_mode", "sandbox_workspace_write"] { #expect(!settings.contains(older)) }
+    }
+
+    /// Codex says which limits a conversation got. An older Codex ignores the ones in its home and
+    /// a newer one may read them differently, and either would then run commands under its own.
+    @Test func codexIsNotStartedUnlessItTookTheLimits() throws {
+        func started(saying limits: JSONValue) throws -> WireStep {
+            var wire = CodexWire(.init(workingFolder: Self.folder))
+            let id = try #require(try Self.codexStart(&wire)["id"])
+            // As codex-cli 0.180.0 answers, in the parts the wire reads.
+            let answer: JSONValue = ["id": id, "result": ["thread": ["id": "t"], "model": "m", "activePermissionProfile": limits]]
+            return wire.receive(try answer.data())
+        }
+        let taken = try started(saying: ["id": "design", "extends": ":workspace"])
+        #expect(taken.start == .ready)
+        #expect(taken.events == [.sessionStarted(id: "t", model: "m")])
+        for other: JSONValue in [nil, ["id": ":workspace", "extends": nil], ["id": ":danger-full-access"]] {
+            let refused = try started(saying: other)
+            guard case .failed(let failure) = refused.start else {
+                Issue.record("Codex was started with the limits \(other)")
+                continue
+            }
+            #expect(failure.sessionEnded && failure.message.hasPrefix("Codex did not take the limits 3-DPO sets"))
+            #expect(refused.events.isEmpty)
+        }
     }
 }
