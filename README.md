@@ -8,9 +8,9 @@
 
 3-DPO is a Mac app for Bambu Lab printers. Describe what you need to Claude or Codex, or start from a picture. The app builds the design, lets you inspect and adjust it in 3D, then slices it and opens the file in Bambu Connect. You click Send there.
 
-![A bumblebee in yellow, black and cream, shown sliced up to layer 205 of 300 so that its infill can be seen, with the prime tower behind it, beside its print time, weight, print quality and measurements](docs/images/app-demo.png)
+![A bumblebee in yellow, black and cream, shown sliced up to layer 205 of 300 so that its infill can be seen, with the prime tower behind it, beside its print time, filament in grams, print quality and measurements](docs/images/app-demo.png)
 
-*The demo on the [project's page](https://3dpo.brianrunnells.com). The layers, time and weight come from a real slice for a Bambu Lab P2S.*
+*The demo on the [project's page](https://3dpo.brianrunnells.com). The layers, time and filament come from a real slice for a Bambu Lab P2S.*
 
 Claude or Codex writes each design as [build123d](https://build123d.readthedocs.io) code: a Python file you can read and edit. 3-DPO checks the geometry, slices it with Bambu Studio's engine in the background, and opens the result in Bambu Connect. You click Send there.
 
