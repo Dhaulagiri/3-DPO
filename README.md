@@ -116,4 +116,8 @@ The printer stays in normal cloud mode, so Bambu Handy keeps working. Bambu Conn
 
 ## Limits
 
-One bed holds one design, several copies of it, or several designs side by side, in up to as many filaments in all as the AMS has slots. An object too big for the bed can be cut into pieces that print separately, with `3dpo slice --split`. An imported model starts in one, and the agent can give pieces of it colors of their own. An imported project sliced with its designer's settings keeps the filaments its designer gave it, and each can be given another color. The slicer runs with its own settings folder under `.3dpo/`, so presets you customized inside Bambu Studio are not picked up; use `--set` or `printer.toml` instead.
+One bed holds one design, several copies of it, or several designs side by side, in up to as many filaments in all as the AMS has slots. An object too big for the bed can be cut into pieces that print separately, with `3dpo slice --split`. An imported model starts in one filament, and the agent can give pieces of it colors of their own. An imported project sliced with its designer's settings keeps the filaments its designer gave it, and each can be given another color. The slicer runs with its own settings folder under `.3dpo/`, so presets you customized inside Bambu Studio are not picked up; use `--set` or `printer.toml` instead.
+
+## Contributing
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to set up, check a change and send it. Report a security problem privately, as [SECURITY.md](SECURITY.md) describes.

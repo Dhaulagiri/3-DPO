@@ -1,0 +1,22 @@
+# Once a month, one pull request for each kind of dependency, so that the checks run a few times and
+# not once for every package. The tools in mise.toml and Sparkle in app/project.yml are not read by
+# Dependabot and are raised by hand.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule: { interval: monthly }
+    groups:
+      toolkit: { patterns: ["*"] }
+
+  - package-ecosystem: npm
+    directory: /site
+    schedule: { interval: monthly }
+    groups:
+      site: { patterns: ["*"] }
+
+  - package-ecosystem: github-actions
+    directories: ["/", "/.github/actions/bambu-studio"]
+    schedule: { interval: monthly }
+    groups:
+      actions: { patterns: ["*"] }
