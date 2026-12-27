@@ -471,7 +471,10 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
         if showsLayers { layers?.onStep(step) } else { stepFace(by: step) }
     }
 
+    /// While a pin is being placed the crosshair goes to the face, as it does for the bracket keys.
+    /// Choosing the face would put a pin on it, and the next step would start from the same face.
     func stepFace(by step: Int) {
+        guard pins.placing == nil else { return stepAim(by: step) }
         guard let faces = mesh?.pickableFaces, !faces.isEmpty else { return }
         let at = faces.firstIndex { $0.index == current }
         let next = at.map { ($0 + step + faces.count) % faces.count } ?? (step > 0 ? 0 : faces.count - 1)

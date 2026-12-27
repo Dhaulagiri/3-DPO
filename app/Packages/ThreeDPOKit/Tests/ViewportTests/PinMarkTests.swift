@@ -115,6 +115,18 @@ import TestSupport
         #expect(!SceneRenderer.facesAway(shown, from: surface.camera))
     }
 
+    /// Select Next Face in the menu, which reaches the view by this and not as a key.
+    @Test func steppingToAFaceWhilePlacingMovesTheCrosshairAndPlacesNothing() throws {
+        let (surface, heard) = try surface(box, [], placing: .new)
+        for _ in 0..<3 { surface.stepFace(by: 1) }
+        surface.stepFace(by: -1)
+        #expect(heard.placed.isEmpty && heard.picked.isEmpty)
+        #expect(Set(heard.aimed.compactMap { $0?.face }).count == 3)
+        #expect(heard.aimed[3] == heard.aimed[1])
+        surface.keyDown(with: try key("\r"))
+        #expect(heard.placed == [heard.aimed[3]])
+    }
+
     @Test func theCrosshairBeginsAtThePinThatIsMoved() throws {
         let (surface, _) = try surface(box, three, placing: .moving(2))
         surface.startAiming()
