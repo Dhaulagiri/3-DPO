@@ -44,7 +44,8 @@ Each of these is easy to break from inside one file, and most were broken more t
 
 `site/` is the public page at https://3dpo.brianrunnells.com, an Astro static site with its own exact-pinned `package.json`.
 
-- Check it with `cd site && pnpm install --frozen-lockfile && pnpm check && pnpm test && pnpm build`; output goes to `site/dist`.
+- Check it with `cd site && pnpm install --frozen-lockfile && pnpm check && pnpm build && pnpm test`; output goes to `site/dist`, and one test reads the pages there.
+- `site/vercel.json` has the headers every file is sent with. The pages have no script or handler written into them and load nothing from another site, and the headers refuse both, so a change that needs either changes that file as well.
 - Vercel hosts it: Root Directory `site`, Node from `site/.node-version`. Nothing deploys from a local machine.
 - It has its own design, but keeps the breadcrumb to brianrunnells.com, meets WCAG 2.2 AA, and is complete without JavaScript.
 - Describe only what already works.

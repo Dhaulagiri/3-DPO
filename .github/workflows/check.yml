@@ -73,5 +73,6 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
-      - run: pnpm test
+      # Built first: a test reads the pages as built, against the headers they are served with.
       - run: pnpm build
+      - run: pnpm test
