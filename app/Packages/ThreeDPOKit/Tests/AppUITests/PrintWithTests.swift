@@ -52,10 +52,9 @@ import Testing
 
         try await window.press("Remove Lid from This Print")
         #expect(window.actions.calls == [.removeFromPrint(Self.lid.id)])
-        #expect(words.contains("Print with Another Design…") && window.model.isEnabled(.printWith))
 
         func field() -> NSTextField? { window.views(NSTextField.self).first { $0.isEditable && $0.stringValue == "2" } }
-        #expect(field()?.isEnabled == true)
+        #expect(field()?.isEnabled == true && window.model.isEnabled(.printWith))
         state.isTurnRunning = true
         await window.settle()
         #expect(field()?.isEnabled == false && !window.model.isEnabled(.printWith))
@@ -76,7 +75,12 @@ import Testing
 
         state.adding = "Clip"
         await window.settle()
-        #expect(!said(window).contains("Print with Another Design…"), "one at a time")
+        #expect(!window.model.isEnabled(.printWith), "one at a time")
+    }
+
+    @Test func aDesignIsAddedFromTheMenuOnly() async {
+        let window = await TestWindow(DesignFixtures.tray(), layout: WindowLayout(segment: .design))
+        #expect(!said(window).contains(Command.printWith.title) && window.model.isEnabled(.printWith))
     }
 
     @Test func aSavedDesignDroppedOnThePartIsAddedToThePrint() async throws {

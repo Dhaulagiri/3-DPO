@@ -211,7 +211,8 @@ private struct CopiesRow: View {
     }
 }
 
-/// The other saved designs printed on the same bed, each with how many of it, and the way to add one.
+/// The other saved designs printed on the same bed, each with how many of it. Few prints need one, so
+/// it is added from the File menu or by dropping its file on the part, and nothing is here until then.
 /// They are copies kept in this document; this design stays the only one that is edited here.
 private struct PrintWithRows: View {
     let model: WindowModel
@@ -232,11 +233,6 @@ private struct PrintWithRows: View {
         }
         if let adding = state.adding {
             ProgressView("Adding “\(adding)”…").controlSize(.small)
-        } else {
-            Button(Command.printWith.title) { model.perform(.printWith) }
-                .disabled(!model.isEnabled(.printWith))
-                .help("Prints another saved design on the same bed, in the same print file. You can also drop its file on the part.")
-                .accessibilityIdentifier("button-print-with")
         }
         if let problem = state.addProblem {
             Label(problem, systemImage: "exclamationmark.triangle").font(.caption)

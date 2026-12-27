@@ -90,7 +90,7 @@ import Testing
         let window = await TestWindow(Self.shelf(), layout: WindowLayout(segment: .design)), model = window.model
         let words = Controls.words(in: window.window)
         for expected in ["Across the width, from the left", "Piece 3", "Print in One Piece"] { #expect(words.contains(expected), "\(expected)") }
-        #expect(!words.contains("Print with Another Design…"))
+        #expect(!model.isEnabled(.printWith))
 
         #expect(model.distance(of: model.state.split!.cuts[0]).map { ($0 * 100).rounded() } == 18667)
         model.moveCut(0, to: 180)

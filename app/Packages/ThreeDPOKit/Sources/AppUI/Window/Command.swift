@@ -53,7 +53,7 @@ enum Command: String, CaseIterable {
         case .keepShown: "Keep Iteration"
         case .resize: "Resize…"
         case .importModel: "Import Model…"
-        case .printWith: "Print with Another Design…"
+        case .printWith: "Add Design to This Print…"
         case .splitIntoPieces: "Split into Pieces"
         case .sendToBambuConnect: "Send to Bambu Connect"
         case .shareDesign, .shareWithoutHistory, .shareModel, .shareCADModel, .sharePrintFile: "\(sharedFile?.title ?? "")…"
