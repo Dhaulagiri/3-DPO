@@ -49,11 +49,17 @@ trap 'rm -rf "$logs"' EXIT
 began=$(date +%s)
 
 app_build() {
-    (cd app && xcodegen generate --quiet)
-    xcodebuild -project app/3-DPO.xcodeproj -scheme 3-DPO -derivedDataPath app/build \
-        -destination 'platform=macOS' build-for-testing -quiet
-    # Xcode has put the app it built on this Mac's lists, beside the one the owner uses.
-    scripts/unregister.sh
+    # `run` reads how this ends, and inside a test like that the shell does not stop at a command
+    # that fails, so each step's result is kept by hand. The last step's alone would say that a
+    # build that failed had passed.
+    built=0
+    (cd app && xcodegen generate --quiet) &&
+        xcodebuild -project app/3-DPO.xcodeproj -scheme 3-DPO -derivedDataPath app/build \
+            -destination 'platform=macOS' build-for-testing -quiet || built=$?
+    # Xcode has put the app it built on this Mac's lists, beside the one the owner uses. Also after
+    # a build that failed, which may have got as far as that.
+    scripts/unregister.sh || return
+    return "$built"
 }
 
 # The toolkit's tests need nothing from the Swift build, so they run while it is made. A file's
