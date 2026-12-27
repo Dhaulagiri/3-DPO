@@ -43,6 +43,25 @@ enum CommandRefusal: Equatable, Sendable, CaseIterable {
     }
 }
 
+/// The commands on a command line, for saying in plain words what it would do. What may run at all
+/// is `CommandRefusal`'s to say.
+public enum CommandWords {
+    private static let deepest = 4
+
+    /// Each command as its words without their quoting, in the order they run: what stands in
+    /// `$(…)` first, then the commands that `;`, `&&`, `|`, `&` and new lines keep apart. The lines
+    /// of a here-document are a command's input and are left out.
+    public static func commands(in command: String) -> [[String]] {
+        commands(in: command, depth: 0)
+    }
+
+    private static func commands(in command: String, depth: Int) -> [[String]] {
+        let line = ShellLine(command)
+        let inner = depth < deepest ? line.substitutions.flatMap { commands(in: $0, depth: depth + 1) } : []
+        return inner + line.commands
+    }
+}
+
 /// Looks for a refused command in a command line and in whatever it wraps.
 private struct CommandReader {
     private static let deepest = 8

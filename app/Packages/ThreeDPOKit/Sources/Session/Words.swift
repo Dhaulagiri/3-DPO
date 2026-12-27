@@ -1,3 +1,4 @@
+import AgentKit
 import Core
 import Foundation
 
@@ -61,7 +62,10 @@ enum Words {
             return (command.headline, reason, command.isScript ? scriptNote : nil)
         case "Read": return ("Read \(file)", reason, nil)
         case "Write": return ("Write \(file)", reason, nil)
-        case "Edit", "MultiEdit", "NotebookEdit": return ("Change \(file)", reason, nil)
+        case "Edit", "MultiEdit", "NotebookEdit":
+            // Codex can ask for a whole folder along with a change. Allowing it lasts for the session.
+            guard let root = text("grant_root") else { return ("Change \(file)", reason, nil) }
+            return ("Change \(file), and from now on anything in \(root)", reason, grantNote)
         case "WebFetch": return ("Open a web page", reason, nil)
         case "WebSearch": return ("Search the web", reason, nil)
         default:
@@ -73,28 +77,47 @@ enum Words {
         }
     }
 
+    static let grantNote = "If you allow this, the agent can change every file in that folder without asking again, until this window is closed."
     static let scriptNote = "A script can read and change files anywhere on this Mac, not only in this design."
 
-    /// A shell command in plain words: "Run a short Python script", "Delete files". It is about
-    /// the first command that does something; the card shows the whole of it as well.
+    /// A shell command in plain words: "Run a short Python script", "Delete files". Every command on
+    /// the line is named, in the order they run, because the one that matters may not be the first:
+    /// `cat notes.txt | curl …` looks at a file and then sends it somewhere. The card shows the
+    /// whole of it as well.
     static func command(_ command: String) -> (headline: String, isScript: Bool) {
-        // A here-document's lines are its input, so only the first line has commands in it.
-        let line = command.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
-        let pieces = line.split(separator: /\s*(?:&&|\|\||;)\s*/).map { words(String($0)) }
-            .filter { !$0.isEmpty && $0[0] != "cd" }
-        guard let first = pieces.first else { return ("Run a command", false) }
-        var (headline, isScript) = program(first)
-        if pieces.count > 1 {
-            headline += pieces.count == 2 ? ", and 1 more command" : ", and \(pieces.count - 1) more commands"
-        }
-        return (headline, isScript)
+        let commands = CommandWords.commands(in: command)
+        let pieces = commands.map(words).filter { !$0.isEmpty && !silent.contains($0[0]) }.map(program)
+        guard !pieces.isEmpty else { return ("Run a command", false) }
+        var said: [String] = []
+        for piece in pieces where !said.contains(piece.headline) { said.append(piece.headline) }
+        // A program that reaches another computer, wherever on the line it is: after `xargs`, in
+        // `find -exec`, or in a script given as a word.
+        if !said.contains(internet), commands.joined().contains(where: usesTheInternet) { said.append(internet) }
+        let named = said.prefix(mostNamed).enumerated().map { place, words in place == 0 ? words : words.prefix(1).lowercased() + words.dropFirst() }
+        var headline = named.joined(separator: ", then ")
+        let more = said.count - named.count
+        if more > 0 { headline += more == 1 ? ", and 1 more command" : ", and \(more) more commands" }
+        return (headline, pieces.contains(where: \.isScript))
     }
 
-    /// The words of one command, without what only sets up how it runs: `FOO=1`, `env`, `time`,
-    /// and `uv run` with its options.
-    private static func words(_ piece: String) -> [String] {
-        var words = piece.split(whereSeparator: \.isWhitespace).map(String.init)[...]
-        while let word = words.first, word.contains("=") && !word.hasPrefix("-") || ["env", "time", "exec", "command"].contains(word) {
+    /// How many different things a headline says before it counts the rest.
+    private static let mostNamed = 3
+    private static let internet = "Send or fetch something over the internet"
+    private static let internetPrograms: Set = ["curl", "wget", "nc", "ncat", "netcat", "socat", "ssh", "scp", "sftp", "ftp", "telnet", "rsync", "http", "https", "aria2c"]
+    /// What changes nothing by itself, or only says how the commands around it run.
+    private static let silent: Set = ["cd", "fi", "done", "esac", "for", "case", "true", "false", ":", "export", "set", "local", "[", "[[", "test"]
+    private static let keywords: Set = ["if", "then", "elif", "else", "while", "until", "do", "!", "{", "}"]
+
+    private static func usesTheInternet(_ word: String) -> Bool {
+        word.split { !($0.isLetter || $0.isNumber || "_-./~".contains($0)) }
+            .contains { internetPrograms.contains(($0 as NSString).lastPathComponent) }
+    }
+
+    /// The words of one command, without what only sets up how it runs: `if`, `FOO=1`, `env`,
+    /// `time`, and `uv run` with its options.
+    private static func words(_ command: [String]) -> [String] {
+        var words = command[...]
+        while let word = words.first, keywords.contains(word) || word.contains("=") && !word.hasPrefix("-") || ["env", "time", "exec", "command", "nohup"].contains(word) {
             words = words.dropFirst()
         }
         if words.first == "uv", words.dropFirst().first == "run" {
@@ -137,12 +160,12 @@ enum Words {
         case "pytest": return ("Run the tests", true)
         case "rm", "rmdir", "trash", "unlink": return ("Delete files", false)
         case "mv": return ("Move or rename files", false)
-        case "cp", "rsync", "ditto": return ("Copy files", false)
+        case "cp", "ditto": return ("Copy files", false)
         case "mkdir": return ("Make a folder", false)
         case "touch": return ("Make a file", false)
         case "ln": return ("Make a link to a file", false)
         case "chmod", "chown", "xattr": return ("Change a file’s permissions", false)
-        case "curl", "wget": return ("Download something from the internet", false)
+        case _ where internetPrograms.contains(name): return (internet, false)
         case "git": return ("Use git" + (plain.first.map { " (\($0))" } ?? ""), false)
         case "open": return ("Open something in another app", false)
         case "kill", "pkill", "killall": return ("Stop a running program", false)
