@@ -67,8 +67,12 @@ public actor BambuCloud: BambuAccount {
     public func signOut() async {
         following?.cancel()
         following = nil
-        try? passes.remove()
-        tell(.signedOut)
+        do {
+            try passes.remove()
+            tell(.signedOut)
+        } catch {
+            tell(.unreachable("The Keychain did not remove this sign-in, so it is still on this Mac. Choose Sign Out again."))
+        }
     }
 
     public func follow(_ update: @escaping @MainActor @Sendable (BambuLink) -> Void) async {

@@ -192,11 +192,18 @@ final class FakeBroker: BrokerConnection, @unchecked Sendable {
 }
 
 struct MemoryPasses: PassStore {
-    final class Box: @unchecked Sendable { var pass: String? }
+    final class Box: @unchecked Sendable {
+        var pass: String?
+        var keeps = false
+    }
+    struct Kept: Error {}
     let box = Box()
     func pass() throws -> String? { box.pass }
     func save(_ pass: String) throws { box.pass = pass }
-    func remove() throws { box.pass = nil }
+    func remove() throws {
+        if box.keeps { throw Kept() }
+        box.pass = nil
+    }
 }
 
 @MainActor final class Links {
@@ -287,6 +294,21 @@ struct MemoryPasses: PassStore {
         #expect(await links.wait { $0 == .connecting })
         await cloud.signOut()
         #expect(try passes.pass() == nil)
+        #expect(await links.wait { $0 == .signedOut })
+    }
+
+    @Test @MainActor func aSignInTheKeychainKeepsIsNotCalledSignedOut() async throws {
+        let passes = MemoryPasses()
+        try passes.save("PASS")
+        passes.box.keeps = true
+        let cloud = BambuCloud(passes: passes, transport: FakeTransport(Self.printers), userAgent: "3-DPO/1.0", connect: { _, _ in FakeBroker() })
+        let links = Links()
+        await cloud.follow { links.seen.append($0) }
+        await cloud.signOut()
+        #expect(await links.wait { if case .unreachable(let words) = $0 { words.contains("Keychain") } else { false } })
+        #expect(!links.seen.contains(.signedOut))
+        passes.box.keeps = false
+        await cloud.signOut()
         #expect(await links.wait { $0 == .signedOut })
     }
 }
