@@ -151,6 +151,19 @@ func makeSurface(_ mesh: ViewportMesh?, size: NSSize = NSSize(width: 900, height
         }
     }
 
+    @Test func aMeshThatCannotBeDrawnIsKeptToSaySoAndTheNextOneIsShown() throws {
+        let surface = try makeSurface(box)
+        let large = MeshFixtures.box(size: [400, 200, 100])
+        surface.refuses = { $0 == large }
+        surface.take(large, fits: true)
+        #expect(surface.mesh == nil && surface.undrawn == large)
+        surface.take(box, fits: false)
+        #expect(surface.mesh == box && surface.undrawn == nil)
+        surface.take(large, fits: false)
+        surface.take(nil, fits: false)
+        #expect(surface.mesh == nil && surface.undrawn == nil, "with no mesh there is nothing to say")
+    }
+
     @Test func commandsBeforeThereIsAPartDoNothing() throws {
         let controller = ViewportController()
         controller.fit(); controller.zoomIn(); controller.nextFace()

@@ -178,8 +178,26 @@ final class ViewportSurface: MTKView, MTKViewDelegate {
         NSAccessibility.post(element: self, notification: .layoutChanged)
     }
 
+    /// A mesh the graphics processor had no room for. It is kept so that the view can say so, and so
+    /// that it is not tried again each time the view is updated.
+    private(set) var undrawn: ViewportMesh?
+    /// Stands in for a graphics processor that is out of room, in tests.
+    var refuses: ((ViewportMesh) -> Bool)?
+
+    /// Shows a mesh, or nothing if it cannot be drawn.
+    func take(_ mesh: ViewportMesh?, fits: Bool) {
+        do {
+            try show(mesh, fits: fits)
+            undrawn = nil
+        } catch {
+            try? show(nil, fits: false)
+            undrawn = mesh
+        }
+    }
+
     private func geometry(of mesh: ViewportMesh) throws -> MeshGeometry {
-        try MeshGeometry(mesh, copies: copies, others: others, layers: layerGeometry, gridSpacing: gridSpacing, device: renderer.device)
+        if refuses?(mesh) == true { throw ViewportError.outOfMemory }
+        return try MeshGeometry(mesh, copies: copies, others: others, layers: layerGeometry, gridSpacing: gridSpacing, device: renderer.device)
     }
 
     private func standCopies() {

@@ -30,6 +30,8 @@ public struct ViewportView<MenuContent: View>: View {
     private let onPick: (FacePick?) -> Void
     private let menu: ((FacePick?) -> MenuContent)?
     @Environment(\.colorScheme) private var colorScheme
+    /// The mesh is one the graphics processor has no room for.
+    @State private var cannotDraw = false
 
     /// - Parameters:
     ///   - shownWhole: A mesh that is fitted to the view when it replaces another, such as a
@@ -99,7 +101,13 @@ public struct ViewportView<MenuContent: View>: View {
     public var body: some View {
         switch SceneRenderer.shared {
         case .success(let renderer):
-            Representable(renderer: renderer, view: self, look: appearance ?? ViewportAppearance(colorScheme))
+            Representable(renderer: renderer, view: self, look: appearance ?? ViewportAppearance(colorScheme), cannotDraw: $cannotDraw)
+                .overlay {
+                    if cannotDraw {
+                        ContentUnavailableView("This Model Is Too Large to Draw", systemImage: "cube.transparent",
+                                               description: Text("It has more detail than this Mac’s graphics processor has room for. It can still be sliced and printed."))
+                    }
+                }
         case .failure:
             ContentUnavailableView("The 3D view needs a graphics processor", systemImage: "cube.transparent")
         }
@@ -109,6 +117,7 @@ public struct ViewportView<MenuContent: View>: View {
         let renderer: SceneRenderer
         let view: ViewportView
         let look: ViewportAppearance
+        @Binding var cannotDraw: Bool
 
         func makeNSView(context: Context) -> ViewportSurface { ViewportSurface(renderer: renderer) }
 
@@ -142,10 +151,12 @@ public struct ViewportView<MenuContent: View>: View {
             surface.layers = view.layers
             // Comparing meshes is cheap: the same mesh shares its bytes, and another one almost
             // always differs in length or in its header.
-            if surface.mesh != view.mesh {
-                let fits = view.mesh != nil && view.mesh == view.shownWhole
-                do { try surface.show(view.mesh, fits: fits) } catch { try? surface.show(nil, fits: false) }
+            if (surface.mesh ?? surface.undrawn) != view.mesh {
+                surface.take(view.mesh, fits: view.mesh != nil && view.mesh == view.shownWhole)
             }
+            // Not while the view is being updated, which is now.
+            let isUndrawn = surface.undrawn != nil
+            if isUndrawn != cannotDraw { Task { @MainActor in cannotDraw = isUndrawn } }
         }
     }
 }
