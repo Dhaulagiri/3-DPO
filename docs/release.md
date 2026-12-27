@@ -40,11 +40,19 @@ The app is notarized first and its ticket stapled to it, so a copy taken out of 
 A release is made on the owner's Mac, which has the keys, from `main` with nothing changed:
 
 ```sh
-scripts/release.sh            # or scripts/release.sh 1.4.0 to choose the version
+scripts/release.sh
 scripts/release.sh --publish
 ```
 
-The first command gathers the notes in `changes/` (`changes/README.md` says how one is written), adds them to `CHANGELOG.md`, and suggests the version from them: a `major` note raises the first number, a `feature` the second, and only fixes the third. It raises the build number by one, commits both into `app/project.yml` as "3-DPO <version>", builds, signs and notarizes, and makes a draft release on GitHub. Nobody but the repository's owner sees a draft. Try its disk image, then publish it with the second command, which pushes the commit to `main`, tags it `v<version>` and publishes the draft. If the first command stops on the way, the release commit is only on this Mac, and the script says how to take it away. If the second stops, run it again: it carries on from what is already pushed and tagged.
+The first command gathers the notes in `changes/` (`changes/README.md` says how one is written), and adds them to `CHANGELOG.md`. It takes the day's date as the version, raises the build number by one, commits both into `app/project.yml` as "3-DPO <version>", builds, signs and notarizes, and makes a draft release on GitHub. Nobody but the repository's owner sees a draft. Try its disk image, then publish it with the second command, which pushes the commit to `main`, tags it `v<version>` and publishes the draft. If the first command stops on the way, the release commit is only on this Mac, and the script says how to take it away. If the second stops, run it again: it carries on from what is already pushed and tagged.
+
+A release has three marks:
+
+- **The version** is the date it was made ready, such as `2026.12.27`, with no zeros in front (`2027.1.5`). A second release that day is `2026.12.27.1`. The first release, 0.1.0, came before this.
+- **The build number** goes up by one with each release. Sparkle compares it, and nothing else, to tell which release is newer.
+- **The commit** is written into the app by `scripts/release-build.sh`, and the About window shows it after the version: "Version 2026.12.27 (c707d3d)".
+
+Whether an app can open a design saved by a newer one is not told from the version but from `PackageLayout.revision`.
 
 The app finds updates with [Sparkle](https://sparkle-project.org) 2.11.1, which is in `app/project.yml` and only in the app target. Only a released app has the Info.plist entries it needs, which `scripts/release-build.sh` writes: the address of the list of releases, `appcast.xml` on the newest GitHub release, the public half of the key the updates are signed with (`scripts/release/sparkle-public-key`), and three that say what is checked. Without the first two, as in every other build and every launch with stand-ins, Sparkle does not start and Check for Updates… is greyed out. Sparkle asks the person on the second launch whether to look for updates by itself, about once a day, and installs one only when they agree.
 

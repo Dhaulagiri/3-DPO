@@ -1,15 +1,16 @@
 #!/bin/sh
 # Makes a release of the app, in two steps, so that a person sees it before anyone else can.
 #
-#   scripts/release.sh [<version>]    gets a release ready, as a draft on GitHub
-#   scripts/release.sh --publish      publishes the draft
+#   scripts/release.sh              gets a release ready, as a draft on GitHub
+#   scripts/release.sh --publish    publishes the draft
 #
 # The first step runs on main, up to date with GitHub and with nothing changed. It takes the notes
-# in changes/ (changes/README.md), suggests the version from them unless one is given, and commits
-# the new version and CHANGELOG.md. It builds, signs and notarizes the app (release-build.sh and
-# release-notarize.sh), writes the list of releases the installed apps read, with updates from the
-# last release that carry only what changed, and makes a draft GitHub release with the disk image,
-# those files and the source of the LGPL libraries. Nobody sees a draft but the repository's owner.
+# in changes/ (changes/README.md) and commits them to CHANGELOG.md with the new version, which is
+# the day's date: 2026.12.27, or 2026.12.27.1 for a second release that day. It builds, signs and
+# notarizes the app (release-build.sh and release-notarize.sh), writes the list of releases the
+# installed apps read, with updates from the last release that carry only what changed, and makes a
+# draft GitHub release with the disk image, those files and the source of the LGPL libraries.
+# Nobody sees a draft but the repository's owner.
 #
 # The second pushes the release commit to main, tags it and publishes the draft. From then on every
 # installed copy is offered the update.
@@ -56,7 +57,7 @@ case ${1:-} in
         echo "Published: https://github.com/$github/releases/tag/$tag"
         exit 0
         ;;
-    -*) sed -n '2,/^set/s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+    ?*) sed -n '2,/^set/s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
 esac
 
 step "before starting"
@@ -68,20 +69,19 @@ gh auth status > /dev/null 2>&1 || fail "gh is not signed in to GitHub."
 security find-identity -v -p codesigning | grep -q '"Developer ID Application: ' || fail "There is no Developer ID Application certificate in the keychain."
 xcrun notarytool history --keychain-profile "$profile" > /dev/null 2>&1 || fail "notarytool has no profile \"$profile\". See docs/release.md."
 
-previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2> /dev/null || true)
-current=$(setting MARKETING_VERSION)
-build=$(setting CURRENT_PROJECT_VERSION)
-if [ -z "$previous" ]; then
-    # The first release keeps the version and build the project has.
-    version=${1:-$current}
-else
-    version=${1:-$(python3 scripts/release/changes.py next "${previous#v}")}
-    build=$((build + 1))
-fi
-echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || fail "$version is not a version like 1.2.3."
+previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2> /dev/null) || fail "The last release's tag is not here. Run git fetch --tags."
+# Installed copies tell which release is newer by the build number alone; the date is for people.
+build=$(($(setting CURRENT_PROJECT_VERSION) + 1))
+# No zeros in front, as macOS reads each part as a number.
+today=$(date +%Y.%-m.%-d)
+version=$today
+again=0
+while git rev-parse -q --verify "refs/tags/v$version" > /dev/null; do
+    again=$((again + 1))
+    version=$today.$again
+done
 tag=v$version
-! git rev-parse -q --verify "refs/tags/$tag" > /dev/null || fail "$tag is already released."
-echo "Last release: ${previous:-none}. This one: $version, build $build."
+echo "Last release: $previous. This one: $version, build $build."
 
 step "the version and the changelog"
 notes=$repo/app/build/release-notes
@@ -109,7 +109,7 @@ rm -rf "$updates"
 mkdir -p "$updates"
 cp "$dmg" "$updates/"
 cp "$notes/notes.html" "$updates/3-DPO-$version.html"
-[ -z "$previous" ] || gh release download "$previous" --repo "$github" --pattern '*.dmg' --dir "$updates"
+gh release download "$previous" --repo "$github" --pattern '*.dmg' --dir "$updates"
 "$sparkle_bin/generate_appcast" --account 3-DPO --download-url-prefix "https://github.com/$github/releases/download/$tag/" \
     --embed-release-notes --maximum-versions 1 --maximum-deltas 1 -o "$updates/appcast.xml" "$updates"
 grep -q "sparkle:version=\"$build\"\|<sparkle:version>$build<" "$updates/appcast.xml" || fail "The list of releases does not have build $build."

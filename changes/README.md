@@ -13,8 +13,7 @@ Settings has a Bambu account section, where you can sign in and see the filament
 
 - `fix`: something that did not work now does.
 - `feature`: something new, or something that works differently.
-- `major`: a change that stops something that used to work, such as designs that older versions cannot open.
 
-Write the text for the people who use the app, in a sentence or two: what they will see, not how it was done. It is what the update window shows them.
+Write the text for the people who use the app, in a sentence or two: what they will see, not how it was done. If something that used to work no longer does, say so. It is what the update window shows them.
 
-`scripts/release.sh` gathers the notes into `CHANGELOG.md` and the release, suggests the version from the largest kind (`major`, then `feature`, then `fix`), and removes them. Changes to tests, scripts and the site need no note.
+`scripts/release.sh` gathers the notes into `CHANGELOG.md` and the release, and removes them. The version is the date of the release, whatever the notes say. Changes to tests, scripts and the site need no note.
