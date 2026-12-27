@@ -25,12 +25,27 @@ def _claim_stdout():
     return protocol
 
 
+def _claim_stdin():
+    """Keep standard input for requests; a design that reads it, with `input()` or otherwise, finds it at its end.
+
+    Left where it was, a design could take the next request off the stream, and whoever sent it would wait for an answer for good.
+    """
+    requests = os.fdopen(os.dup(0), "r", encoding="utf-8")
+    # A pipe nobody can write to, and not the null device: the app's sandbox lets the worker write there but not read.
+    ended, writer = os.pipe()
+    os.close(writer)
+    os.dup2(ended, 0)
+    os.close(ended)
+    return requests
+
+
 if __name__ == "__main__":
     # Serve as the module threedpo.worker, so that code which imports it gets this OPS and not a second one.
     out = _claim_stdout()  # first, because libraries print too as they are imported
+    requests = _claim_stdin()
     from threedpo.worker import main
 
-    sys.exit(main(out))
+    sys.exit(main(out, requests))
 
 import time
 
@@ -606,8 +621,8 @@ def _register_mesh_operations() -> None:
         mesh_worker.register(OPS, bed=_bed)
 
 
-def main(out) -> None:
-    """Serve until told to quit. `out` is where protocol lines go."""
+def main(out, requests) -> None:
+    """Serve until told to quit. `requests` is where the requests come from, a line each, and `out` is where protocol lines go."""
 
     def send(reply: dict) -> None:
         out.write(encode(reply) + "\n")
@@ -618,7 +633,7 @@ def main(out) -> None:
     # as long as rebuilding the cable clip and holds up the next request.
     gc.freeze()
     send({"ready": True, "import_seconds": IMPORT_SECONDS, "protocol": PROTOCOL})
-    for line in sys.stdin:
+    for line in requests:
         if not line.strip():
             continue
         reply = answer(line)

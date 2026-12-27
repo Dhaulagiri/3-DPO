@@ -193,6 +193,21 @@ def test_what_a_design_prints_does_not_reach_the_protocol_stream(session, projec
     assert live(session, script)["ok"]
 
 
+def test_a_design_that_reads_its_input_takes_no_request(project):
+    source = "import os, sys\nfrom build123d import *\nTAKEN = sys.stdin.readline() + os.read(0, 100).decode()\npart = Box(1 + len(TAKEN), 1, 1)\n"
+    script = write_design(project, "greedy", source)
+    running = Worker(project)
+    # All three are on their way before the design runs, as when the app does not wait between them.
+    requests = [{"id": 1, "op": "live", "design": str(script), "overrides": {}, "mesh_out": str(project / "live.pkvm")}, {"id": 2, "op": "params", "design": str(script)}, {"id": 3, "op": "params", "design": str(script)}]
+    running.send("\n".join(json.dumps(request) for request in requests))
+
+    replies = [json.loads(running.process.stdout.readline()) for _ in requests]
+
+    assert [reply["id"] for reply in replies] == [1, 2, 3]
+    assert replies[0]["ok"] and replies[0]["size"][0] == 1, "the design read nothing"
+    running.stop()
+
+
 @pytest.mark.parametrize(
     ("source", "error"),
     [

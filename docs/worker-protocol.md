@@ -48,6 +48,7 @@ The layers of a print are read by a third process, `threedpo.layers`, inside the
 - Every request has an integer `id` and an `op`. Every reply repeats the `id` and has `ok`.
 - The worker answers requests one at a time, in the order they arrive.
 - Standard output carries only protocol lines. Anything a design or a library prints is discarded, so it cannot corrupt the stream. Standard error is free text, and the client keeps its tail for error messages.
+- Standard input carries only requests. A design that reads it finds it at its end, so it cannot take a request off the stream.
 
 A reply to a request that worked:
 
