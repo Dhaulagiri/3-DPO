@@ -237,7 +237,7 @@ struct SplitReply: Decodable, Sendable {
     func layout(mesh: (String) throws -> ViewportMesh) throws -> SplitLayout {
         let isWhole = SplitChoice(cuts: cuts).isPossible && bounds.count == 2 && bounds.allSatisfy { $0.count == 3 }
             && (1...SplitChoice.mostPieces).contains(pieces.count) && pieces.map(\.number) == Array(1...pieces.count) && pegs.count <= SplitChoice.mostPieces
-            && (1...SplitChoice.mostPieces).contains(beds) && (pieces.map(\.bed) + pegs.map(\.bed)).allSatisfy { (1...beds).contains($0) }
+            && (1...SplitChoice.mostBeds).contains(beds) && (pieces.map(\.bed) + pegs.map(\.bed)).allSatisfy { (1...beds).contains($0) }
             && pieces.allSatisfy { $0.size.count == 3 && $0.place.count == 2 } && pegs.allSatisfy { $0.places.allSatisfy { $0.count == 2 } }
             && joints.allSatisfy { $0.pieces.count == 2 }
         guard isWhole else { throw EngineError.invalidReply("split: the pieces are not what the protocol says") }

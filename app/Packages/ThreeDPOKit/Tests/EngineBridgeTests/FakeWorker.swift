@@ -162,7 +162,7 @@ struct FakeWorker {
                         "pieces": [{**piece, "number": 1, "name": "left", "bed": 1, "place": [100, 120]},
                                    {**piece, "number": 7 if r["fit"] == "tight" else 2, "name": "right", "bed": 2, "place": [128, 128]}],
                         "pegs": [{"across": 8, "size": [8, 20, 8], "count": 2, "bed": 1, "places": [[60, 120], [60, 140]], "bodies": []}],
-                        "joints": [{"cut": 1, "pieces": [1, 2], "pegs": [8, 8]}], "beds": 2, "order": [], "problem": "", "notes": ["Mind the paint."]}
+                        "joints": [{"cut": 1, "pieces": [1, 2], "pegs": [8, 8]}], "beds": 25 if r.get("cuts") == [{"axis": "x", "at": 4.5}] else 2, "order": [], "problem": "", "notes": ["Mind the paint."]}
             if op == "slice":
                 if r.get("plate") == 9:
                     return fail("slice", "T65535: the slicer was probably run inside a sandbox")

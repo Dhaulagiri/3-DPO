@@ -26,6 +26,8 @@ public enum PegFit: String, Codable, Hashable, Sendable, CaseIterable {
 public struct SplitChoice: Codable, Hashable, Sendable {
     /// As the toolkit has them.
     public static let mostCuts = 12, mostPieces = 24
+    /// Each piece can take a bed of its own, and the pegs one more.
+    public static let mostBeds = 2 * mostPieces
     /// Two cuts are never closer than this, nor a cut to an end of the object, in millimetres.
     public static let least = 5.0
 

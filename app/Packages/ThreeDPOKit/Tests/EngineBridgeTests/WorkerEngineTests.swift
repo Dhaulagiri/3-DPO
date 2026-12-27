@@ -104,6 +104,7 @@ import Testing
             _ = try await engine.split(cuts: [SplitCut(.x, at: 3.5)], pegs: .normal)
             let requests = try fake.requests("split")
             #expect(requests[0]["cuts"] == nil && requests[0]["fit"] == "normal" && requests[1]["cuts"] == [["axis": "x", "at": 3.5]])
+            #expect(try await engine.split(cuts: [SplitCut(.x, at: 4.5)], pegs: .normal).beds == 25, "the most pieces, each on a bed, and one of pegs")
 
             await #expect(throws: EngineError.requestFailed(message: "SliceError: Cut 1 is within 5 mm of the end of the object.")) { try await engine.split(cuts: nil, pegs: .loose) }
             await #expect(throws: EngineError.invalidReply("split: the pieces are not what the protocol says")) { try await engine.split(cuts: nil, pegs: .tight) }
