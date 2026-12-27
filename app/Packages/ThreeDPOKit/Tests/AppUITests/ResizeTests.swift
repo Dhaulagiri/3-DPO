@@ -39,6 +39,18 @@ import Testing
         for nothing in ["", "abc", "0", "-2", "0%", "-50%", "%", "2 in%", "100%", "3.937", "100 mm"] { #expect(scale(nothing) == nil, "\(nothing)") }
     }
 
+    @Test func aLengthStaysTheSameLengthWhenTheUnitsChangeUnderIt() {
+        func retyped(_ text: String, from old: DisplayUnits = .imperial, to new: DisplayUnits = .metric) -> String {
+            ResizeForm.retyped(text, of: Self.size[0], from: old, to: new)
+        }
+        #expect(retyped("4") == "101.6" && retyped("1 1/2") == "38.1")
+        #expect(retyped("101.6", from: .metric, to: .imperial) == "4")
+        #expect(retyped(DisplayUnits.imperial.editableNumber(millimetres: Self.size[0])) == DisplayUnits.metric.editableNumber(millimetres: Self.size[0]), "what was shown is the side itself, not its rounding")
+        #expect(retyped("80 mm") == "80")
+        for kept in ["150%", " 62.5 % ", "", "abc"] { #expect(retyped(kept) == kept) }
+        #expect(ResizeForm.scale(typed: retyped("4"), for: .x, of: Self.size, in: .metric) == ResizeForm.scale(typed: "4", for: .x, of: Self.size, in: .imperial))
+    }
+
     @Test func eachSideIsAButtonThatAsksForItsLength() async throws {
         let window = await TestWindow(DesignFixtures.tray())
         let names = window.accessibleElements().filter { $0.role == "AXButton" }.map(\.name)

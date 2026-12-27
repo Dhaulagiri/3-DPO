@@ -135,6 +135,11 @@ struct ResizeForm: View {
             focused = true
         }
         .onChange(of: state.size) { model.resizing = nil }
+        .onChange(of: units) { old, new in
+            let wasAsked = asked == text
+            text = Self.retyped(text, of: size.count == 3 ? size[side.index] : nil, from: old, to: new)
+            if wasAsked { asked = text }
+        }
         .onChange(of: state.resizeProblem) { if let problem { model.say(model.spoken(problem)) } }
     }
 
@@ -157,6 +162,14 @@ struct ResizeForm: View {
     }
 
     /// What was typed, or `nil` if it is neither a length nor a percentage, or would change nothing.
+    /// What the field says once the units have changed under it: the same length, written in the
+    /// new ones. A bare number would otherwise be read as so many of the new unit. A percentage,
+    /// and anything that is not a length, is left as it was typed.
+    static func retyped(_ text: String, of shown: Double?, from old: DisplayUnits, to new: DisplayUnits) -> String {
+        guard DisplayUnits.factor(typed: text) == nil, let length = LengthField.millimetres(typed: text, in: old, shown: shown) else { return text }
+        return new.editableNumber(millimetres: length)
+    }
+
     static func scale(typed text: String, for side: SizeSide, of size: [Double], in units: DisplayUnits) -> MeshScale? {
         guard size.count == 3, let longest = size.max() else { return nil }
         let typed = DisplayUnits.factor(typed: text).map(MeshScale.factor)
