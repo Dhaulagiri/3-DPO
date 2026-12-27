@@ -23,12 +23,14 @@ struct FoldingSection<Content: View, Footer: View>: View {
         } header: {
             Button { model.fold(id, startsOpen: startsOpen, problem: problem) } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: isOpen ? "chevron.down" : "chevron.forward").imageScale(.small).foregroundStyle(.secondary)
+                    Image(systemName: isOpen ? "chevron.down" : "chevron.forward").imageScale(.small).foregroundStyle(Color.secondary)
                         .frame(width: 12)
-                    Text(title)
+                    Text(title).font(.headline).foregroundStyle(Color.primary)
                     Spacer(minLength: 8)
-                    if !isOpen, let summary { Text(summary).fontWeight(.regular).foregroundStyle(.secondary).lineLimit(1) }
+                    if !isOpen, let summary { Text(summary).foregroundStyle(Color.secondary).lineLimit(1) }
                 }
+                // Left to the form, headers with no rows between them come out in different sizes and grays.
+                .font(.body)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
