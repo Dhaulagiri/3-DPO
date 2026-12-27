@@ -18,7 +18,6 @@ import {
   startingTray,
 } from '../lib/tray';
 import {
-  filamentText,
   fromMm,
   gridSpacing,
   lengthNumber,
@@ -35,8 +34,7 @@ const title = [
 ];
 const figures = [
   ['Time', timeText(prints.tray.standard.seconds)],
-  ['Weight', `${prints.tray.standard.grams.toFixed(1)} g`],
-  ['Filament', filamentText(prints.tray.standard.metres, 'in')],
+  ['Filament', `${prints.tray.standard.grams.toFixed(1)} g`],
 ];
 
 const turns = [
@@ -687,7 +685,7 @@ const views = [
   }
   .figures {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(2, 1fr);
     margin-top: 6px;
     padding: 8px 0;
     border: 1px solid var(--rule);

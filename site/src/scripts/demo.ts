@@ -41,7 +41,6 @@ import {
   type Measurement,
 } from '../lib/tray.ts';
 import {
-  filamentText,
   fromMm,
   gridSpacing,
   lengthNumber,
@@ -170,10 +169,9 @@ function writeSliders() {
 
 function writeFigures() {
   const { printSource, printStale, reset } = part === 'tray' ? demo : toyCopy[part];
-  const { seconds, grams, metres } = prints[part][quality];
+  const { seconds, grams } = prints[part][quality];
   find('[data-figure="time"]').textContent = timeText(seconds);
-  find('[data-figure="weight"]').textContent = `${grams.toFixed(1)} g`;
-  find('[data-figure="filament"]').textContent = filamentText(metres, units);
+  find('[data-figure="filament"]').textContent = `${grams.toFixed(1)} g`;
   find('[data-print-source]').textContent = printSource(quality);
   find<HTMLInputElement>(`[name="quality"][value="${quality}"]`).checked = true;
   find('[data-quality-details]').textContent = qualityCopy.details(quality);

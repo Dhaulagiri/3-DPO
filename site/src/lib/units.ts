@@ -46,11 +46,6 @@ export const areaText = (mm2: number, units: Units) =>
 export const spokenArea = (mm2: number, units: Units) =>
   `${areaNumber(mm2, units)} square ${spokenUnit[units]}`;
 
-export const filamentText = (metres: number, units: Units) =>
-  units === 'in'
-    ? `${(metres / 0.3048).toFixed(1)} ft`
-    : `${metres.toFixed(2)} m`;
-
 export function timeText(seconds: number): string {
   const minutes = Math.round(seconds / 60);
   return minutes < 60
