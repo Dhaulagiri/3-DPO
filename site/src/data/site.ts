@@ -2,6 +2,8 @@
  * Copy for 3dpo.brianrunnells.com. What the app does is taken from the README
  * and `docs/`; keep it to things that already work.
  */
+import slices from './slices.json' with { type: 'json' };
+
 /** The site this one belongs to. */
 export const home = 'https://brianrunnells.com/';
 
@@ -20,6 +22,43 @@ export const page = {
     '3-DPO is a Mac app for Bambu Lab printers. Tell Claude or Codex what you need, or start from a picture. The app builds the design, lets you inspect and adjust it in 3D, then slices it and opens the file in Bambu Connect. You click Send there.',
 };
 
+export type PartName = 'tray' | 'dinosaur' | 'bee';
+
+/** The app's Print Quality, in its order. */
+export const qualityNames = ['draft', 'standard', 'fine', 'strong'] as const;
+export type Quality = (typeof qualityNames)[number];
+export type Print = { seconds: number; grams: number; metres: number; layers: number };
+
+/**
+ * From real slices, not estimates: `scripts/export_slices.py` slices the
+ * starting tray and both toys in each quality with `3dpo slice`, for a Bambu
+ * Lab P2S with a 0.4 mm nozzle and Bambu PLA Basic, without supports. They are
+ * true of those designs only: run it again if one changes.
+ */
+export const prints: Record<PartName, Record<Quality, Print>> = slices.prints;
+
+export const quality = {
+  label: 'Print Quality',
+  names: { draft: 'Draft', standard: 'Standard', fine: 'Fine', strong: 'Strong' },
+  /** "0.20 mm layers, 2 walls, 15% infill", in millimetres as in the app. */
+  details(name: Quality) {
+    const { layer, walls, infill } = slices.qualities[name];
+    return `${layer.toFixed(2)} mm layers, ${walls} walls, ${infill}% infill`;
+  },
+};
+
+/** The sliced print in the view, worded as in the app. */
+export const layerView = {
+  label: 'What the 3D view shows',
+  object: 'Object',
+  layers: 'Layers',
+  slider: 'Layer',
+  loading: 'Reading the layers…',
+  failed: 'The layers didn’t load. Try again in a moment.',
+  caption: 'These are the lines of filament from a real slice. Drag the slider to see the print at any layer.',
+  notSliced: 'The layers can be shown for a design that has been sliced',
+};
+
 export const demo = {
   promptLabel: 'Someone asks:',
   prompt: 'A small-parts tray, 4 × 2.5 × 1 in, with three compartments.',
@@ -27,22 +66,14 @@ export const demo = {
   viewLabel: '3D view of the part',
   hint: 'Drag to turn it. Click a face to select it.',
   touchHint: 'Drag it sideways to turn it. Tap a face to select it.',
-  keys: 'With the view focused: arrow keys turn, + and − zoom, [ and ] step through the faces, Esc clears.',
+  keys: 'With the view focused: arrow keys turn, + and − zoom, [ and ] step through the faces or the layers, Esc clears.',
   caption: 'The app works the same way: turn the part, pick a face, ask for a change.',
   noScript: 'Drawn to scale, from the measurements in the request.',
   noWebGL:
     '3D isn’t available in this browser, so this is a drawing. The sliders still work.',
-  /**
-   * From one real slice, not an estimate: the starting tray (4 × 2.5 × 1 in;
-   * walls, dividers and floor 0.08 in; corner radius 0.16 in) written as a
-   * build123d part.py, then `3dpo build` and `3dpo slice` on 24 December 2026.
-   * Bambu Lab P2S, 0.4 mm nozzle, "0.20mm Standard", Bambu PLA Basic, no
-   * supports. They are true of that tray only: slice again if it changes.
-   */
-  print: { seconds: 3094, grams: 38.9, metres: 12.83 },
-  printSource: 'From a real slice for a Bambu Lab P2S in PLA.',
+  printSource: () => 'From a real slice for a Bambu Lab P2S in PLA.',
   printStale:
-    'This page can’t run the slicer, so these time and filament figures are still for the starting tray.',
+    'This page can’t run the slicer, so it has the time, filament and layers of the starting tray only.',
   reset: 'Back to the starting tray',
 };
 
@@ -53,42 +84,29 @@ export const demo = {
  */
 export const printsInColour: boolean = true;
 
-/**
- * From a real slice, not an estimate: `designs/bumblebee/part.py` as it stands
- * (46.7 × 42.2 × 60 mm, 3 stripes), `3dpo slice` on 24 December 2026. Bambu Lab
- * P2S, 0.4 mm nozzle, "0.20mm Standard", Bambu PLA Basic in every color, no
- * supports, purging into the infill. Slice again if the design changes.
- */
-const beePrint = {
-  seconds: 5328,
-  grams: 37.3,
-  metres: 12.32,
-  /** What each filament uses, the waste included. */
-  filaments: [
-    { colour: 'yellow', grams: 19.3 },
-    { colour: 'black', grams: 11.1 },
-    { colour: 'cream', grams: 7.0 },
-  ],
-  changes: 23,
-  wasted: 18.8,
+/** The bumblebee's filaments, in the order of its slots. */
+export const filamentNames: Record<string, string> = {
+  '#F6B820': 'yellow',
+  '#1C1C1E': 'black',
+  '#FFF3D6': 'cream',
 };
-const [yellow, black, cream] = beePrint.filaments.map(
-  ({ colour, grams }) => `${grams.toFixed(1)}\u00a0g of ${colour}`,
-);
+/** What each filament uses, the waste included, and what the changes cost. */
+const beeSource = (chosen: Quality) => {
+  const { filaments, changes, wasted } = slices.prints.bee[chosen];
+  const [yellow, black, cream] = filaments.map(
+    ({ colour, grams }) => `${grams.toFixed(1)}\u00a0g of ${filamentNames[colour]}`,
+  );
+  return `From a real slice in three colors of PLA, with no supports: ${yellow}, ${black} and ${cream}. The printer changes filament ${changes} times; ${wasted.toFixed(1)}\u00a0g goes to purge waste.`;
+};
 
 /** What the page says about each toy while it is in the view. */
 export const toyCopy = {
   dinosaur: {
     prompt:
       'A chubby little dinosaur with three horns, about 2.7 in long. Nothing pointy, it’s for a kid.',
-    /**
-     * From a real slice, not an estimate: `designs/horned-dinosaur/part.py` as
-     * it stands (43 × 68 × 43.6 mm, horns 12 mm), sliced as the bee was.
-     */
-    print: { seconds: 2267, grams: 17.9, metres: 5.91 },
-    printSource: 'From a real slice in one color of PLA, with no supports.',
+    printSource: () => 'From a real slice in one color of PLA, with no supports.',
     printStale:
-      'These figures are for the middle horn length. Change the horns here and the model updates, but the time and filament stay the same.',
+      'This page can’t run the slicer, so it has the time, filament and layers of the middle horn length only.',
     reset: 'Back to the middle horns',
     readOnly:
       'This page offers three horn lengths, built with the same tools as the app. In 3-DPO, you can change the measurements and rebuild the design on your Mac.',
@@ -99,10 +117,9 @@ export const toyCopy = {
   bee: {
     prompt:
       'A chubby bumblebee, about 2.4 in tall, sitting upright. Yellow and black stripes, with a cream collar and cream wings.',
-    print: beePrint,
-    printSource: `From a real slice in three colors of PLA, with no supports: ${yellow}, ${black} and ${cream}. The printer changes filament ${beePrint.changes} times; ${beePrint.wasted}\u00a0g goes to purge waste.`,
+    printSource: beeSource,
     printStale:
-      'These figures are for the three-stripe bee. Change the stripe count here and the model updates, but the time and filament stay the same.',
+      'This page can’t run the slicer, so it has the time, filament and layers of the three-stripe bee only.',
     reset: 'Back to three stripes',
     readOnly:
       'Try two, three or four stripes here. Each version uses the same tools as the app. In 3-DPO, you can change the measurements and rebuild the design on your Mac.',
@@ -120,6 +137,7 @@ export const requests = {
   steps: {
     edit: ['Read part.py', 'Edited part.py', 'Built the part and ran the checks'],
     make: ['Wrote part.py', 'Built the part and ran the checks'],
+    strong: ['Set Print Quality to Strong for this design'],
   },
   answers: {
     dividers: (now: string, before: string) =>
@@ -140,11 +158,13 @@ export const requests = {
     fewestStripes: 'That’s the fewest stripes on this page.',
     longest: 'That’s the longest horn length on this page.',
     shortest: 'That’s the shortest horn length on this page.',
+    strong: (walls: [now: number, before: number], infill: [now: number, before: number]) =>
+      `I set Print Quality to Strong, because a toy gets dropped. It prints ${walls[0]} walls instead of ${walls[1]} and ${infill[0]}% infill instead of ${infill[1]}%. The shape is the same.`,
+    alreadyStrong: 'Print Quality is already Strong, which has the most walls and infill.',
     failed: 'That one didn’t load. Try it again in a moment.',
   },
 };
 
-type PartName = 'tray' | 'dinosaur' | 'bee';
 type Request = { id: string; part: PartName; text: string };
 
 /** Everything on the page that depends on `printsInColour`. */
@@ -159,8 +179,9 @@ export const colourCopy = (inColour: boolean) => {
     { id: 'dinosaur', part: 'tray', text: 'Can you make a dinosaur? With horns!' },
     { id: 'bigger', part: 'dinosaur', text: 'Give it bigger horns' },
     { id: 'smaller', part: 'dinosaur', text: 'Make the horns shorter' },
+    { id: 'strong', part: 'dinosaur', text: 'It’s for a kid, so make it stronger' },
   ];
-  if (!inColour) return { parts, asks, limit: 'It prints one object in one filament at a time.' };
+  if (!inColour) return { parts, asks, limit: 'Everything on the bed is printed in one filament.' };
   return {
     parts: [...parts, ['bee', 'Bumblebee'] as [PartName, string]],
     asks: [
@@ -169,7 +190,7 @@ export const colourCopy = (inColour: boolean) => {
       { id: 'more-stripes', part: 'bee', text: 'Add another stripe' },
       { id: 'fewer-stripes', part: 'bee', text: 'Use one less stripe' },
     ] as Request[],
-    limit: 'It prints one object at a time, in up to four colors if your printer has an AMS.',
+    limit: 'Everything on the bed can use up to four colors between them, if your printer has an AMS.',
   };
 };
 export const shown = colourCopy(printsInColour);
@@ -193,7 +214,7 @@ export const pictures = {
   kinds: [
     {
       name: 'A logo or a drawing',
-      body: 'The app traces the outline, so the part keeps the shape you drew. Ask for a keychain, a sign, a stamp or a cookie cutter.',
+      body: 'The app traces the outline, so the part keeps the shape you drew. An SVG keeps its exact curves and corners. Ask for a keychain, a sign, a stamp or a cookie cutter.',
     },
     {
       name: 'A photo of an object',
@@ -202,6 +223,37 @@ export const pictures = {
     {
       name: 'A sketch with sizes on it',
       body: 'Write the measurements on the drawing, and Claude or Codex can work from them.',
+    },
+  ],
+};
+
+/** What the app does that the demo cannot show. */
+export const more = {
+  heading: 'Also in the app',
+  items: [
+    {
+      name: 'Ready-made designs',
+      body: 'Start from a parts tray, a wall hook, a cable clip, a name tag or a box with a lid. Change the sizes and print it, without asking Claude or Codex.',
+    },
+    {
+      name: 'More on one bed',
+      body: 'Print several copies at once, or add other saved designs beside this one. The time and filament are for everything on the bed.',
+    },
+    {
+      name: 'Fit test pieces',
+      body: 'For parts that fit together, such as a lid on a box, print a small piece that tries five clearances. Pick the one that fits, and the design is set to it.',
+    },
+    {
+      name: 'Objects bigger than the printer',
+      body: '3-DPO can cut a large object into pieces that print separately, with loose pegs to line them up when you put them together.',
+    },
+    {
+      name: 'Resize by typing',
+      body: 'Click the width, depth or height and type a new length or a percentage. The other sides follow. It works for downloaded models too.',
+    },
+    {
+      name: 'Print notes',
+      body: 'After a print, write down how it came out, such as “lid too tight”. Claude and Codex use your notes the next time they design for that printer and nozzle.',
     },
   ],
 };
@@ -219,7 +271,7 @@ export const steps = {
     },
     {
       name: 'Check',
-      body: '3-DPO checks the geometry, then slices the design. You can see the print time and filament use before you send it.',
+      body: '3-DPO checks the geometry, then slices the design. You can choose a print quality, look through the print layer by layer, and see its time and filament use before you send it.',
     },
     {
       name: 'Send',
@@ -281,7 +333,7 @@ export const releaseCopy = (isReleased: boolean): Release =>
           {
             heading: 'Make your first design',
             steps: [
-              ['Choose File > New.'],
+              ['Choose File > New. To start without Claude or Codex, pick a ready-made design.'],
               ['Tell it what you need and include the measurements. Press Return.'],
               [
                 'Turn the design to look it over. Click a face to ask for a change, or edit a measurement in the Design tab.',

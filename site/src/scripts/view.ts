@@ -20,6 +20,7 @@ import {
   type Point,
   type ViewName,
 } from '../lib/camera.ts';
+import { boxOfPrint, type Layers } from '../lib/layers.ts';
 import { drawMarks } from '../lib/marks.ts';
 import { pick } from '../lib/pick.ts';
 import type { Solid } from '../lib/solid.ts';
@@ -30,6 +31,8 @@ export type View = {
   /** Shows a part. `fits` starts it from its front, or its corner if it has none. */
   show(solid: Solid, units: Units, fits?: boolean): void;
   select(face: string | undefined): void;
+  /** Shows a print of the part up to one of its layers, or the part again. */
+  showLayers(print: Layers | undefined, layer?: number): void;
   look(view: ViewName): void;
   fit(): void;
   turn(dx: number, dy: number): void;
@@ -40,6 +43,8 @@ type Options = {
   canvas: HTMLCanvasElement;
   marks: SVGElement;
   onPick(face: string | undefined): void;
+  /** The bracket keys, while layers are shown: so many on, or back. */
+  onStep(by: 1 | -1): void;
   /** `true` once a picture is on the canvas, `false` if WebGL lets go of it. */
   onLive(live: boolean): void;
 };
@@ -49,12 +54,12 @@ export const TURN = 15;
 export const TILT = 10;
 
 /** What floats over the edges of the view, and the marks beside the part. */
-const margins = (width: number) =>
+const margins = (width: number, hasLayers: boolean) =>
   width < 560
     ? { top: 66, right: 60, bottom: 140, left: 24 }
-    : { top: 64, right: 72, bottom: 136, left: 48 };
+    : { top: 64, right: 72, bottom: hasLayers ? 190 : 136, left: 48 };
 
-export function startView({ canvas, marks, onPick, onLive }: Options): View {
+export function startView({ canvas, marks, onPick, onStep, onLive }: Options): View {
   let renderer = createRenderer(canvas);
   let lens: Lens = { width: 0, height: 0, top: 0, right: 0, bottom: 0, left: 0 };
   let solid: Solid | undefined;
@@ -63,9 +68,14 @@ export function startView({ canvas, marks, onPick, onLive }: Options): View {
   /** Until the visitor zooms, the part is kept whole when the view's size changes. */
   let isFitted = true;
   let selected: string | undefined;
+  let print: Layers | undefined;
+  let layer = 0;
   let isOnScreen = false;
   let isLive = false;
   let frameAsked = 0;
+
+  /** All that there is to see: beside a print in colors stands its prime tower. */
+  const whole = ({ box }: Solid) => (print ? boxOfPrint(print, box) : box);
 
   function draw() {
     frameAsked = 0;
@@ -76,6 +86,7 @@ export function startView({ canvas, marks, onPick, onLive }: Options): View {
         lens,
         scale: Math.min(window.devicePixelRatio || 1, 2),
         selected,
+        layer,
       });
     } catch {
       setLive(false);
@@ -97,8 +108,8 @@ export function startView({ canvas, marks, onPick, onLive }: Options): View {
   function resize() {
     const { clientWidth: width, clientHeight: height } = canvas;
     if (!width || !height || (width === lens.width && height === lens.height)) return;
-    lens = { width, height, ...margins(width) };
-    if (solid && isFitted) camera = frame(camera, solid.box, lens);
+    lens = { width, height, ...margins(width, Boolean(print)) };
+    if (solid && isFitted) camera = frame(camera, whole(solid), lens);
     redraw();
   }
   new ResizeObserver(resize).observe(canvas);
@@ -118,6 +129,7 @@ export function startView({ canvas, marks, onPick, onLive }: Options): View {
     try {
       renderer = createRenderer(canvas);
       if (solid) renderer.show(solid, gridSpacing[units]);
+      renderer.showPrint(print);
       redraw();
     } catch {
       // The drawing is back in its place already.
@@ -135,9 +147,9 @@ export function startView({ canvas, marks, onPick, onLive }: Options): View {
         camera = openingView(solid, lens);
         isFitted = true;
       } else if (isFitted) {
-        camera = follow(camera, solid.box, lens);
+        camera = follow(camera, whole(solid), lens);
       } else {
-        camera = { ...camera, target: frame(camera, solid.box, lens).target };
+        camera = { ...camera, target: frame(camera, whole(solid), lens).target };
       }
       redraw();
     },
@@ -145,12 +157,27 @@ export function startView({ canvas, marks, onPick, onLive }: Options): View {
       selected = face;
       redraw();
     },
+    showLayers(next, nextLayer = 0) {
+      const isSwitched = Boolean(next) !== Boolean(print);
+      print = next;
+      layer = nextLayer;
+      try {
+        renderer.showPrint(print);
+      } catch {
+        return setLive(false);
+      }
+      if (isSwitched) {
+        lens = { ...lens, ...margins(lens.width, Boolean(print)) };
+        if (solid && isFitted) camera = frame(camera, whole(solid), lens);
+      }
+      redraw();
+    },
     look(name) {
       camera = look(camera, name);
       view.fit();
     },
     fit() {
-      if (solid) camera = frame(camera, solid.box, lens);
+      if (solid) camera = frame(camera, whole(solid), lens);
       isFitted = true;
       redraw();
     },
@@ -207,7 +234,7 @@ export function startView({ canvas, marks, onPick, onLive }: Options): View {
     }
   });
   canvas.addEventListener('pointerup', (event) => {
-    if (!pressed.delete(event.pointerId) || isDragging || !start || !solid) return;
+    if (!pressed.delete(event.pointerId) || isDragging || !start || !solid || print) return;
     const { left, top } = canvas.getBoundingClientRect();
     const at = { x: event.clientX - left, y: event.clientY - top };
     onPick(pick(solid, camera, lens, at)?.id);
@@ -237,6 +264,7 @@ export function startView({ canvas, marks, onPick, onLive }: Options): View {
   canvas.addEventListener('gesturechange', onGesture);
 
   function stepFace(by: 1 | -1) {
+    if (print) return onStep(by);
     if (!solid) return;
     const { faces } = solid;
     const at = faces.findIndex(({ id }) => id === selected);

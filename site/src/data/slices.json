@@ -1,0 +1,169 @@
+{
+  "printer": "Bambu Lab P2S 0.4 nozzle",
+  "qualities": {
+    "draft": {
+      "layer": 0.24,
+      "walls": 2,
+      "infill": 10
+    },
+    "standard": {
+      "layer": 0.2,
+      "walls": 2,
+      "infill": 15
+    },
+    "fine": {
+      "layer": 0.12,
+      "walls": 2,
+      "infill": 15
+    },
+    "strong": {
+      "layer": 0.2,
+      "walls": 5,
+      "infill": 30
+    }
+  },
+  "prints": {
+    "tray": {
+      "draft": {
+        "seconds": 2954,
+        "grams": 40.3,
+        "metres": 13.28,
+        "layers": 106
+      },
+      "standard": {
+        "seconds": 3095,
+        "grams": 38.9,
+        "metres": 12.83,
+        "layers": 127
+      },
+      "fine": {
+        "seconds": 7326,
+        "grams": 37.7,
+        "metres": 12.43,
+        "layers": 211
+      },
+      "strong": {
+        "seconds": 3089,
+        "grams": 39.4,
+        "metres": 13.01,
+        "layers": 127
+      }
+    },
+    "dinosaur": {
+      "draft": {
+        "seconds": 1990,
+        "grams": 15.9,
+        "metres": 5.25,
+        "layers": 182
+      },
+      "standard": {
+        "seconds": 2263,
+        "grams": 17.9,
+        "metres": 5.91,
+        "layers": 218
+      },
+      "fine": {
+        "seconds": 5362,
+        "grams": 17.1,
+        "metres": 5.65,
+        "layers": 362
+      },
+      "strong": {
+        "seconds": 3277,
+        "grams": 31.3,
+        "metres": 10.32,
+        "layers": 218
+      }
+    },
+    "bee": {
+      "draft": {
+        "seconds": 4650,
+        "grams": 33.3,
+        "metres": 10.98,
+        "layers": 250,
+        "filaments": [
+          {
+            "colour": "#F6B820",
+            "grams": 17.1
+          },
+          {
+            "colour": "#1C1C1E",
+            "grams": 10.0
+          },
+          {
+            "colour": "#FFF3D6",
+            "grams": 6.2
+          }
+        ],
+        "changes": 21,
+        "wasted": 17.2
+      },
+      "standard": {
+        "seconds": 5333,
+        "grams": 37.3,
+        "metres": 12.32,
+        "layers": 300,
+        "filaments": [
+          {
+            "colour": "#F6B820",
+            "grams": 19.3
+          },
+          {
+            "colour": "#1C1C1E",
+            "grams": 11.1
+          },
+          {
+            "colour": "#FFF3D6",
+            "grams": 7.0
+          }
+        ],
+        "changes": 23,
+        "wasted": 18.8
+      },
+      "fine": {
+        "seconds": 11014,
+        "grams": 45.6,
+        "metres": 15.06,
+        "layers": 499,
+        "filaments": [
+          {
+            "colour": "#F6B820",
+            "grams": 24.9
+          },
+          {
+            "colour": "#1C1C1E",
+            "grams": 13.5
+          },
+          {
+            "colour": "#FFF3D6",
+            "grams": 7.2
+          }
+        ],
+        "changes": 35,
+        "wasted": 27.8
+      },
+      "strong": {
+        "seconds": 6232,
+        "grams": 51.4,
+        "metres": 16.94,
+        "layers": 300,
+        "filaments": [
+          {
+            "colour": "#F6B820",
+            "grams": 25.6
+          },
+          {
+            "colour": "#1C1C1E",
+            "grams": 14.9
+          },
+          {
+            "colour": "#FFF3D6",
+            "grams": 10.8
+          }
+        ],
+        "changes": 23,
+        "wasted": 18.6
+      }
+    }
+  }
+}

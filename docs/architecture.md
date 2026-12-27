@@ -111,4 +111,5 @@ macOS asks for your password or Touch ID, perhaps twice. 3-DPO then opens and cl
 - `scripts/quicklook.sh` checks that the Finder can draw, preview and open a saved design.
 - `scripts/unregister.sh` takes a built copy of the app off the Mac's lists again.
 - `scripts/release.sh` makes a release: `scripts/release-build.sh` builds the app, `scripts/release-notarize.sh` has it notarized and puts it in a disk image, and Sparkle offers it to installed copies; see [release.md](release.md).
+- `site/scripts/export_slices.py` slices what the site's demo shows, in each print quality, and writes its figures and layers. Run it when one of those designs or the starting tray changes, or when slicing does.
 - `scripts/social-card.sh` draws the site's social card again from the home page. Run it when the heading, the introduction or the demo changes.

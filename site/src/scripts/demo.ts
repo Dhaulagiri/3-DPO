@@ -1,11 +1,19 @@
 /**
  * Makes the hero's parts adjustable. This file is small and comes with the
  * page: it keeps which part is shown, its measurements, the units and the
- * selected face, and writes everything that says something about them. The 3D
+ * selected face, the print quality and the layer on show, and writes everything
+ * that says something about them. The 3D
  * view is fetched later, and without it the sliders change the tray's flat
  * drawing instead. A toy is fetched when somebody picks it.
  */
 import { drawTray } from '../lib/drawing.ts';
+import {
+  layerChanges,
+  layerHeight,
+  layerTitle,
+  spokenLayer,
+  type Layers,
+} from '../lib/layers.ts';
 import {
   faceArea,
   faceChanges,
@@ -43,7 +51,17 @@ import {
   type Units,
 } from '../lib/units.ts';
 import type { ViewName } from '../lib/camera.ts';
-import { demo, shown, toyCopy } from '../data/site.ts';
+import {
+  demo,
+  filamentNames,
+  layerView,
+  prints,
+  quality as qualityCopy,
+  shown,
+  toyCopy,
+  type PartName,
+  type Quality,
+} from '../data/site.ts';
 import type { View } from './view.ts';
 
 const root = document.querySelector<HTMLElement>('[data-demo]')!;
@@ -53,17 +71,20 @@ const find = <T extends Element = HTMLElement>(selector: string) =>
 const canvas = find<HTMLCanvasElement>('[data-canvas]');
 const caption = find('[data-caption]');
 
-export type Part = 'tray' | ToyName;
 const shownToys = shown.parts.map(([name]) => name).filter((name) => name !== 'tray');
 
-let part: Part = 'tray';
+let part: PartName = 'tray';
 let tray = startingTray;
 /** Which build of each toy is in the view, or was last. */
 const chosen = { dinosaur: toys.dinosaur.choice.start, bee: toys.bee.choice.start };
 let units: Units = 'in';
+let quality: Quality = 'standard';
 let solid: Solid = buildTray(tray);
 let selected: string | undefined;
 let view: View | undefined;
+/** The print that is in the view in place of the part, and its last layer shown. */
+let print: Layers | undefined;
+let layer = 0;
 
 const labelOf = (name: string) =>
   part === 'tray' ? measurements[name as Measurement].label : toyLabel(part, name);
@@ -71,6 +92,9 @@ const describe = () =>
   part === 'tray'
     ? describeTray(tray, units)
     : toys[part].describe(sizeOfBox(solid.box), chosen[part], units);
+/** Only the parts as the page starts with them have been sliced. */
+const isSliced = () =>
+  part === 'tray' ? isStartingTray(tray) : chosen[part] === toys[part].choice.start;
 const selectedFace = () => solid.faces.find(({ id }) => id === selected);
 
 /** Tells a screen reader, politely, once things have stopped moving. */
@@ -84,7 +108,7 @@ function say(text: string) {
 
 function writeSelection() {
   const face = selectedFace();
-  find('[data-hint]').hidden = Boolean(face);
+  find('[data-hint]').hidden = Boolean(face || print);
   find('[data-selected]').hidden = !face;
   if (face) {
     find('[data-face-name]').textContent = faceName(face, units);
@@ -113,7 +137,7 @@ function select(id: string | undefined) {
 }
 
 /** Two parts can have a measurement of the same name. */
-const valueOf = (of: Part, name: string) =>
+const valueOf = (of: PartName, name: string) =>
   find(`[data-only="${of}"] [data-measurement="${name}"] [data-value]`);
 
 function writeSliders() {
@@ -145,22 +169,101 @@ function writeSliders() {
 }
 
 function writeFigures() {
-  const { print, printSource, printStale, reset } = part === 'tray' ? demo : toyCopy[part];
-  find('[data-figure="time"]').textContent = timeText(print.seconds);
-  find('[data-figure="weight"]').textContent = `${print.grams.toFixed(1)} g`;
-  find('[data-figure="filament"]').textContent = filamentText(print.metres, units);
-  find('[data-print-source]').textContent = printSource;
+  const { printSource, printStale, reset } = part === 'tray' ? demo : toyCopy[part];
+  const { seconds, grams, metres } = prints[part][quality];
+  find('[data-figure="time"]').textContent = timeText(seconds);
+  find('[data-figure="weight"]').textContent = `${grams.toFixed(1)} g`;
+  find('[data-figure="filament"]').textContent = filamentText(metres, units);
+  find('[data-print-source]').textContent = printSource(quality);
+  find<HTMLInputElement>(`[name="quality"][value="${quality}"]`).checked = true;
+  find('[data-quality-details]').textContent = qualityCopy.details(quality);
 
-  const isReal = part === 'tray' ? isStartingTray(tray) : chosen[part] === toys[part].choice.start;
+  const isReal = isSliced();
+  const layers = find<HTMLInputElement>('[name="shows"][value="layers"]');
+  layers.disabled = !isReal;
+  layers.parentElement!.title = isReal ? '' : layerView.notSliced;
   find('[data-print-real]').hidden = !isReal;
   find('[data-print-stale]').hidden = isReal;
   find('[data-stale-note]').textContent = printStale;
   find('[data-reset]').textContent = reset;
 }
 
+const filamentName = (colour: string) => filamentNames[colour] ?? 'another color';
+
+function writeLayers() {
+  root.toggleAttribute('data-print-shown', Boolean(print));
+  find('[data-layers]').hidden = !print;
+  find<HTMLInputElement>(`[name="shows"][value="${print ? 'layers' : 'object'}"]`).checked = true;
+  find('[data-description]').textContent = print
+    ? `The sliced print. ${spokenLayer(print, layer, units, filamentName)}.`
+    : describe();
+  if (!print) return;
+  find('[data-layer-title]').textContent = layerTitle(print, layer);
+  find('[data-layer-height]').textContent = layerHeight(print, layer, units);
+  find('[data-layer-changes]').textContent = layerChanges(print, layer, filamentName);
+  const slider = find<HTMLInputElement>('[name="layer"]');
+  slider.max = String(print.tops.length);
+  slider.value = String(layer + 1);
+  slider.setAttribute('aria-valuetext', spokenLayer(print, layer, units, filamentName));
+}
+
+/** Goes up when something else is to be shown, as layers may arrive after that. */
+let layersAsked = 0;
+
+function showObject() {
+  layersAsked++;
+  if (print) {
+    print = undefined;
+    view?.showLayers(undefined);
+    writeCaption();
+  }
+  writeLayers();
+  writeSelection();
+}
+
+/** Shows the print in place of the part, all of it at first. */
+async function showLayers() {
+  const mine = ++layersAsked;
+  caption.textContent = layerView.loading;
+  try {
+    const { loadLayers } = await import('./layers.ts');
+    const found = await loadLayers(part, quality);
+    if (mine !== layersAsked) return;
+    select(undefined);
+    print = found;
+    showLayer(print.tops.length - 1);
+    writeSelection();
+    writeCaption();
+    say(find('[data-description]').textContent!);
+  } catch {
+    if (mine !== layersAsked) return;
+    showObject();
+    caption.textContent = layerView.failed;
+    say(layerView.failed);
+  }
+}
+
+function showLayer(next: number) {
+  if (!print) return;
+  layer = Math.min(Math.max(next, 0), print.tops.length - 1);
+  view?.showLayers(print, layer);
+  writeLayers();
+}
+
+export function setQuality(next: Quality) {
+  quality = next;
+  writeFigures();
+  const { seconds, grams } = prints[part][quality];
+  say(
+    `${qualityCopy.details(quality)}.` +
+      (isSliced() ? ` ${timeText(seconds)}, ${grams.toFixed(1)} grams.` : ''),
+  );
+  if (print) showLayers();
+}
+export const currentQuality = () => quality;
+
 /** Everything that follows from the part, its measurements and the units. */
 function write(fits = false) {
-  find('[data-description]').textContent = describe();
   const { low, high } = solid.box;
   const sides = [...high.map((end, i) => end - low[i]), gridSpacing[units]];
   ['width', 'depth', 'height', 'grid'].forEach((name, i) => {
@@ -169,6 +272,7 @@ function write(fits = false) {
   writeSliders();
   writeFigures();
   writeSelection();
+  writeLayers();
   if (view) view.show(solid, units, fits);
   else drawFlat();
 }
@@ -180,6 +284,7 @@ function drawFlat() {
 
 /** Shows a solid that has just been built or fetched. */
 function show(next: Solid, fits = false) {
+  showObject(); // A design that has changed has not been sliced.
   solid = next;
   if (selected && (fits || !selectedFace())) {
     // Another part's face, or its compartment is gone.
@@ -204,7 +309,7 @@ export const currentTray = () => tray;
 export const currentUnits = () => units;
 
 /** Puts one of the parts in the view, from its front, or its corner if it has none. */
-function turnTo(next: Part) {
+function turnTo(next: PartName) {
   part = next;
   root.dataset.part = part;
   find<HTMLInputElement>(`[name="part"][value="${part}"]`).checked = true;
@@ -253,7 +358,9 @@ export const currentChoice = (toy: ToyName) => chosen[toy];
 
 function writeCaption() {
   const isLive = root.hasAttribute('data-live');
-  caption.textContent = (isLive ? caption.dataset.live : caption.dataset.flat)!;
+  caption.textContent = print
+    ? layerView.caption
+    : (isLive ? caption.dataset.live : caption.dataset.flat)!;
 }
 
 root.addEventListener('input', (event) => {
@@ -261,6 +368,17 @@ root.addEventListener('input', (event) => {
   if (name === 'units') {
     units = value as Units;
     write();
+  } else if (name === 'quality') {
+    setQuality(value as Quality);
+  } else if (name === 'shows') {
+    if (value === 'layers') showLayers();
+    else {
+      showObject();
+      writeCaption();
+      say(describe());
+    }
+  } else if (name === 'layer') {
+    showLayer(valueAsNumber - 1);
   } else if (name === 'part') {
     if (value === 'tray') showTray();
     else showToy(value as ToyName, chosen[value as ToyName]);
@@ -303,7 +421,12 @@ async function loadView() {
       canvas,
       marks: find<SVGElement>('[data-marks]'),
       onPick: select,
+      onStep(by) {
+        showLayer(layer + by);
+        say(find('[data-description]').textContent!);
+      },
       onLive(live) {
+        if (!live) showObject();
         root.toggleAttribute('data-live', live);
         writeCaption();
         // Only the tray has a flat drawing.

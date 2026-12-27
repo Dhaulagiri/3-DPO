@@ -5,8 +5,9 @@
  * the app's shaders rather than a 3D library, which would weigh many times more
  * than everything else on the page.
  */
-import { matrices, type Camera, type Lens } from '../lib/camera.ts';
+import { axes, matrices, type Camera, type Lens } from '../lib/camera.ts';
 import { fineStep, grid, type Line } from '../lib/ground.ts';
+import { boxOfPrint, BYTES_PER_LINE, HEIGHTS_PER_MM, PLACES_PER_MM, type Layers } from '../lib/layers.ts';
 import type { Solid } from '../lib/solid.ts';
 
 type Colour = [red: number, green: number, blue: number];
@@ -26,12 +27,20 @@ const FINE_GRID_STRENGTH = 0.11;
 const GRID_WIDTH = 0.75;
 const EDGE_WIDTH = 1.25;
 const OUTLINE_WIDTH = 1.6;
+/** How bright what is under the last layer is, so that the layer is seen on it. */
+const BELOW = 0.62;
+/** An AMS has four, counted from 1. */
+const FILAMENTS = 5;
 
 const head = `#version 300 es
 precision highp float;
 uniform mat4 view, projection;
 uniform vec2 size;   // pixels
 uniform vec3 color;
+`;
+const colours = `
+vec3 linear(vec3 c) { return mix(pow((c + .055) / 1.055, vec3(2.4)), c / 12.92, step(c, vec3(.04045))); }
+vec3 display(vec3 c) { return mix(1.055 * pow(c, vec3(1. / 2.4)) - .055, c * 12.92, step(c, vec3(.0031308))); }
 `;
 
 const partVertex = `${head}
@@ -53,14 +62,12 @@ void main() {
 // that with shadow maps; for an open box it can be worked out. The sky is the
 // share of light a rectangle overhead sends to a point (Lambert's formula), and
 // the lamp is how much of its broad beam comes in through the opening.
-const partFragment = `${head}
+const partFragment = `${head}${colours}
 in vec3 place, facing;
 flat in vec2 hollow;
 uniform vec4 opening;   // low y, high y, floor, rim
 uniform float outline;
 out vec4 result;
-vec3 linear(vec3 c) { return mix(pow((c + .055) / 1.055, vec3(2.4)), c / 12.92, step(c, vec3(.04045))); }
-vec3 display(vec3 c) { return mix(1.055 * pow(c, vec3(1. / 2.4)) - .055, c * 12.92, step(c, vec3(.0031308))); }
 float side(vec3 a, vec3 b, vec3 n) {
   vec3 c = cross(a, b);
   return acos(clamp(dot(a, b), -1., 1.)) * dot(c / max(length(c), 1e-5), n);
@@ -132,6 +139,59 @@ void main() {
   result = vec4(color, 1) * (cover * strength);
 }`;
 
+// One instance for each line of filament: only the two of its sides that face the
+// eye, with normals as if it were round. Seven points: three across it at either
+// end, and the tip of the nearer end.
+const beadCorners = [0, 3, 1, 1, 3, 4, 1, 4, 2, 2, 4, 5, 6, 0, 1, 6, 1, 2];
+const beadVertex = `${head}${colours}
+layout(location=0) in vec4 ends;
+layout(location=1) in vec2 at_layer;   // its top, and its number
+layout(location=2) in vec4 about;      // height, width, kind, filament
+uniform vec3 middle, eye, filaments[${FILAMENTS}];
+uniform float layer, below;
+out vec3 facing;
+flat out vec3 own;
+void main() {
+  own = linear(filaments[int(about.w)]) * (at_layer.y < layer ? below : 1.);
+  float h = about.x / ${2 * HEIGHTS_PER_MM}., w = about.y / ${2 * HEIGHTS_PER_MM}.;
+  vec2 a = middle.xy + ends.xy / ${PLACES_PER_MM}., b = middle.xy + ends.zw / ${PLACES_PER_MM}.;
+  float z = middle.z + at_layer.x / ${HEIGHTS_PER_MM}. - h;
+  vec2 along = normalize(b - a);
+  vec3 side = vec3(along.y, -along.x, 0), up = vec3(0, 0, 1);
+  vec3 to_eye = eye - vec3((a + b) * .5, z);
+  float across = dot(to_eye, side), above = to_eye.z;
+  if (across < 0.) side = -side;
+  if (above < 0.) up = -up;
+  // Of the four sides of the diamond it is, the one toward the eye, and one beside that.
+  bool over = abs(above) * w > abs(across) * h;
+  int id = gl_VertexID, point = id == 6 ? 1 : id % 3;
+  vec3 n = point == 0 ? (over ? -side : up) : point == 1 ? (over ? up : side) : (over ? side : -up);
+  // The nearer end comes to a point, which closes it, and the other goes on a
+  // little, so that there is no notch where a line turns.
+  bool from_b = dot(to_eye.xy, along) > 0.;
+  vec2 near = from_b ? b : a, far = from_b ? a : b, out_of_near = from_b ? along : -along;
+  vec2 at = id == 6 ? near + out_of_near * w : id < 3 ? near + out_of_near * w * .4 : far - out_of_near * w * .6;
+  vec3 place = vec3(at, z) + (id == 6 ? vec3(0) : n * (abs(n.z) > .5 ? h : w));
+  // Where a line is less than some pixels high its roundness would only
+  // flicker. It is lit as the wall it is in then, or as the surface.
+  float seen = h * size.y * projection[1][1] / max(length(to_eye), 1e-3);
+  vec3 even = about.z == 0. ? side : about.z == 1. ? up : normalize(side * abs(across) + up * abs(above));
+  facing = normalize(mix(even, id == 6 ? vec3(out_of_near, 0) : n, smoothstep(1., 4., seen) * .85));
+  gl_Position = projection * (view * vec4(place, 1));
+}`;
+// The part's light, without what dims the inside of a compartment.
+const beadFragment = `${head}${colours}
+in vec3 facing;
+flat in vec3 own;
+out vec4 result;
+void main() {
+  vec3 n = normalize(facing);
+  const vec3 lamp = vec3(-.4375, -.3881, .8115);
+  float sky = mix(1., .5 + .5 * n.z, .42), eye = max((view * vec4(n, 0)).z, 0.);
+  float amount = .13 * eye * mix(1., sky, .6) + .34 * max(dot(n, lamp), 0.) + .72 * sky * (.75 + .25 * n.z);
+  result = vec4(display(min(own * amount, 1.)), 1);
+}`;
+
 const paperVertex = `${head}
 void main() { gl_Position = vec4(gl_VertexID == 1 ? 3 : -1, gl_VertexID == 2 ? 3 : -1, .5, 1); }`;
 const paperFragment = `${head}
@@ -145,6 +205,10 @@ void main() {
   result = vec4(mix(glow, color, t) + noise / 255., 1);
 }`;
 
+/** `#RRGGBB`, 0 to 1. */
+const rgb = (colour: string | undefined) =>
+  colour && ([1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16) / 255) as Colour);
+
 export type Picture = {
   camera: Camera;
   lens: Lens;
@@ -152,10 +216,14 @@ export type Picture = {
   scale: number;
   /** The selected face. */
   selected?: string;
+  /** With a print to show, the last of its layers that is drawn, counting from 0. */
+  layer: number;
 };
 
 export type Renderer = {
   show(solid: Solid, gridStep: number): void;
+  /** A print to draw in place of the part, or nothing to draw the part again. */
+  showPrint(print: Layers | undefined): void;
   draw(picture: Picture): void;
 };
 
@@ -193,6 +261,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   const paper = program(paperVertex, paperFragment);
   const part = program(partVertex, partFragment);
   const lines = program(lineVertex, lineFragment);
+  const beads = program(beadVertex, beadFragment);
 
   type Shape = { array: WebGLVertexArrayObject; buffers: WebGLBuffer[]; count: number };
   function shape(
@@ -226,37 +295,77 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     });
   const flat = (ground: Line[]) => new Float32Array(ground.flat(2));
 
-  let shown:
-    | { solid: Solid; reach: number; surface: Shape; edges: Shape; squares: Shape; fine: Shape }
-    | undefined;
+  function forget({ array, buffers }: Pick<Shape, 'array' | 'buffers'>) {
+    gl.deleteVertexArray(array);
+    buffers.forEach((buffer) => gl.deleteBuffer(buffer));
+  }
+
+  let shown: { solid: Solid; gridStep: number; surface: Shape; edges: Shape } | undefined;
+  let printed: { print: Layers; array: WebGLVertexArrayObject; buffers: WebGLBuffer[] } | undefined;
+  let ground: { reach: number; squares: Shape; fine: Shape } | undefined;
+
+  /** Rules the ground under the part, and under all of a print. */
+  function rule() {
+    if (!shown) return;
+    if (ground) [ground.squares, ground.fine].forEach(forget);
+    const { solid, gridStep } = shown;
+    const box = printed ? boxOfPrint(printed.print, solid.box) : solid.box;
+    const squares = grid(box, gridStep);
+    ground = {
+      reach: Math.hypot(...squares[0][0], ...squares.at(-1)![1]) / Math.SQRT2,
+      squares: segments(flat(squares)),
+      fine: segments(flat(grid(box, fineStep(gridStep), gridStep))),
+    };
+  }
 
   function show(solid: Solid, gridStep: number) {
-    if (shown) {
-      for (const old of [shown.surface, shown.edges, shown.squares, shown.fine]) {
-        gl.deleteVertexArray(old.array);
-        old.buffers.forEach((buffer) => gl.deleteBuffer(buffer));
-      }
-    }
-    const { positions, normals, edges, hollows, box } = solid;
-    const squares = grid(box, gridStep);
+    if (shown) [shown.surface, shown.edges].forEach(forget);
+    const { positions, normals, edges, hollows } = solid;
     shown = {
       solid,
-      reach: Math.hypot(...squares[0][0], ...squares.at(-1)![1]) / Math.SQRT2,
+      gridStep,
       surface: shape(positions.length / 3, (attribute) => {
         attribute(0, positions, 3);
         attribute(1, normals, 3);
         if (hollows) attribute(2, hollows.ends, 2);
       }),
       edges: segments(edges),
-      squares: segments(flat(squares)),
-      fine: segments(flat(grid(box, fineStep(gridStep), gridStep))),
     };
+    rule();
   }
 
-  function draw({ camera, lens, scale, selected }: Picture) {
-    if (!shown) return;
+  function showPrint(print: Layers | undefined) {
+    if (print === printed?.print) return;
+    if (printed) forget(printed);
+    printed = print && upload(print);
+    rule();
+  }
+  function upload(print: Layers) {
+    const array = gl.createVertexArray();
+    gl.bindVertexArray(array);
+    const [corners, buffer] = [gl.createBuffer(), gl.createBuffer()];
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, corners);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(beadCorners), gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, print.lines, gl.STATIC_DRAW);
+    for (const [at, size, type, offset] of [
+      [0, 4, gl.SHORT, 0],
+      [1, 2, gl.UNSIGNED_SHORT, 8],
+      [2, 4, gl.UNSIGNED_BYTE, 12],
+    ]) {
+      gl.enableVertexAttribArray(at);
+      gl.vertexAttribPointer(at, size, type, false, BYTES_PER_LINE, offset);
+      gl.vertexAttribDivisor(at, 1);
+    }
+    gl.bindVertexArray(null);
+    return { print, array, buffers: [corners, buffer] };
+  }
+
+  function draw({ camera, lens, scale, selected, layer }: Picture) {
+    if (!shown || !ground) return;
     if (gl.isContextLost()) throw new Error('The browser let go of WebGL.');
-    const { solid, reach, surface, edges, squares, fine } = shown;
+    const { solid, surface, edges } = shown;
+    const { reach, squares, fine } = ground;
     const width = Math.round(lens.width * scale);
     const height = Math.round(lens.height * scale);
     if (canvas.width !== width || canvas.height !== height)
@@ -299,6 +408,24 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     // every side.
     drawLines(fine, look.grid, GRID_WIDTH, FINE_GRID_STRENGTH, true);
     drawLines(squares, look.grid, GRID_WIDTH, GRID_STRENGTH, true);
+    if (printed) {
+      const { print, array } = printed;
+      const { low, high } = solid.box;
+      gl.disable(gl.BLEND);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      use(beads, look.part);
+      gl.uniform3f(beads.place('middle'), (low[0] + high[0]) / 2, (low[1] + high[1]) / 2, low[2]);
+      gl.uniform3fv(beads.place('eye'), axes(camera).eye);
+      gl.uniform1f(beads.place('layer'), layer);
+      gl.uniform1f(beads.place('below'), layer === print.tops.length - 1 ? 1 : BELOW);
+      const filaments = Array.from({ length: FILAMENTS }, (_, i) => rgb(print.colours[i]) || look.part);
+      gl.uniform3fv(beads.place('filaments'), filaments.flat());
+      gl.bindVertexArray(array);
+      // They are in the order they are printed, so fewer of them is an earlier layer.
+      gl.drawElementsInstanced(gl.TRIANGLES, beadCorners.length, gl.UNSIGNED_SHORT, 0, print.ends[layer]);
+      return finish();
+    }
     // The outline. First along the edges, where the pushed-out back below would
     // leave notches at the corners; the part then covers all but its rim.
     drawLines(edges, look.edge, 2 * OUTLINE_WIDTH);
@@ -332,10 +459,13 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     drawLines(edges, look.edge, EDGE_WIDTH);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
+    finish();
+  }
+  function finish() {
     gl.bindVertexArray(null);
     if (gl.getError() !== gl.NO_ERROR)
       throw new Error('WebGL could not draw the part.');
   }
 
-  return { show, draw };
+  return { show, showPrint, draw };
 }

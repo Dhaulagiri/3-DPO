@@ -6,7 +6,7 @@
  * that view, so they are not mentioned before then.
  */
 import Requests from './Requests.astro';
-import { demo, shown, toyCopy } from '../data/site';
+import { demo, layerView, prints, quality, qualityNames, shown, toyCopy } from '../data/site';
 import { drawingLens, drawTray } from '../lib/drawing';
 import { choiceText, toys } from '../lib/toy';
 import {
@@ -34,9 +34,9 @@ const title = [
   ['Grid', lengthText(gridSpacing.in, 'in')],
 ];
 const figures = [
-  ['Time', timeText(demo.print.seconds)],
-  ['Weight', `${demo.print.grams.toFixed(1)} g`],
-  ['Filament', filamentText(demo.print.metres, 'in')],
+  ['Time', timeText(prints.tray.standard.seconds)],
+  ['Weight', `${prints.tray.standard.grams.toFixed(1)} g`],
+  ['Filament', filamentText(prints.tray.standard.metres, 'in')],
 ];
 
 const turns = [
@@ -109,6 +109,15 @@ const views = [
         {describeTray(startingTray, 'in')}
       </p>
 
+      <fieldset class="switch shows">
+        <legend class="visually-hidden">{layerView.label}</legend>
+        {(['object', 'layers'] as const).map((value) => (
+          <label>
+            <input type="radio" name="shows" value={value} checked={value === 'object'} autocomplete="off" />
+            <span>{layerView[value]}</span>
+          </label>
+        ))}
+      </fieldset>
       <div class="buttons turns" role="group" aria-label="Turn and zoom">
         {turns.map(([name, label, path]) => (
           <button type="button" aria-label={label} title={label} data-turn={name}>
@@ -154,6 +163,15 @@ const views = [
         </p>
         <button type="button" data-clear>Clear</button>
       </div>
+      <div class="layers" data-layers hidden>
+        {/* The slider says all of this. */}
+        <p aria-hidden="true">
+          <strong data-layer-title></strong>
+          <span data-layer-height></span>
+          <span class="changes" data-layer-changes></span>
+        </p>
+        <input type="range" name="layer" min="1" step="1" aria-label={layerView.slider} autocomplete="off" />
+      </div>
     </div>
   </div>
 
@@ -171,12 +189,26 @@ const views = [
             </div>
           ))}
         </dl>
-        <p data-print-source>{demo.printSource}</p>
+        <p data-print-source>{demo.printSource()}</p>
       </div>
       <div data-print-stale hidden>
         <p data-stale-note>{demo.printStale}</p>
         <button type="button" data-reset>{demo.reset}</button>
       </div>
+    </section>
+
+    <section class="quality" aria-labelledby="quality-heading">
+      <h2 id="quality-heading">{quality.label}</h2>
+      <fieldset class="switch" aria-describedby="quality-details">
+        <legend class="visually-hidden">{quality.label}</legend>
+        {qualityNames.map((name) => (
+          <label>
+            <input type="radio" name="quality" value={name} checked={name === 'standard'} autocomplete="off" />
+            <span>{quality.names[name]}</span>
+          </label>
+        ))}
+      </fieldset>
+      <p id="quality-details" data-quality-details>{quality.details('standard')}</p>
     </section>
 
     {/* Shown once the script has attached its listeners: a slider that does
@@ -358,7 +390,7 @@ const views = [
     visibility: visible;
   }
   .demo[data-live] .drawing,
-  .demo:not([data-live]) :is(.marks, .buttons, .selection, .keys, .parts) {
+  .demo:not([data-live]) :is(.marks, .buttons, .shows, .selection, .keys, .parts) {
     visibility: hidden;
   }
   /* The view's focus ring lies inside it and above everything that floats. */
@@ -431,6 +463,23 @@ const views = [
   }
   .views {
     bottom: 14px;
+  }
+  .shows {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    background: rgb(255 253 248 / 0.94);
+  }
+  .shows label > span:last-child {
+    min-width: 66px;
+    min-height: 32px;
+  }
+  .switch input:disabled {
+    cursor: default;
+  }
+  .switch input:disabled + span {
+    color: var(--muted);
+    opacity: 0.6;
   }
   .buttons button {
     display: grid;
@@ -525,6 +574,18 @@ const views = [
     font-weight: 600;
     text-wrap: balance;
   }
+  .layers p {
+    display: flex;
+    gap: 2px 10px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .layers strong {
+    font-weight: 600;
+  }
+  .layers .changes {
+    margin-left: auto;
+  }
   .scope {
     flex: none;
     color: var(--orange-dark);
@@ -552,6 +613,11 @@ const views = [
     .views {
       bottom: 72px;
     }
+    .shows {
+      top: 62px;
+      right: 14px;
+      left: auto;
+    }
   }
   @container view (width >= 560px) {
     .selection {
@@ -567,6 +633,12 @@ const views = [
       background: rgb(255 253 248 / 0.94);
       translate: -50%;
       pointer-events: none;
+    }
+    .selection:has(.layers:not([hidden])) {
+      width: min(560px, 100% - 28px);
+      padding: 10px 18px 6px;
+      border-radius: 12px;
+      pointer-events: auto;
     }
     .selection button {
       margin-right: -6px;
@@ -595,6 +667,20 @@ const views = [
   }
   .print {
     min-height: 116px;
+  }
+  .quality .switch {
+    margin-top: 6px;
+  }
+  .quality label {
+    flex: 1;
+  }
+  .quality p {
+    margin-top: 6px;
+    font-size: 0.8125rem;
+    line-height: 1.45;
+  }
+  .demo:not([data-ready]) .quality {
+    visibility: hidden;
   }
   .print button {
     margin-top: 8px;
@@ -751,6 +837,7 @@ const views = [
   }
   @media (scripting: none) {
     .selection,
+    .quality,
     .parts {
       display: none;
     }

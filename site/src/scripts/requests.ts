@@ -4,10 +4,19 @@
  * sent, and what the answer says is worked out from the part on the page.
  */
 import { requests } from '../data/site.ts';
+import slices from '../data/slices.json' with { type: 'json' };
 import { toys, type ToyName } from '../lib/toy.ts';
 import { withMeasurement } from '../lib/tray.ts';
 import { fromMm, lengthText } from '../lib/units.ts';
-import { changeTray, currentChoice, currentTray, currentUnits, showToy } from './demo.ts';
+import {
+  changeTray,
+  currentChoice,
+  currentQuality,
+  currentTray,
+  currentUnits,
+  setQuality,
+  showToy,
+} from './demo.ts';
 
 const { steps, answers } = requests;
 const section = document.querySelector<HTMLElement>('[data-requests]')!;
@@ -79,6 +88,15 @@ const plays: Record<string, () => Play> = {
   }),
   bigger: () => horns(1),
   smaller: () => horns(-1),
+  strong() {
+    const { [currentQuality()]: before, strong } = slices.qualities;
+    if (before === strong) return { answer: () => answers.alreadyStrong };
+    return {
+      steps: steps.strong,
+      change: () => setQuality('strong'),
+      answer: () => answers.strong([strong.walls, before.walls], [strong.infill, before.infill]),
+    };
+  },
   'more-stripes': () => stripes(1),
   'fewer-stripes': () => stripes(-1),
 };
@@ -123,7 +141,9 @@ section.addEventListener('click', (event) => {
   const button = (event.target as Element).closest('button');
   if (button) play(button);
 });
-section.closest('[data-demo]')!.addEventListener('input', () => {
+section.closest('[data-demo]')!.addEventListener('input', (event) => {
+  // Looking at the layers changes nothing about the design.
+  if (['shows', 'layer'].includes((event.target as HTMLInputElement).name)) return;
   turn++;
   exchange.replaceChildren();
 });
