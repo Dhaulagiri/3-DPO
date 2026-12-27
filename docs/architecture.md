@@ -89,7 +89,7 @@ macOS asks for your password or Touch ID, perhaps twice. 3-DPO then opens and cl
 
 ### Launching with stand-ins
 
-`app/App/AppEnvironment.swift` and the `Scripted…` files beside it say what each variable does: `THREEDPO_SCRIPTED` for the stand-ins, `THREEDPO_SCRIPTED_PROMPT` and `THREEDPO_SCRIPTED_REPORT` for a report on the window and the menus, `THREEDPO_SCRIPTED_INTENTS` to run the Shortcuts actions, and `THREEDPO_SCRIPTED_FILES` for the UI tests' folder.
+`app/App/AppEnvironment.swift` and the `Scripted…` files beside it say what each variable does: `THREEDPO_SCRIPTED` for the stand-ins, `THREEDPO_SCRIPTED_PROMPT` and `THREEDPO_SCRIPTED_REPORT` for a report on the window and the menus, `THREEDPO_SCRIPTED_INTENTS` to run the Shortcuts actions, and `THREEDPO_SCRIPTED_FILES` for the UI tests' folder. The stand-ins are in the released app as well, because the release is tried with them (`docs/release.md`). Any launch in which something is a stand-in, or in which links are recorded and not opened, has "Test" on its Dock icon.
 
 ### The milestone run
 

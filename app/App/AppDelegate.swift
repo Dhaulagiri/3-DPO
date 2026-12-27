@@ -30,6 +30,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         AppSetup.shared.lookAgain = { AppEnvironment.lookAgain() }
         AppSetup.shared.glance = { AppEnvironment.shared.configuration.environmentReport() }
         AppSetup.shared.readCatalogue = { AppEnvironment.readCatalogue() }
+        // The stand-ins are in the released app too, for trying it, and an environment variable
+        // is all it takes to start with them. Such a launch is marked where it cannot be missed,
+        // so that its made-up answers are never taken for the printer's or the slicer's.
+        if !AppEnvironment.isOrdinary { NSApp.dockTile.badgeLabel = "Test" }
         if AcceptanceRun.startIfAsked() { return }
         ScriptedFiles.makeIfAsked()
         setup.showIfNeeded()
