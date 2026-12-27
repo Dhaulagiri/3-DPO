@@ -26,6 +26,9 @@ public struct SessionEnvironment: Sendable {
     public var effort: @Sendable () -> AgentEffort?
     /// How long after the last parameter change the change becomes an iteration.
     public var tweakPause: Duration
+    /// How long an agent has to end its turn once the user has pressed Stop. After that the app
+    /// closes the agent and ends the turn itself.
+    public var stopWait = Duration.seconds(10)
     /// The design's folder name under `designs/` in a new design's working folder.
     public var designName: String
     /// The filaments in the user's printer, asked for before each prompt. `nil` where there is no

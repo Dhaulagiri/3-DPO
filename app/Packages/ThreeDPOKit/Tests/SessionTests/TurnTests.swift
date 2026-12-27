@@ -325,6 +325,34 @@ import Testing
         #expect(!bench.state.isTurnRunning)
     }
 
+    /// Stopping is asked of the agent, and a turn ends when the agent says so. One that hangs, or
+    /// whose program has changed how it says things, would otherwise keep the window working for good.
+    @Test func anAgentThatDoesNotStopIsClosedAndItsTurnEnds() async throws {
+        let agents = DeafAgents()
+        let bench = try Bench(
+            folder: try Fixtures.temporaryFolder("session"), launcher: ScriptedAgentLauncher([]), agents: agents, package: nil, record: nil,
+            stopWait: .milliseconds(50))
+        bench.session.send(Prompt("Make a block."))
+        try await bench.wait("the agent to have the prompt") { agents.sessions.first?.prompts == 1 }
+
+        bench.session.stop()
+        try await bench.wait("the agent to be asked") { agents.sessions[0].stops >= 1 }
+        // Pressing again changes nothing: there is one wait for a turn, and one note.
+        bench.session.stop()
+        try await bench.wait("the turn to end") { !bench.state.isTurnRunning }
+        try await bench.settle()
+        #expect(agents.sessions[0].isClosed)
+        #expect(bench.notes == ["Claude did not stop when asked, so 3-DPO closed it. It starts again with your next request.", "Stopped."])
+        #expect(bench.tools.allSatisfy { $0.state != .running })
+        #expect(bench.state.activity.phase != .agentWorking)
+
+        // The next request starts the agent again, in the conversation it had.
+        bench.session.send(Prompt("And a hole."))
+        try await bench.wait("a second agent") { agents.sessions.count == 2 && agents.sessions[1].prompts == 1 }
+        #expect(agents.launches.map(\.resumeSessionID) == [nil, "deaf"])
+        await bench.session.close()
+    }
+
     @Test func stoppingAfterTheAgentChangedTheCodeKeepsWhatItLeft() async throws {
         let bench = try Bench("block-claude", pace: .milliseconds(4))
         bench.session.send(Prompt(firstPrompt))
@@ -461,5 +489,46 @@ import Testing
         #expect(bench.texts == ["user: A block", "error: No scripted session is left for Claude."])
         #expect(bench.state.activity == Activity(.failed, "Claude could not start"))
         #expect(bench.iterations.isEmpty)
+    }
+}
+
+/// Agents that take a prompt, start a tool, and then say nothing more: no end of the turn, and no
+/// answer when they are asked to stop.
+final class DeafAgents: AgentLauncher {
+    final class Agent: AgentSession {
+        let events: AsyncStream<AgentEvent>
+        private let continuation: AsyncStream<AgentEvent>.Continuation
+        private let counts = Mutex((prompts: 0, stops: 0, isClosed: false))
+
+        var prompts: Int { counts.withLock(\.prompts) }
+        var stops: Int { counts.withLock(\.stops) }
+        var isClosed: Bool { counts.withLock(\.isClosed) }
+
+        init() { (events, continuation) = AsyncStream.makeStream(of: AgentEvent.self) }
+
+        func start() async throws { continuation.yield(.sessionStarted(id: "deaf", model: "")) }
+        func send(_ prompt: String) async throws {
+            continuation.yield(.toolStarted(id: "tool-\(prompts)", name: "Read", input: ["file_path": "part.py"]))
+            counts.withLock { $0.prompts += 1 }
+        }
+        func answer(_ permissionID: String, with answer: PermissionAnswer) async {}
+        func cancel() async { counts.withLock { $0.stops += 1 } }
+        func close() async {
+            counts.withLock { $0.isClosed = true }
+            continuation.finish()
+        }
+    }
+
+    private let made = Mutex((sessions: [Agent](), launches: [AgentLaunch]()))
+    var sessions: [Agent] { made.withLock(\.sessions) }
+    var launches: [AgentLaunch] { made.withLock(\.launches) }
+
+    func makeSession(_ launch: AgentLaunch) throws -> any AgentSession {
+        let agent = Agent()
+        made.withLock {
+            $0.sessions.append(agent)
+            $0.launches.append(launch)
+        }
+        return agent
     }
 }

@@ -52,7 +52,8 @@ final class Bench {
     init(
         folder: URL, launcher: ScriptedAgentLauncher, agents: (any AgentLauncher)? = nil, units: DisplayUnits = .imperial,
         faces: Bool = false, picture: Bool = false, filaments: LoadedFilaments? = nil, printNotes: PrintNotes = PrintNotes(), package: DesignPackage?, record: SessionRecord?,
-        effort: @escaping @Sendable () -> AgentEffort? = { nil }, now: @escaping @Sendable () -> Date = { .now }
+        effort: @escaping @Sendable () -> AgentEffort? = { nil }, now: @escaping @Sendable () -> Date = { .now },
+        stopWait: Duration? = nil
     ) throws {
         self.folder = folder
         self.launcher = launcher
@@ -60,6 +61,7 @@ final class Bench {
         self.engines = engines
         var environment = Self.environment(in: folder, agents: agents ?? launcher, engines: engines, units: units, picture: picture, filaments: filaments)
         environment.now = now
+        if let stopWait { environment.stopWait = stopWait }
         environment.effort = effort
         environment.printNotes = { printNotes.relevant(to: $0) }
         environment.findDesign = { [known] in known.files[$0] }

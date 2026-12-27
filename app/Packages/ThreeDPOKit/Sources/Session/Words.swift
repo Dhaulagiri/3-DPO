@@ -188,6 +188,11 @@ enum Words {
         text.replacing(FileManager.default.homeDirectoryForCurrentUser.path, with: "~")
     }
 
+    /// The agent was asked to stop and went on, or said nothing at all.
+    static func didNotStop(_ agent: AgentKind) -> String {
+        "\(agent.displayName) did not stop when asked, so 3-DPO closed it. It starts again with your next request."
+    }
+
     // MARK: imported models
 
     /// The agent changed a setting that is the user's, so the conversation says so.

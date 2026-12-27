@@ -18,6 +18,8 @@ struct RunningAgent {
 
 /// The turn in progress.
 struct Turn {
+    /// Tells this turn from the next one, for what is decided about it later.
+    var id = UUID()
     var prompt: String
     var agent: AgentKind
     var planFirst: Bool
@@ -75,6 +77,26 @@ extension Session {
         self.turn?.stopAsked = true
         slicing?.cancel()
         if let agent { Task { await agent.session.cancel() } }
+        guard !turn.stopAsked else { return }
+        // Stopping is the agent's to do, and its answer is what ends the turn. One that never
+        // answers would leave the window working for good, with nothing more to press.
+        Task { [weak self, wait = environment.stopWait, id = turn.id] in
+            try? await Task.sleep(for: wait)
+            await self?.endTurnTheAgentLeftRunning(id)
+        }
+    }
+
+    /// Closes an agent that was asked to stop and did not, and ends its turn as a stopped one. The
+    /// conversation is the agent's own, so the next request picks it up again.
+    private func endTurnTheAgentLeftRunning(_ id: UUID) async {
+        guard let turn, turn.id == id, !turn.isEnding, let agent else { return }
+        // From here on nothing it says is heard.
+        self.agent = nil
+        log(.note(Words.didNotStop(agent.kind)))
+        // Gone before the turn is recorded, so that it writes nothing more to the design.
+        await agent.session.close()
+        guard self.turn?.id == id else { return }
+        turnEnded(.cancelled)
     }
 
     public func answer(permission id: String, with answer: PermissionAnswer) {
