@@ -55,6 +55,13 @@ mv "$contents/Resources/python/ThirdPartyNotices.txt" "$contents/Resources/Third
 # The standard About window shows a file of this name.
 textutil -convert rtf -encoding UTF-8 -font Helvetica -fontsize 11 -output "$contents/Resources/Credits.rtf" "$contents/Resources/ThirdPartyNotices.txt"
 
+plist=$contents/Info.plist
+
+step "the commit it is built from"
+# The About window shows it after the version. "-dirty" says that files were changed since.
+commit=$(git -C "$repo" describe --always --dirty --abbrev=7 --exclude='*')
+/usr/libexec/PlistBuddy -c "Add :ThreeDPOCommit string $commit" "$plist"
+
 step "updates"
 # Only a released app looks for updates: the list of releases is the newest GitHub release's, and
 # each update must be signed with the key whose public half is in scripts/release. So must the list
@@ -62,7 +69,6 @@ step "updates"
 # then neither offer an update nor hold one back by leaving it off the list unnoticed. An update
 # is checked against the key before it is unpacked, which Sparkle asks for before it will check
 # the list.
-plist=$contents/Info.plist
 /usr/libexec/PlistBuddy -c "Add :SUFeedURL string https://github.com/Dhaulagiri/3-DPO/releases/latest/download/appcast.xml" "$plist"
 /usr/libexec/PlistBuddy -c "Add :SUPublicEDKey string $(cat "$repo/scripts/release/sparkle-public-key")" "$plist"
 /usr/libexec/PlistBuddy -c "Add :SUVerifyUpdateBeforeExtraction bool true" "$plist"

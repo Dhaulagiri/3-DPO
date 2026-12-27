@@ -7,6 +7,11 @@ import Core
     func showSettings(_ sender: Any?)
 }
 
+/// Answers About 3-DPO, so that the app can say which commit it was built from.
+@MainActor @objc public protocol AboutPresenting {
+    func showAbout(_ sender: Any?)
+}
+
 /// Answers Check for Updates…. Only a released app adopts it, so in any other the item is greyed out.
 @MainActor @objc public protocol UpdateChecking {
     func checkForUpdates(_ sender: Any?)
@@ -95,7 +100,7 @@ public enum MainMenu {
         let services = NSMenuItem(title: "Services", action: nil, keyEquivalent: "")
         services.submenu = NSMenu(title: "Services")
         return [
-            standard("About 3-DPO", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+            standard("About 3-DPO", #selector(AboutPresenting.showAbout(_:))),
             standard("Check for Updates…", #selector(UpdateChecking.checkForUpdates(_:))), .separator(),
             standard("Settings…", #selector(SettingsPresenting.showSettings(_:)), ","), .separator(),
             services, .separator(),

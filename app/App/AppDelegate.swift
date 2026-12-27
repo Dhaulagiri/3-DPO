@@ -7,7 +7,7 @@ import Core
 
 @main
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, SettingsPresenting, UpdateChecking {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, SettingsPresenting, AboutPresenting, UpdateChecking {
     private lazy var settings = SettingsCoordinator()
     private lazy var setup = SetupCoordinator()
 
@@ -64,6 +64,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     }
 
     func showSettings(_ sender: Any?) { settings.show() }
+
+    /// The system's About window, with the commit a released app was built from after its version.
+    /// scripts/release-build.sh writes it; any other build shows its build number there.
+    func showAbout(_ sender: Any?) {
+        let commit = Bundle.main.object(forInfoDictionaryKey: "ThreeDPOCommit") as? String
+        NSApp.orderFrontStandardAboutPanel(options: commit.map { [.version: $0] } ?? [:])
+    }
 
     func checkForUpdates(_ sender: Any?) { Updates.check(sender) }
 
