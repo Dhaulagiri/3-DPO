@@ -44,7 +44,7 @@ let package = Package(
 
         .testTarget(name: "ArchitectureTests"),
         .testTarget(name: "CoreTests", dependencies: ["Core", "TestSupport"], resources: [.copy("Resources")]),
-        .testTarget(name: "DesignDocumentTests", dependencies: ["DesignDocument", "TestSupport"]),
+        .testTarget(name: "DesignDocumentTests", dependencies: ["DesignDocument", "TestSupport"], exclude: ["Fixtures"]),
         .testTarget(name: "AgentKitTests", dependencies: ["AgentKit", "TestSupport"]),
         .testTarget(name: "EngineBridgeTests", dependencies: ["EngineBridge", "TestSupport"]),
         .testTarget(name: "ToolRelayTests", dependencies: ["ToolRelay", "TestSupport"]),

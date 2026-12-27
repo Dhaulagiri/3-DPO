@@ -444,6 +444,28 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: folder.path + "-print"))
     }
 
+    /// The document the first release saved, which `DesignDocumentTests` keeps and tests more of.
+    /// Here it is opened as the system opens one, and what the session kept beside it is read.
+    @Test func aDocumentFromTheFirstReleaseOpensWhereItLeftOff() async throws {
+        let tests = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let folder = try Fixtures.temporaryFolder("document")
+        let file = folder.appending(component: "Design.3dpo")
+        try FileManager.default.copyItem(at: tests.appending(path: "DesignDocumentTests/Fixtures/v0.1.0.3dpo"), to: file)
+
+        let old = try await opened(file, in: folder)
+        #expect(old.package.history.count == 4)
+        let record = old.session.record
+        #expect(record.workingFolder == UUID(uuidString: "6F1B2C3D-0000-4000-8000-000000000001"))
+        #expect(record.designName == "cable-clip")
+        #expect(record.agent == .codex)
+        #expect(record.agentSessions == [.claude: "claude-session", .codex: "codex-thread"])
+        #expect(record.models == [.claude: "opus"])
+        #expect(record.planIsWaiting)
+        #expect(record.projectSettings == .designers)
+        #expect(record.window == .object(["sidebar": .bool(true), "inspector": .number(280)]))
+        #expect(record.copies == 1, "what the first release could not save is as it is in a new design")
+    }
+
     @Test func closingADocumentKeepsItsFolderForNextTime() async throws {
         let bench = try Bench("block-claude")
         try await bench.turn(firstPrompt)

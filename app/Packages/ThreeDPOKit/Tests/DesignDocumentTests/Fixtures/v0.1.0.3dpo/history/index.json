@@ -1,0 +1,141 @@
+[
+  {
+    "agent" : "claude",
+    "codeHash" : "cd254a3388e4ffe06d93745a99d4ee034d1e2e576a4166dc28a462eb2ed2c332",
+    "date" : "2026-12-27T01:44:37Z",
+    "id" : "AE06F551-05B7-4060-9921-41E1513562E3",
+    "kind" : "agent",
+    "metrics" : {
+      "checks" : [
+        {
+          "detail" : "",
+          "name" : "size",
+          "status" : "ok"
+        }
+      ],
+      "size" : [
+        30,
+        16,
+        12.95
+      ],
+      "triangles" : 2368,
+      "volume" : 2272
+    },
+    "parameters" : {
+      "BASE_LENGTH" : 30,
+      "BASE_THICKNESS" : 3,
+      "CABLE_DIAMETER" : 7,
+      "CABLE_FLOOR" : 1,
+      "CORNER_RADIUS" : 3,
+      "HOLDER_WALL" : 2.5,
+      "HOLDER_X" : 7,
+      "SCREW_CLEARANCE_RADIUS" : 2.1,
+      "SCREW_HEAD_RADIUS" : 4.2,
+      "SCREW_X" : -9,
+      "SLOT_WIDTH" : 5,
+      "WIDTH" : 16
+    },
+    "pinned" : false,
+    "summary" : "Make a clip for a 7.5 mm cable",
+    "turn" : 0,
+    "undone" : false
+  },
+  {
+    "codeHash" : "8ed637dd78ea8e0cae0d9baca2d8a1b65a00ebccfacd7629648ca46cd330e200",
+    "date" : "2026-12-27T01:44:37Z",
+    "id" : "6C16215A-018A-4665-86E7-06679F3D1727",
+    "kind" : "tweak",
+    "metrics" : {
+      "checks" : [
+        {
+          "detail" : "",
+          "name" : "size",
+          "status" : "ok"
+        }
+      ],
+      "size" : [
+        30,
+        16,
+        12.95
+      ],
+      "triangles" : 2368,
+      "volume" : 2500
+    },
+    "parameters" : {
+      "BASE_LENGTH" : 30,
+      "BASE_THICKNESS" : 3,
+      "CABLE_DIAMETER" : 7,
+      "CABLE_FLOOR" : 1,
+      "CORNER_RADIUS" : 3,
+      "HOLDER_WALL" : 2.5,
+      "HOLDER_X" : 7,
+      "SCREW_CLEARANCE_RADIUS" : 2.1,
+      "SCREW_HEAD_RADIUS" : 4.2,
+      "SCREW_X" : -9,
+      "SLOT_WIDTH" : 5,
+      "WIDTH" : 20
+    },
+    "parent" : "AE06F551-05B7-4060-9921-41E1513562E3",
+    "pinned" : true,
+    "summary" : "WIDTH → 20",
+    "undone" : false
+  },
+  {
+    "codeHash" : "cd254a3388e4ffe06d93745a99d4ee034d1e2e576a4166dc28a462eb2ed2c332",
+    "date" : "2026-12-27T01:44:37Z",
+    "id" : "26A68FE3-AD41-4936-BE5F-4FC7A106C8A5",
+    "kind" : "restore",
+    "metrics" : {
+      "checks" : [
+        {
+          "detail" : "",
+          "name" : "size",
+          "status" : "ok"
+        }
+      ],
+      "size" : [
+        30,
+        16,
+        12.95
+      ],
+      "triangles" : 2368,
+      "volume" : 2272
+    },
+    "parameters" : {
+      "BASE_LENGTH" : 30,
+      "BASE_THICKNESS" : 3,
+      "CABLE_DIAMETER" : 7,
+      "CABLE_FLOOR" : 1,
+      "CORNER_RADIUS" : 3,
+      "HOLDER_WALL" : 2.5,
+      "HOLDER_X" : 7,
+      "SCREW_CLEARANCE_RADIUS" : 2.1,
+      "SCREW_HEAD_RADIUS" : 4.2,
+      "SCREW_X" : -9,
+      "SLOT_WIDTH" : 5,
+      "WIDTH" : 16
+    },
+    "parent" : "6C16215A-018A-4665-86E7-06679F3D1727",
+    "pinned" : false,
+    "restoredFrom" : "AE06F551-05B7-4060-9921-41E1513562E3",
+    "summary" : "Went back to #1",
+    "undone" : false
+  },
+  {
+    "agent" : "claude",
+    "codeHash" : "879b7404512320c8d9d586a01f07b00b6069cfe4c7f3bdcb0541ff0b3d61af25",
+    "date" : "2026-12-27T01:44:37Z",
+    "id" : "EB58C67A-68E1-417D-9468-9106AD4383AA",
+    "kind" : "agent",
+    "parameters" : {
+      "CABLE_DIAMETER" : 7.5,
+      "LENGTH" : 34,
+      "WIDTH" : 18
+    },
+    "parent" : "26A68FE3-AD41-4936-BE5F-4FC7A106C8A5",
+    "pinned" : false,
+    "summary" : "Start over as one profile",
+    "turn" : 16,
+    "undone" : false
+  }
+]

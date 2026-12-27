@@ -3,7 +3,7 @@ import Foundation
 
 public enum DesignPackageError: LocalizedError, Equatable {
     /// The document was saved by a later version of the app. It is refused, not guessed at.
-    case newerFormat(found: Int, supported: Int)
+    case newerFormat
     /// A file the document cannot do without is missing or unreadable.
     case damaged(file: String)
 
@@ -23,8 +23,8 @@ public enum DesignPackageError: LocalizedError, Equatable {
 }
 
 extension DesignPackage {
-    private struct FormatVersion: Decodable { var formatVersion: Int }
-    private struct Info: Codable { var formatVersion: Int; var head: Iteration.ID? }
+    private struct FormatVersion: Decodable { var formatVersion: Int; var revision: Int? }
+    private struct Info: Codable { var formatVersion: Int; var revision: Int?; var head: Iteration.ID? }
 
     // MARK: reading
 
@@ -32,29 +32,35 @@ extension DesignPackage {
     /// silently leaves a file out of the next save if it vanished before its first read. Only
     /// `cache/` stays on disk until it is asked for.
     public convenience init(fileWrapper root: FileWrapper) throws {
+        /// What this app cannot read of a document a later one saved is not damage, and is not
+        /// called it. Until `Info.json` is read the document is taken to be this app's own.
+        var revision = PackageLayout.revision
+        func unreadable(_ path: String) -> DesignPackageError {
+            revision > PackageLayout.revision ? .newerFormat : .damaged(file: path)
+        }
         func data(_ path: String) throws -> Data {
-            guard let data = root.child(path)?.fileContents else { throw DesignPackageError.damaged(file: path) }
+            guard let data = root.child(path)?.fileContents else { throw unreadable(path) }
             return data
         }
         /// A folder that is not there is empty. One that cannot be read is an error, because the
         /// next save would write the document without it.
         func files(in path: String) throws -> [String: Data] {
             guard let folder = root.child(path), folder.isDirectory else { return [:] }
-            guard let children = folder.fileWrappers else { throw DesignPackageError.damaged(file: path) }
+            guard let children = folder.fileWrappers else { throw unreadable(path) }
             return try children.filter { $0.value.isRegularFile }.reduce(into: [:]) { found, child in
-                guard let data = child.value.regularFileContents else { throw DesignPackageError.damaged(file: "\(path)/\(child.key)") }
+                guard let data = child.value.regularFileContents else { throw unreadable("\(path)/\(child.key)") }
                 found[child.key] = data
             }
         }
         func decode<T: Decodable>(_ type: T.Type, _ data: Data, from path: String) throws -> T {
-            do { return try Self.decoder.decode(type, from: data) } catch { throw DesignPackageError.damaged(file: path) }
+            do { return try Self.decoder.decode(type, from: data) } catch { throw unreadable(path) }
         }
 
         let infoData = try data(PackageLayout.info)
-        let version = try decode(FormatVersion.self, infoData, from: PackageLayout.info).formatVersion
-        guard version <= PackageLayout.formatVersion else {
-            throw DesignPackageError.newerFormat(found: version, supported: PackageLayout.formatVersion)
-        }
+        let version = try decode(FormatVersion.self, infoData, from: PackageLayout.info)
+        guard version.formatVersion <= PackageLayout.formatVersion else { throw DesignPackageError.newerFormat }
+        // The first release wrote none.
+        revision = version.revision ?? 1
         let info = try decode(Info.self, infoData, from: PackageLayout.info)
 
         self.init(code: String(decoding: try data(PackageLayout.code), as: UTF8.self))
@@ -63,7 +69,7 @@ extension DesignPackage {
             try decode(TranscriptItem.self, Data($0), from: PackageLayout.conversation)
         }
         head = info.head
-        if let head, iteration(head) == nil { throw DesignPackageError.damaged(file: PackageLayout.historyIndex) }
+        if let head, iteration(head) == nil { throw unreadable(PackageLayout.historyIndex) }
 
         for (name, data) in try files(in: PackageLayout.historyCode) where name.hasSuffix(".py") {
             codeByHash[String(name.dropLast(3))] = data
@@ -91,14 +97,14 @@ extension DesignPackage {
             added = try decode([AddedDesign].self, data(PackageLayout.addedIndex), from: PackageLayout.addedIndex)
             // The document can be someone else's, and what is made of the list relies on this.
             guard Set(added.map(\.id)).count == added.count, added.allSatisfy(\.isPrintable) else {
-                throw DesignPackageError.damaged(file: PackageLayout.addedIndex)
+                throw unreadable(PackageLayout.addedIndex)
             }
             for design in added { addedData[design.id] = try files(in: PackageLayout.added(design.id)) }
         }
         // Nor of this, before an object could be split.
         if root.child(PackageLayout.split) != nil {
             let choice = try decode(SplitChoice.self, data(PackageLayout.split), from: PackageLayout.split)
-            guard choice.isPossible else { throw DesignPackageError.damaged(file: PackageLayout.split) }
+            guard choice.isPossible else { throw unreadable(PackageLayout.split) }
             split = SplitChoice(cuts: choice.cuts, pegs: choice.pegs)
         }
         tree = root
@@ -117,7 +123,7 @@ extension DesignPackage {
     public func fileWrapper() throws -> FileWrapper {
         evictCache()
         // Encode first, so that an error leaves the tree as it was.
-        let info = try Self.encoder.encode(Info(formatVersion: PackageLayout.formatVersion, head: head))
+        let info = try Self.encoder.encode(Info(formatVersion: PackageLayout.formatVersion, revision: PackageLayout.revision, head: head))
         let index = try Self.encoder.encode(history)
         let conversation = try transcript.reduce(into: Data()) { $0 += try Self.lineEncoder.encode($1) + Data("\n".utf8) }
         let attribution = try sourceAttribution.map { try Self.encoder.encode($0) }

@@ -10,7 +10,7 @@ public enum DocumentType {
 /// Where things are inside a `.3dpo` file package. Paths are relative to the package.
 ///
 ///     Name.3dpo/
-///       Info.json               format version, head iteration                 source
+///       Info.json               format version and revision, head iteration    source
 ///       design/part.py          the current code                               source
 ///       conversation.jsonl      every transcript item, appended                source
 ///       history/index.json      one record per iteration                       source
@@ -30,8 +30,14 @@ public enum DocumentType {
 /// still opens with its whole history, and any iteration can be rebuilt from its code. `cache/`
 /// keeps full 3D data for the newest ten iterations, the head and kept ones.
 public enum PackageLayout {
-    /// Raised when the layout changes. A package with a higher number is refused, not guessed at.
+    /// Raised when the layout changes so that an earlier app must not open it at all. A package
+    /// with a higher number is refused, not guessed at.
     public static let formatVersion = 1
+    /// Raised whenever a document can come to hold something an earlier app cannot read: a new
+    /// case of a saved enum, a field that is not optional, a file that others depend on. A
+    /// package with a higher number is opened if it can be. If it cannot, it is said to be from
+    /// a newer app and not to be damaged. The first release wrote none, which counts as 1.
+    public static let revision = 2
 
     public static let info = "Info.json"
     public static let designFolder = "design"

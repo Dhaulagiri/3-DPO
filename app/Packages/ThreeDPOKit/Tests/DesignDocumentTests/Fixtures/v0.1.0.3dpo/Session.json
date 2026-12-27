@@ -1,0 +1,25 @@
+{
+  "agent" : "codex",
+  "agentSessions" : {
+    "claude" : "claude-session",
+    "codex" : "codex-thread"
+  },
+  "designName" : "cable-clip",
+  "models" : {
+    "claude" : "opus"
+  },
+  "notesForAgent" : [
+    "You changed WIDTH 16 → 20."
+  ],
+  "planIsWaiting" : true,
+  "projectSettings" : "designers",
+  "sessionModels" : {
+    "claude" : "opus"
+  },
+  "tweaked" : true,
+  "window" : {
+    "inspector" : 280,
+    "sidebar" : true
+  },
+  "workingFolder" : "6F1B2C3D-0000-4000-8000-000000000001"
+}

@@ -311,7 +311,74 @@ import TestSupport
         let url = try save()
         // Its other fields may have changed shape too.
         try Data(#"{"formatVersion": 2, "head": {"branch": 1}}"#.utf8).write(to: url.appending(path: PackageLayout.info))
-        #expect(throws: DesignPackageError.newerFormat(found: 2, supported: 1)) { try self.open(url) }
+        #expect(throws: DesignPackageError.newerFormat) { try self.open(url) }
+    }
+
+    /// A later app can save what this one has no name for. That is not damage, and the advice for
+    /// damage, to go back to an earlier copy, would be wrong.
+    @Test func whatALaterAppSavedAndThisOneCannotReadIsNotCalledDamage() throws {
+        let first = editor.agentTurn("clip", code: clip)
+        let url = try save()
+        let conversation = url.appending(path: PackageLayout.conversation)
+        let later = #"{"date":"2027-01-01T00:00:00Z","id":"\#(UUID().uuidString)","kind":{"somethingNew":{"_0":1}}}"#
+        try Data((String(decoding: try Data(contentsOf: conversation), as: UTF8.self) + later + "\n").utf8).write(to: conversation)
+        func info(revision: Int) throws {
+            let text = #"{"formatVersion": 1, "revision": \#(revision), "head": "\#(first.id.uuidString)"}"#
+            try Data(text.utf8).write(to: url.appending(path: PackageLayout.info))
+        }
+
+        try info(revision: PackageLayout.revision + 1)
+        #expect(throws: DesignPackageError.newerFormat) { try self.open(url) }
+        try info(revision: PackageLayout.revision)
+        #expect(throws: DesignPackageError.damaged(file: PackageLayout.conversation)) { try self.open(url) }
+    }
+
+    @Test func whatALaterAppSavedAndThisOneCanReadIsOpened() throws {
+        let first = editor.agentTurn("clip", code: clip)
+        let url = try save()
+        let text = #"{"formatVersion": 1, "revision": \#(PackageLayout.revision + 1), "head": "\#(first.id.uuidString)", "new": true}"#
+        try Data(text.utf8).write(to: url.appending(path: PackageLayout.info))
+        #expect(try open(url).history == package.history)
+    }
+
+    // MARK: documents saved by earlier versions
+
+    /// `Fixtures/v0.1.0.3dpo` was saved by the first release's own code and is never written
+    /// again. What that release could save, every later one opens.
+    @Test func aDocumentFromTheFirstReleaseOpensAndIsSavedAgain() throws {
+        let saved = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Fixtures/v0.1.0.3dpo")
+        let url = folder.appending(path: "First.3dpo")
+        try FileManager.default.copyItem(at: saved, to: url)
+
+        let old = try open(url)
+        #expect(old.history.map(\.kind) == [.agent, .tweak, .restore, .agent])
+        #expect(old.head == old.history.last?.id)
+        #expect(old.history.map(\.kept) == [false, true, false, false])
+        #expect(old.history[2].restoredFrom == old.history[0].id)
+        #expect(old.history[0].metrics == metrics(30, 2272))
+        #expect(old.code == rewrite)
+        #expect(old.code(of: old.history[0].id) == clip)
+        #expect(old.transcript.count == 19)
+        #expect(old.log.prefix(3) == ["Make a clip for a 7.5 mm cable", "done", "#1"])
+        #expect(old.log.contains("Ran a command"))
+        #expect(old.log.contains("Change part.py"))
+        #expect(old.log.contains("Claude stopped answering."))
+        #expect(old.transcript.contains { $0.kind == .user(text: "Make it like the picture", selection: "the top face", attachments: ["sketch.png"]) })
+        #expect(old.preview(of: old.history[0].id) != nil)
+        #expect(old.preview(of: old.history[2].id) == old.preview(of: old.history[0].id), "a restore shares its source's picture")
+        #expect(old.cachedFile(PackageLayout.Cached.stl, of: old.history[1].id) != nil)
+        #expect(old.printerSettings?.contains("A1 mini") == true)
+        #expect(old.sourceFileNames == ["block.stl"])
+        #expect(old.sourceAttribution?.title == "Sample block")
+        #expect(old.added.isEmpty)
+        #expect(old.split == nil)
+
+        try save(old, to: url)
+        let again = try open(url)
+        #expect(again.history == old.history)
+        #expect(again.transcript == old.transcript)
+        #expect(again.code == old.code)
+        #expect(again.sourceAttribution == old.sourceAttribution)
     }
 
     @Test(arguments: [PackageLayout.info, PackageLayout.code, PackageLayout.historyIndex, PackageLayout.conversation])
