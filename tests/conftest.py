@@ -8,12 +8,18 @@ for what it alone can prove, and get as much as possible out of each slice.
 """
 
 import json
+import os
 import plistlib
 import sys
 import tomllib
 from pathlib import Path
 
 import pytest
+
+# The variable names a slicer in place of printer.toml's, and so in place of the stand-in. One left
+# set from a rehearsal of the milestone run would have every test here start the real Bambu Studio,
+# or fail for one that is not there. Taken away as the tests are loaded, before a worker is started.
+os.environ.pop("THREEDPO_BAMBU_STUDIO", None)
 
 REAL_STUDIO = Path(tomllib.loads((Path(__file__).parent.parent / "printer.toml").read_text())["apps"]["bambu_studio"])
 MACHINE = "Test Printer 0.4 nozzle"
