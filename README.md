@@ -2,7 +2,7 @@
 
 <h1 align="center">3-DPO</h1>
 
-<p align="center">Describe anything, then print it.</p>
+<p align="center">Describe a part and 3D print it on your Bambu Lab printer</p>
 
 <p align="center"><a href="https://github.com/Dhaulagiri/3-DPO/releases/latest"><img src="https://img.shields.io/github/v/release/Dhaulagiri/3-DPO?label=Download%20for%20macOS&amp;logo=apple&amp;color=blue" alt="Download the latest version for macOS"></a></p>
 
