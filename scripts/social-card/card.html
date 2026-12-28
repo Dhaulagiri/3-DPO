@@ -12,7 +12,7 @@
   html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: #e9ecee; color: #1d222a; }
   body { font-family: Archivo, system-ui, sans-serif; }
   .copy { position: absolute; left: 56px; top: 0; bottom: 0; width: 470px; display: flex; flex-direction: column; justify-content: center; }
-  h1 { font-size: 68px; line-height: 1.02; letter-spacing: -0.025em; font-weight: 800; margin: 0 0 30px; }
+  h1 { font-size: 50px; line-height: 1.02; letter-spacing: -0.025em; font-weight: 800; margin: 0 0 30px; }
   p { font-size: 23px; line-height: 1.45; margin: 0; }
   .view { position: absolute; left: 566px; top: 50px; width: 584px; height: 530px; box-sizing: border-box; border: 2px solid #1d222a; border-radius: 10px; overflow: hidden; background: #f7f2e8; }
   .view iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; }
@@ -21,7 +21,7 @@
 </head>
 <body>
 <div class="copy"><h1 data-heading></h1><p data-introduction></p></div>
-<div class="view"><iframe src="/" width="1280" height="900" scrolling="no" title="Home page"></iframe><div class="bubble" data-prompt></div></div>
+<div class="view"><iframe src="/" width="1280" height="1200" scrolling="no" title="Home page"></iframe><div class="bubble" data-prompt></div></div>
 <script>
   const frame = document.querySelector('iframe');
   frame.addEventListener('load', () => {

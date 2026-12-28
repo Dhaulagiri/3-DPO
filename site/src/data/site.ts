@@ -14,10 +14,10 @@ export const github = {
 
 export const page = {
   name: '3-DPO',
-  title: '3-DPO — Brian Runnells',
+  title: '3-DPO: AI 3D design app for Bambu Lab printers on Mac',
   description:
-    'A Mac app for Bambu Lab printers. Tell Claude or Codex what you need, or start from a picture, then inspect and adjust the design in 3D before sending it to Bambu Connect.',
-  heading: 'Describe anything, then print it.',
+    'A Mac app for Bambu Lab printers. Tell Claude or Codex what you need, or start from a picture, then adjust the design in 3D and print it.',
+  heading: 'Describe a part and 3D print it on your Bambu Lab printer',
   introduction:
     '3-DPO is a Mac app for Bambu Lab printers. Tell Claude or Codex what you need, or start from a picture. The app builds the design, lets you inspect and adjust it in 3D, then slices it and opens the file in Bambu Connect. You click Send there.',
 };
