@@ -3,12 +3,38 @@ import Demo from '../components/Demo.astro';
 import GetApp from '../components/GetApp.astro';
 import Pictures from '../components/Pictures.astro';
 import RichText from '../components/RichText.astro';
-import { limits, more, page, release, steps } from '../data/site';
+import { appFacts, github, home, limits, more, page, release, steps } from '../data/site';
 import Base from '../layouts/Base.astro';
+
+const address = new URL('/', Astro.site).href;
+const picture = new URL('/social-card.png', Astro.site).href;
 ---
 
 <Base>
-  <main id="main" tabindex="-1" class="wrap">
+  <main
+    id="main"
+    tabindex="-1"
+    class="wrap"
+    itemscope
+    itemtype="https://schema.org/SoftwareApplication"
+  >
+    <meta itemprop="name" content={page.name} />
+    <meta itemprop="description" content={page.description} />
+    <meta itemprop="applicationCategory" content={appFacts.category} />
+    <meta itemprop="operatingSystem" content={appFacts.system} />
+    <link itemprop="url" href={address} />
+    <link itemprop="image" href={picture} />
+    <link itemprop="sameAs" href={github.href} />
+    <link itemprop="license" href={appFacts.license} />
+    {release.guides.length > 0 && <link itemprop="downloadUrl" href={appFacts.download} />}
+    <div itemprop="author" itemscope itemtype="https://schema.org/Person" hidden>
+      <meta itemprop="name" content="Brian Runnells" />
+      <link itemprop="url" href={home} />
+    </div>
+    <div itemprop="offers" itemscope itemtype="https://schema.org/Offer" hidden>
+      <meta itemprop="price" content={appFacts.price} />
+      <meta itemprop="priceCurrency" content={appFacts.currency} />
+    </div>
     <section class="hero">
       <div class="hero-copy">
         <h1>{page.heading}</h1>

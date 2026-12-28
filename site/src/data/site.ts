@@ -360,6 +360,16 @@ export const releaseCopy = (isReleased: boolean): Release =>
 
 export const release = releaseCopy(released);
 
+/** What search engines are told about the app, in the page's markup. */
+export const appFacts = {
+  category: 'DesignApplication',
+  system: 'macOS 27 or later',
+  price: '0',
+  currency: 'USD',
+  download: latestRelease.href,
+  license: `${github.href}/blob/main/LICENSE`,
+};
+
 export const get = { heading: 'Get 3-DPO' };
 
 export const needs = {
